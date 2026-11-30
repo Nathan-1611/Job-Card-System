@@ -82,7 +82,12 @@ def analyse(shape):
 
     box = Bnd_Box()
     BRepBndLib.AddOptimal_s(shape, box, True, False)
-    x0, y0, z0, x1, y1, z1 = box.Get()
+    try:
+        x0, y0, z0, x1, y1, z1 = box.Get()
+    except TypeError:
+        # newer OCP builds cannot return Bnd_Box::Get() ("Unregistered type : Bnd_Box::Limits"): read the two corners instead
+        cmin, cmax = box.CornerMin(), box.CornerMax()
+        x0, y0, z0, x1, y1, z1 = cmin.X(), cmin.Y(), cmin.Z(), cmax.X(), cmax.Y(), cmax.Z()
     bmin, bmax = np.array([x0, y0, z0]), np.array([x1, y1, z1])
 
     gp = GProp_GProps(); BRepGProp.VolumeProperties_s(shape, gp); volume = gp.Mass()
@@ -687,7 +692,11 @@ def tessellate(shape, centre, defl=None, size=None):
         rev = face.Orientation() == TopAbs_REVERSED
         ecount = defaultdict(int)
         for i in range(1, tri.NbTriangles() + 1):
-            a, b, c = tri.Triangle(i).Get()
+            t3 = tri.Triangle(i)
+            try:
+                a, b, c = t3.Get()
+            except TypeError:
+                a, b, c = t3.Value(1), t3.Value(2), t3.Value(3)
             F.append((base + a - 1, base + c - 1, base + b - 1) if rev else (base + a - 1, base + b - 1, base + c - 1))
             for e in ((a, b), (b, c), (c, a)):
                 ecount[(min(e), max(e))] += 1
