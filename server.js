@@ -4382,6 +4382,21 @@ function brandJson() {
   } catch (e) {}
   return b;
 }
+function remeasure(res, items) {
+  /* pass / fail of every numeric value is worked out NOW from the current tolerance (a general tolerance changed after the sizes were entered must apply to them too);
+     the flag stored with the event is only what the tablet saw at the time */
+  var by = {};
+  items.forEach(function (i) {
+    by[i.no] = i;
+  });
+  Object.keys(res).forEach(function (sn) {
+    Object.keys(res[sn]).forEach(function (no) {
+      var v = res[sn][no],
+        it = by[no];
+      if (it && it.spec && it.spec.kind === 'num' && v && v.v != null) v.ok = SPEC.check(it.spec, v.v);
+    });
+  });
+}
 function measData(pcc) {
   // everything the report needs about one PCC: dimensions (with limits), serial numbers, measured values
   var rec = recFor(pcc),
@@ -4413,6 +4428,7 @@ function measData(pcc) {
     }
     if (e.type === 'scrap' && e.d && e.d.sn != null) scr[e.d.sn] = 1;
   });
+  remeasure(res, items);
   var sf = ev.filter(function (e) {
     return e.type === 'serial_set';
   })[0];
@@ -8161,6 +8177,14 @@ var server = http.createServer(function (req, res) {
       allJobs().filter(function (x) {
         return x.no === xp;
       })[0] || {};
+    var xchk = {};
+    xchk[xs] = xv;
+    remeasure(
+      xchk,
+      xe.map(function (i) {
+        return { no: i.no, spec: SPEC.parseSpec(i.txt || '', xr.gen) };
+      })
+    );
     var xpk = {
       pcc: xp,
       sn: xs,
@@ -8349,6 +8373,7 @@ var server = http.createServer(function (req, res) {
       }
       if (e.type === 'scrap' && e.d && e.d.sn != null) mscr[e.d.sn] = 1;
     });
+    remeasure(mres, mit);
     var msf = msr.filter(function (e) {
         return e.type === 'serial_set';
       })[0],

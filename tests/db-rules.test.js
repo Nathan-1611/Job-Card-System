@@ -298,11 +298,25 @@ test('GENERAL TOLERANCE: set per PCC as an event, newest wins, bad input refused
   var a = await app.get('/api/meas?pcc=90001');
   assert.equal(a.json.rec.gen, 'm');
   assert.equal(a.json.items[0].spec.gt, 0.3);
+  var m1 = await app.post('/api/meas?pcc=90001', {
+    pcc: '90001',
+    sn: 1,
+    no: 1,
+    val: '42.45',
+    by: 'T',
+    src: 'entry'
+  });
+  assert.equal(m1.json.pass, true, 'inside the ISO 2768-m limit when entered');
   var r = await app.post('/api/gentol?pcc=90001', { tol: '±0.1' });
   assert.equal(r.json.gen, '0.1');
   var b = await app.get('/api/meas?pcc=90001&x=1');
   assert.equal(b.json.rec.gen, '0.1');
   assert.equal(b.json.items[0].spec.gt, 0.1);
+  assert.equal(
+    b.json.res['1']['1'].ok,
+    false,
+    'a value entered earlier is re-checked against the new tolerance'
+  );
   var bad = await app.post('/api/gentol?pcc=90001', { tol: 'abc' });
   assert.equal(bad.status, 400);
   var ev = app.lines('events.jsonl').filter(function (l) {
