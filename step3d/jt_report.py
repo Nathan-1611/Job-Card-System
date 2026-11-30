@@ -178,6 +178,8 @@ def main(argv=None):
             rn = mp.get(int(no))
             if rn:
                 B.vals[B._ser(s)][rn] = list(vals); carried += 1
+            else:
+                print("WARN value for SN %s balloon %s has no matching balloon in the report" % (s, no))
     for f in a.cmm: B.add_cmm(f)
     print("CARRIED %d/%d" % (carried, expected))
     if carried != expected:

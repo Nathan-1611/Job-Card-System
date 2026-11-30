@@ -4923,6 +4923,10 @@ function r3dPlan(pcc) {
     P.kind = 'blocked';
     return P;
   }
+  var inItems = {};
+  md.items.forEach(function (i) {
+    inItems[i.no] = 1;
+  });
   var serials = [],
     results = {},
     all = md.rec.mode === 'all';
@@ -4930,12 +4934,18 @@ function r3dPlan(pcc) {
     var n = md.serial.start + i;
     if (md.scrapped[n]) continue;
     var r = md.res[n],
-      has = r && Object.keys(r).length;
+      has =
+        r &&
+        Object.keys(r).filter(function (no) {
+          return inItems[no];
+        })
+          .length; /* only balloons that are still a measured dimension: a value recorded for a balloon that was removed or is now a note is left out */
     if (!all && !has) continue;
     serials.push(String(n));
     if (has) {
       var o = (results[n] = {});
       Object.keys(r).forEach(function (no) {
+        if (!inItems[no]) return;
         var v = r[no];
         o[no] = [v.v != null ? v.v : v.ok ? 'OK' : 'NG'];
       });
