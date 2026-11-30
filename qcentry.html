@@ -1815,7 +1815,12 @@
                 esc(r.err) +
                 '</p><p>It tries again by itself. ' +
                 (r.built ? 'The previous PDF is still available.' : '') +
-                '</p>';
+                '</p>' +
+                (r.log
+                  ? "<pre style='font-size:12px;color:var(--mu);white-space:pre-wrap;max-height:30vh;overflow:auto;margin:6px 0'>" +
+                    esc(String(r.log).split('\n').slice(-14).join('\n')) +
+                    '</pre>'
+                  : '');
             else if (!r.model)
               msg =
                 '<p>No STEP model is on file for this part and revision, so the 3D PDF cannot be built. Add the STEP model (quote, Companion page or the test bench) and open this again.</p>';

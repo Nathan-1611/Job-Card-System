@@ -5135,8 +5135,15 @@ function r3dPump() {
       size = fs.statSync(tmp).size;
     } catch (e) {}
     if (why) err = why;
-    else if (code !== 0) err = 'The tool stopped with code ' + code;
-    else if (!m) err = 'The tool finished without a result line';
+    else if (code !== 0) {
+      var lastL = String(log || '')
+        .trim()
+        .split('\n')
+        .pop()
+        .trim()
+        .slice(0, 200); /* the tool's last line: the Python error, e.g. "KeyError: 3" */
+      err = 'The tool stopped with code ' + code + (lastL ? ' (' + lastL + ')' : '');
+    } else if (!m) err = 'The tool finished without a result line';
     else if (size < 20000) err = 'The PDF is empty or too small (' + size + ' bytes)';
     else if (!cr || +cr[1] !== +cr[2] || +cr[2] !== P.expected)
       err =
