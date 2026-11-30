@@ -1,0 +1,626 @@
+<!doctype html>
+<!-- PAGE: 3D PDF test bench (STEP -> 3D PDF helper).
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>3D PDF test bench</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --bg: #070b14;
+        --card: #101a2c;
+        --ink: #e8eef7;
+        --mu: #8da2bd;
+        --ok: #27d17f;
+        --warn: #ffb020;
+        --bad: #ff5a4f;
+        --acc: #3da5ff;
+        --ln: rgba(255, 255, 255, 0.14);
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 15px;
+      }
+      .w {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 18px;
+      }
+      h1 {
+        font-size: 24px;
+        margin: 0 0 4px;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 0 0 10px;
+      }
+      .mu {
+        color: var(--mu);
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--ln);
+        border-radius: 12px;
+        padding: 16px;
+        margin: 14px 0;
+      }
+      .dz {
+        border: 2px dashed var(--ln);
+        border-radius: 12px;
+        padding: 22px 14px;
+        text-align: center;
+        cursor: pointer;
+        min-height: 110px;
+      }
+      .dz.on {
+        border-color: var(--acc);
+        background: #12304f;
+      }
+      .dz.ok {
+        border-color: var(--ok);
+      }
+      .dz b {
+        display: block;
+        font-size: 17px;
+        margin-bottom: 4px;
+      }
+      .g2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      .g4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 10px;
+      }
+      label {
+        display: block;
+        font-size: 12px;
+        color: var(--mu);
+        margin-bottom: 3px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      input,
+      select {
+        width: 100%;
+        background: #0b1424;
+        color: var(--ink);
+        border: 1px solid var(--ln);
+        border-radius: 8px;
+        padding: 8px;
+        font: inherit;
+      }
+      button {
+        font: inherit;
+        color: var(--ink);
+        background: #1b2a45;
+        border: 0;
+        border-radius: 8px;
+        padding: 10px 16px;
+        cursor: pointer;
+      }
+      button.p {
+        background: var(--acc);
+        color: #06101f;
+        font-weight: 700;
+      }
+      button.o {
+        background: var(--ok);
+        color: #04150c;
+        font-weight: 700;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      th,
+      td {
+        border-bottom: 1px solid var(--ln);
+        padding: 4px 6px;
+        text-align: left;
+        vertical-align: middle;
+      }
+      th {
+        font-size: 12px;
+        color: var(--mu);
+        position: sticky;
+        top: 0;
+        background: var(--card);
+      }
+      td.n {
+        font-weight: 700;
+        color: var(--warn);
+        width: 50px;
+      }
+      td.t {
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      td.l {
+        color: var(--mu);
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      td input {
+        width: 96px;
+        text-align: right;
+        padding: 5px 6px;
+      }
+      td input.ok {
+        border-color: var(--ok);
+      }
+      td input.bad {
+        border-color: var(--bad);
+        background: #3a1713;
+      }
+      .sc {
+        max-height: 60vh;
+        overflow: auto;
+        border: 1px solid var(--ln);
+        border-radius: 8px;
+      }
+      .row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      pre {
+        background: #0b1424;
+        border-radius: 8px;
+        padding: 10px;
+        font-size: 12px;
+        white-space: pre-wrap;
+        max-height: 200px;
+        overflow: auto;
+      }
+      .msg {
+        padding: 10px 12px;
+        border-radius: 8px;
+        margin: 8px 0;
+      }
+      .msg.bad {
+        background: #3a1713;
+        border: 1px solid var(--bad);
+      }
+      .msg.warn {
+        background: #3a2a0e;
+        border: 1px solid var(--warn);
+      }
+      .msg.ok {
+        background: #0f3a24;
+        border: 1px solid var(--ok);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="w">
+      <h1>3D PDF test bench</h1>
+      <div class="mu">
+        Try the inspection 3D PDF without a job: upload the customer drawing and the STEP model, type some
+        sizes, build. Nothing here touches real jobs. Test files are deleted after 7 days.
+      </div>
+
+      <div class="card">
+        <h2>1. The files</h2>
+        <div class="g2">
+          <div class="dz" id="dzd">
+            <b>Customer drawing (PDF)</b><span class="mu">drop it here or click</span>
+          </div>
+          <div class="dz" id="dzm">
+            <b>Customer model (STEP)</b><span class="mu">drop it here or click (.step / .stp)</span>
+          </div>
+        </div>
+        <input type="file" id="fd" accept=".pdf" hidden /><input
+          type="file"
+          id="fm"
+          accept=".step,.stp"
+          hidden
+        />
+        <div class="g4" style="margin-top: 12px">
+          <div><label>Part number</label><input id="pn" placeholder="086002" /></div>
+          <div><label>Revision</label><input id="rev" placeholder="10" /></div>
+          <div><label>Customer</label><input id="cust" placeholder="ACME" /></div>
+          <div><label>Purchase order</label><input id="po" /></div>
+        </div>
+        <div class="row" style="margin-top: 12px">
+          <div style="width: 250px">
+            <label>Tolerance when the drawing gives none</label
+            ><select id="gen">
+              <option value="m">ISO 2768-m (medium)</option>
+              <option value="f">ISO 2768-f (fine)</option>
+              <option value="c">ISO 2768-c (coarse)</option>
+              <option value="none">None (tick OK / NOK)</option>
+            </select>
+          </div>
+          <div style="width: 150px">
+            <label>Number of parts</label><input id="np" type="number" min="1" max="30" value="3" />
+          </div>
+          <div style="padding-top: 18px"><button class="p" id="scan" disabled>Read the drawing</button></div>
+        </div>
+        <div id="m1"></div>
+      </div>
+
+      <div class="card" id="c2" style="display: none">
+        <h2>2. The sizes</h2>
+        <div class="row" style="margin-bottom: 8px">
+          <button id="fnom">Fill every size at nominal</button
+          ><button id="frnd">Fill with random readings inside the tolerance</button
+          ><button id="ffail">Make 2 readings fail</button><button id="fclr">Clear</button
+          ><span class="mu" id="cnt"></span>
+        </div>
+        <div class="sc"><table id="tb"></table></div>
+        <div class="mu" style="margin-top: 6px; font-size: 13px">
+          Green = inside the allowed range, red = outside. Leave a box empty to skip it. Threads, GD&amp;T and
+          notes are OK / NG.
+        </div>
+      </div>
+
+      <div class="card" id="c3" style="display: none">
+        <h2>3. The 3D PDF</h2>
+        <div class="row">
+          <button class="o" id="build">Build the 3D PDF</button
+          ><a id="open" target="_blank" style="display: none"><button class="p">Open the PDF</button></a>
+        </div>
+        <div id="m3"></div>
+      </div>
+    </div>
+    <script src="/spec.js"></script>
+    <script>
+      (function () {
+        var $ = function (i) {
+          return document.getElementById(i);
+        };
+        function esc(s) {
+          return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+          });
+        }
+        function xhr(m, u, b, cb, raw, prog) {
+          var x = new XMLHttpRequest();
+          x.open(m, u);
+          if (b && !raw) x.setRequestHeader('Content-Type', 'application/json');
+          if (prog)
+            x.upload.onprogress = function (e) {
+              if (e.lengthComputable) prog(e.loaded / e.total);
+            };
+          x.onload = function () {
+            var r = null;
+            try {
+              r = JSON.parse(x.responseText);
+            } catch (e) {}
+            cb(r);
+          };
+          x.onerror = function () {
+            cb(null);
+          };
+          x.send(raw ? b : b ? JSON.stringify(b) : null);
+        }
+        var ID = (function () {
+            var i = '';
+            try {
+              i = sessionStorage.getItem('t3id') || '';
+            } catch (e) {}
+            if (!/^[a-f0-9]{12}$/.test(i)) {
+              i = '';
+              for (var k = 0; k < 12; k++) i += '0123456789abcdef'.charAt(Math.floor(Math.random() * 16));
+              try {
+                sessionStorage.setItem('t3id', i);
+              } catch (e) {}
+            }
+            return i;
+          })(),
+          HAVE = { drawing: false, model: false },
+          ITEMS = [],
+          SERIALS = [];
+        function zone(dz, input, kind) {
+          dz.onclick = function () {
+            input.click();
+          };
+          dz.ondragover = function (e) {
+            e.preventDefault();
+            dz.className = 'dz on';
+          };
+          dz.ondragleave = function () {
+            dz.className = 'dz' + (HAVE[kind] ? ' ok' : '');
+          };
+          dz.ondrop = function (e) {
+            e.preventDefault();
+            if (e.dataTransfer.files[0]) up(e.dataTransfer.files[0], kind, dz);
+          };
+          input.onchange = function () {
+            if (input.files[0]) up(input.files[0], kind, dz);
+          };
+        }
+        function up(f, kind, dz) {
+          dz.className = 'dz on';
+          dz.innerHTML = '<b>' + esc(f.name) + "</b><span class='mu'>uploading 0%</span>";
+          xhr(
+            'POST',
+            '/api/t3d/file?kind=' + kind + '&id=' + ID,
+            f,
+            function (r) {
+              if (!r || !r.ok) {
+                dz.className = 'dz';
+                dz.innerHTML =
+                  "<b style='color:var(--bad)'>" +
+                  esc((r && r.err) || 'Upload failed') +
+                  "</b><span class='mu'>click to try another file</span>";
+                return;
+              }
+              HAVE[kind] = true;
+              dz.className = 'dz ok';
+              dz.innerHTML =
+                '<b>' +
+                esc(f.name) +
+                "</b><span class='mu'>" +
+                (r.bytes / 1e6).toFixed(1) +
+                ' MB uploaded</span>';
+              if (kind === 'drawing' && !$('pn').value) {
+                var m = /^(\d{5,7})/.exec(f.name);
+                if (m) $('pn').value = m[1];
+                var r2 = /^\d+-(\d+)/.exec(f.name);
+                if (r2 && !$('rev').value) $('rev').value = r2[1];
+              }
+              $('scan').disabled = !(HAVE.drawing && HAVE.model);
+              ITEMS = [];
+              $('c2').style.display = 'none';
+              $('c3').style.display = 'none';
+            },
+            true,
+            function (p) {
+              dz.querySelector('span').textContent = 'uploading ' + Math.round(p * 100) + '%';
+            }
+          );
+        }
+        zone($('dzd'), $('fd'), 'drawing');
+        zone($('dzm'), $('fm'), 'model');
+        $('scan').onclick = function () {
+          $('scan').disabled = true;
+          $('m1').innerHTML = '<div class="msg warn">Reading the drawing... a few seconds.</div>';
+          xhr('POST', '/api/t3d/scan?id=' + ID + '&gen=' + $('gen').value, {}, function (r) {
+            $('scan').disabled = false;
+            if (!r || !r.ok) {
+              $('m1').innerHTML =
+                '<div class="msg bad">' + esc((r && r.err) || 'Could not reach the server') + '</div>';
+              return;
+            }
+            ITEMS = r.items;
+            if (!ITEMS.length) {
+              $('m1').innerHTML =
+                '<div class="msg bad">No dimensions could be read from this drawing (a scanned drawing has no text to read). Found ' +
+                r.found +
+                ' texts.</div>';
+              return;
+            }
+            var nm = ITEMS.filter(function (i) {
+              return i.spec.kind !== 'num';
+            }).length;
+            $('m1').innerHTML =
+              '<div class="msg ok">' +
+              ITEMS.length +
+              ' dimensions found (' +
+              nm +
+              ' need an OK / NG tick: threads, fits we cannot work out, GD&amp;T).</div>';
+            buildTable();
+            $('c2').style.display = 'block';
+            $('c3').style.display = 'block';
+          });
+        };
+        function np() {
+          return Math.max(1, Math.min(30, +$('np').value || 1));
+        }
+        function lim(sp) {
+          return sp.kind === 'num'
+            ? (sp.max ? 'max ' + sp.hi : sp.lo + ' to ' + sp.hi) +
+                (sp.src === 'general' ? ' *' : sp.src === 'fit' ? ' (' + sp.fit + ')' : '')
+            : 'OK / NG';
+        }
+        function buildTable() {
+          SERIALS = [];
+          for (var i = 1; i <= np(); i++) SERIALS.push(String(i));
+          var h =
+            '<tr><th>No</th><th>Dimension</th><th>Allowed</th>' +
+            SERIALS.map(function (s) {
+              return '<th>Part ' + s + '</th>';
+            }).join('') +
+            '</tr>';
+          ITEMS.forEach(function (it) {
+            h +=
+              "<tr><td class='n'>" +
+              it.no +
+              "</td><td class='t'>" +
+              esc(it.txt) +
+              "</td><td class='l'>" +
+              esc(lim(it.spec)) +
+              '</td>' +
+              SERIALS.map(function (s) {
+                return (
+                  '<td>' +
+                  (it.spec.kind === 'num'
+                    ? "<input data-n='" + it.no + "' data-s='" + s + "' inputmode='decimal'>"
+                    : "<select data-n='" +
+                      it.no +
+                      "' data-s='" +
+                      s +
+                      "'><option></option><option>OK</option><option>NG</option></select>") +
+                  '</td>'
+                );
+              }).join('') +
+              '</tr>';
+          });
+          $('tb').innerHTML = h;
+          count();
+        }
+        $('np').onchange = function () {
+          if (ITEMS.length) buildTable();
+        };
+        $('tb').addEventListener('input', function (e) {
+          var t = e.target,
+            it = ITEMS[+t.getAttribute('data-n') - 1];
+          if (t.tagName === 'INPUT') {
+            var ok = Spec.check(it.spec, t.value);
+            t.className = t.value === '' ? '' : isNaN(Spec.num(t.value)) ? 'bad' : ok ? 'ok' : 'bad';
+          }
+          count();
+        });
+        function cells() {
+          return [].slice.call($('tb').querySelectorAll('input,select'));
+        }
+        function count() {
+          var n = 0;
+          cells().forEach(function (c) {
+            if (c.value) n++;
+          });
+          $('cnt').textContent = n + ' readings typed';
+        }
+        function fire(c) {
+          var e = document.createEvent('Event');
+          e.initEvent('input', true, true);
+          c.dispatchEvent(e);
+        }
+        function fill(fn) {
+          cells().forEach(function (c) {
+            var it = ITEMS[+c.getAttribute('data-n') - 1];
+            c.value = fn(it, c);
+            if (c.tagName === 'INPUT') fire(c);
+          });
+          count();
+        }
+        function dp(sp) {
+          return Math.max(sp.dec || 2, 2);
+        }
+        $('fnom').onclick = function () {
+          fill(function (it, c) {
+            return c.tagName === 'SELECT' ? 'OK' : (+it.spec.nom).toFixed(dp(it.spec));
+          });
+        };
+        $('frnd').onclick = function () {
+          fill(function (it, c) {
+            if (c.tagName === 'SELECT') return 'OK';
+            var sp = it.spec,
+              mid = sp.max ? sp.hi / 2 : (sp.lo + sp.hi) / 2,
+              half = sp.max ? sp.hi / 2 : (sp.hi - sp.lo) / 2;
+            return (mid + (Math.random() * 2 - 1) * half * 0.7).toFixed(dp(sp) + 1);
+          });
+        };
+        $('ffail').onclick = function () {
+          var cs = cells().filter(function (c) {
+            return c.tagName === 'INPUT';
+          });
+          for (var k = 0; k < 2 && cs.length; k++) {
+            var c = cs[Math.floor(Math.random() * cs.length)],
+              it = ITEMS[+c.getAttribute('data-n') - 1],
+              sp = it.spec;
+            c.value = (sp.hi + (sp.hi - sp.lo || 0.1) * 1.5).toFixed(dp(sp) + 1);
+            fire(c);
+          }
+          count();
+        };
+        $('fclr').onclick = function () {
+          fill(function () {
+            return '';
+          });
+        };
+        var poll = null;
+        $('build').onclick = function () {
+          var vals = {};
+          SERIALS.forEach(function (s) {
+            vals[s] = {};
+          });
+          cells().forEach(function (c) {
+            if (c.value) vals[c.getAttribute('data-s')][c.getAttribute('data-n')] = c.value;
+          });
+          $('build').disabled = true;
+          $('open').style.display = 'none';
+          $('m3').innerHTML = '<div class="msg warn">Starting...</div>';
+          xhr(
+            'POST',
+            '/api/t3d/build?id=' + ID,
+            {
+              serials: SERIALS,
+              values: vals,
+              meta: { pn: $('pn').value, rev: $('rev').value, cust: $('cust').value, po: $('po').value },
+              by: 'Test bench'
+            },
+            function (r) {
+              if (!r || !r.ok) {
+                $('build').disabled = false;
+                $('m3').innerHTML =
+                  '<div class="msg bad">' + esc((r && r.err) || 'Could not reach the server') + '</div>';
+                return;
+              }
+              clearInterval(poll);
+              poll = setInterval(state, 2000);
+              state();
+            }
+          );
+        };
+        function state() {
+          xhr('GET', '/api/t3d/state?id=' + ID, null, function (r) {
+            if (!r || !r.ok) return;
+            if (r.state === 'running') {
+              $('m3').innerHTML =
+                '<div class="msg warn"><b>Building...</b> reading the model, rendering 66 angles. Usually 1 to 5 minutes.</div><pre>' +
+                esc(r.log) +
+                '</pre>';
+              return;
+            }
+            clearInterval(poll);
+            $('build').disabled = false;
+            if (r.state === 'done') {
+              var w = r.warnings.length
+                ? '<div class="msg warn">' + r.warnings.map(esc).join('<br>') + '</div>'
+                : '';
+              $('m3').innerHTML =
+                '<div class="msg ok"><b>' +
+                esc(r.verdict) +
+                '</b> &middot; ' +
+                r.pages +
+                ' pages. Open it in <b>Adobe Acrobat Reader</b> to turn the part and switch between parts.</div>' +
+                w;
+              $('open').href = '/api/t3d/pdf?id=' + ID;
+              $('open').style.display = 'inline';
+            } else if (r.state === 'error')
+              $('m3').innerHTML =
+                '<div class="msg bad"><b>The build failed:</b> ' +
+                esc(r.err) +
+                '</div><pre>' +
+                esc(r.log) +
+                '</pre>';
+          });
+        }
+        if (ID)
+          xhr('GET', '/api/t3d/state?id=' + ID, null, function (r) {
+            if (r && r.ok) {
+              ['drawing', 'model'].forEach(function (k) {
+                if (r.files[k]) {
+                  HAVE[k] = true;
+                  var d = $(k === 'drawing' ? 'dzd' : 'dzm');
+                  d.className = 'dz ok';
+                  d.innerHTML =
+                    '<b>' +
+                    (k === 'drawing' ? 'Drawing' : 'Model') +
+                    " already uploaded</b><span class='mu'>drop a new one to replace it</span>";
+                }
+              });
+              $('scan').disabled = !(HAVE.drawing && HAVE.model);
+            }
+          });
+      })();
+    </script>
+  </body>
+</html>

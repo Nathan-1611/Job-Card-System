@@ -1,0 +1,54 @@
+JOB TRACKER v1.0  (29 Nov 2026)  -  roll-out notes
+=====================================================
+
+FIRST-TIME SET-UP ON THE SERVER PC
+ 1. Install Node.js 22.13+ (or run INSTALL-HELPERS.bat, which also installs Python 3.12, the Python packages and ffmpeg).
+ 2. Start the server:  node server.js   (set JOBBACKUP to a folder on ANOTHER drive first).
+ 3. Open http://SERVER-IP:3000/devices on every tablet / PC and register it (machine name + PIN).
+
+GOING LIVE WITH ESTITRACK DATA (the earlier test import used spread-out due dates, so redo it)
+ 1. Stop the server.   2. Run GO-LIVE-ESTITRACK.bat:  it moves all test data into _old-data, then re-imports the Estitrack history from a COPY of
+    the Estitrack DATA folder (answer Y to "start fresh").   3. Start the server.
+ 4. Management station > Estitrack orders > "Put the open orders on the floor": every order Estitrack still has OPEN goes on the floor with its real
+    due date (overdue stays overdue). CLOSED Estitrack orders are in Part history only.
+
+WHAT IS NEW SINCE v0.99
+ Quoting      Part assistant (billet, process, watch-outs, time), CAM quote planner (STEP model -> setups/cycle/stock), one quotation per order with all
+              its parts, tidy builder, blue quotations board. Management stations see the board VIEW-ONLY and can mark Sent / Accepted / Rejected:
+              no new quotes, no edits (enforced on the server).
+ Orders       The Order desk is gone. Files are uploaded ONCE, at quoting (drawing PDF + STEP model). Management's "Quotations" tab (and Admin's) is the
+              quotations board as a VIEW: mark Sent / Accepted / Rejected. On an Accepted quotation, type the customer PO number and press "Release to
+              floor": the PCC(s) are created, the drawing is ballooned, the drawing and model come from the quotation, nothing is uploaded again. Keep that
+              page open until it says Done (ballooning runs in the browser). A repeat part (it has an earlier PCC) takes ALL the files of the earlier order
+              (drawing, FO drawing, page pictures, thumbnails, critical dimensions, BOM, models) automatically, then goes to programming for the program
+              and setup sheets. "Won orders" is now "Orders on the floor".
+ Balloon check Supervisor, Management and Admin stations have a "Balloon check" button: search a PCC (or part, PO, customer), "Check / fix" opens the balloon editor
+              (add, move, delete, renumber balloons; ★ Critical turns a critical dimension on or off), Save, then Print prints the saved drawing. Supervisors may
+              replace the ballooned drawing and change the critical dimensions; the fix is kept for later orders of the same part and revision.
+ Part history Open Estitrack orders stay open, closed ones are history. Setup notes per part / revision / operation (master.jsonl). Programmers see a
+              read-only part history on the Companion page (PCCs, hours, notes, setup notes, models, videos): no prices anywhere.
+ Files        Nothing is deleted when a PCC closes. Every drawing, FO drawing, page picture, critical-dimension thumbnail, BOM, 3D model, video and heat
+              treatment log is kept ONCE on this server (hash-named vault + manifest; hard links, so no second copy takes disk space) and is listed in Part
+              history. Programming's part library keeps the programs and setup sheets; the programmer's hand-off copies and never removes. Heat treatment
+              stations have a "Furnace log" tab on the job screen: upload the furnace log PDF of the PCC; it is kept with the part.
+ Server       Load protection for 30+ stations: file cache, shared gzip answers with ETag/304, incremental job-flow, per-station event index, low-priority
+              helper programs, /api/serverstats health page, tools/loadtest.js (use on a COPY of the data). Keep the LIVE log under ~150 000 events by
+              closing finished PCCs (Closeout page).
+ Installers   INSTALL-HELPERS.bat / install-helpers.sh (Python 3.12 environment in step3d/venv, ffmpeg, checks).
+
+STILL TO DO / KNOWN GAPS
+ - Tablet screen showing setup notes at set-up time (the notes and /api/setup-notes exist).
+ - Inventory control, Xero, financial summary pages, packing list / invoice, certificate wording, supervisor sign-off (see OUTSTANDING items).
+ - Not tested on real data here: the real Estitrack import, real STEP files in the CAM planner, the Windows installer (no network in the build sandbox).
+ - The planner's machine limits, removal rates and R/kg values in step3d/camdata.json and assist.js are placeholders to calibrate.
+
+TEMPORARY: Admin "Test bench" tab (/upload?bench=1). Pick a PCC that is already open and add a drawing (page pictures + ballooning), STEP model, BOM, STL, video
+or furnace log to it, so each feature can be tested end to end. Remove the tab (index.html, B("bench"...)) and the BENCH block in upload.html before the real rollout.
+
+ESTITRACK OPEN ORDERS (fix, 30 Nov): Estitrack marks 303 orders "open" but about 190 of them have not been worked on for months (never closed). The Management card
+"Estitrack orders" now lets you pick the window (active in the last 14 / 30 / 60 / 90 days, or everything), shows each order with the hours LEFT, and releases only the
+orders you leave ticked. Hours are the work still to do (planned minus hours already booked; finished operations are dropped), not the full planned hours.
+Stale open orders stay in Part history. To reload from a fresh copy of the Estitrack DATA folder:  IMPORT-ESTITRACK-HISTORY.bat  (or tools\estitrack-import.js history <DATA> --fresh).
+
+HELPERS SURVIVE UPDATES (30 Nov): the Python helper packages are installed outside the job tracker folder (C:\ProgramData\JobTrackerHelpers), INSTALL-HELPERS.bat installs only what is missing and
+reuses an existing environment. Update = unzip over the old folder; data and helpers are untouched.

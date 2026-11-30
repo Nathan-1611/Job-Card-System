@@ -1,0 +1,1218 @@
+JOB TRACKER v1.0 (29 Nov 2026): see RELEASE-NOTES-v1.0.txt first (set-up, going live with Estitrack data, what is new, known gaps).
+
+Shop Floor Job Tracker - v0.95 (25 Nov 2026)
+
+RUN
+1. Install Node.js on the server PC.
+2. Put index.html and server.js in one folder.
+3. Run: node server.js
+4. On the tablet (Chrome 68) open http://SERVER-IP:3000
+
+SET UP EACH TABLET (once)
+- On the sign-in screen tap the gear (top right). Pick the machine (M07 etc.) from its discipline group
+  (Mills, Lathes, Wire cut, Quality control, Programming, Monitors), enter the settings PIN (default 1234) and Save.
+- The MAC address was removed in v0.50 (it was only a back-up and could not work across routers). The server records
+  the tablet's ID (kept in the browser) and remembers the choice in devices.json, so a refresh keeps the machine.
+- Change the PIN: set the SETUP_PIN environment variable before running node server.js.
+  5 wrong PINs locks settings for 5 minutes. Every change is logged as a device_set event.
+- http://SERVER-IP:3000/devices lists all registered tablets.
+- The tablet also keeps its machine in its own browser storage. If you update the files or the server
+  loses devices.json, the tablet re-registers itself on the next load, no PIN needed.
+- The gear only shows while nobody is signed in.
+- When updating, copy events.jsonl and devices.json into the new folder (or keep running from the same folder).
+- Tip: set the tablet to stay awake while charging, and give it a fixed IP / DHCP reservation.
+
+BACKUP
+- Copy events.jsonl and devices.json daily. They are the whole database.
+
+HOW IT KEEPS DATA
+- Every action (login, tick, timer start/stop, sign-off, part count, scrap, break, note) is sent to the
+  server as an event and written to events.jsonl with the SERVER time. The file is append only.
+- The screen is rebuilt from those events. Refreshing the page, or opening it on another device,
+  shows the same state. Timers carry on from the server times.
+- If Wi-Fi drops, events wait on the tablet and are sent when it reconnects (marked as late sync).
+- Each event records: PCC number, part number, revision, routing operation number, machine/station,
+  who (badge and name), what, and when.
+
+WHO SIGNS
+- The person badged in is the person who ticks and signs. No second badge scan.
+- A tick on an item someone else already ticked is a RECHECK: it is never unticked. The item shows both
+  names and a note is added automatically (highlighted amber) against the part number.
+- "Sign all remaining" ticks the rest of a checklist under a strong warning. It is logged as SIGN-ALL.
+- Batch run: the 3 inspection checks must be ticked before +1 / +5 parts. They reset after each add.
+
+SIMPLE VERSION (non-IT)
+- On each tablet: tap the gear, pick the station name (e.g. M07), enter the PIN, Save. That is all.
+- The server remembers it in devices.json, and so does the tablet.
+- To see where each tablet is: open http://SERVER-IP:3000/devices. Tablets are listed by discipline with Online / Not seen.
+
+HOW A TABLET KEEPS ITS MACHINE (IP changes, access points, networks)
+- The binding does not depend on the tablet's IP address. It uses, in order: (1) the tablet ID kept in the browser
+  (storage + cookie), (2) the server's own devices.json record.
+- A new IP from DHCP, or moving between access points on the SAME network, changes nothing.
+- The browser keeps its ID per server address. If the SERVER's address changes (its DHCP lease, or you start using
+  another address or name), the browser starts fresh and shows the settings box once: pick the machine + PIN.
+- Best fix: give the SERVER PC a DHCP reservation (fixed IP) in the router, and put that one address in the tablets'
+  bookmark. On start the server prints every address it can be reached on.
+- If a tablet is not recognised it shows the settings box once: pick the machine + PIN. /devices shows each tablet's
+  last IP and last-seen time, grouped by discipline.
+
+QC TABLETS (QC 01 to QC 04, portrait)
+- Register each QC tablet as QC 01 ... QC 04. All four show the SAME incoming list, earliest arrival first, re-ordered
+  every 2 minutes. Red items (Action Requests) always sit at the top.
+- The list has two containers: "In inspection (busy)" (someone has started ticking, shows who and "6 / 14 checked")
+  and "Incoming". Nothing is removed while busy. Any QC station can open a busy PCC and carry on from where the other
+  stopped, like the milling dual-operator setup: "Carrying on from earlier work: 6 done by Priya". Ticking an item
+  someone else already ticked records a RECHECK (never an untick). Any artisan badge can sign the final acceptance.
+  There is no "put back": the inspector finishes the measurement before the part goes back to the shop floor or on.
+  There is no "sign all" at QC: every item must be ticked.
+- To accept, the inspector scans their BADGE. Any artisan badge works (supervisors too).
+- Routing order for every part: machining, Deburring (by hand), QC check before finishing, Finishing, QC finals,
+  Packaging. After the last machining operation the machine shows "Machining complete: send PCC to deburring".
+  The PCC then shows under "At deburring (by hand)" on all QC tablets. Any QC tablet taps "Deburring done: ready for QC
+  check" and it joins the list. After that check it shows under "At finishing", then "QC finals".
+- Checklists (edit QC_DEF in index.html): First article (measurement focused), QC check before finishing, QC finals
+  (all the paperwork: cover sheet, inspection report, material cert, CoC, scrap records, packaging).
+
+SCRAP AND ACTION REQUESTS
+- Scrap on a machine asks for the serial number of the part (default: the SN on the machine now). The quantity to
+  produce goes down by 1 for that operation and the ones after it. The scrapped SN is skipped, it is never reused.
+- An Action Request appears on every QC tablet, red. QC takes it, ticks the containment and investigation checks
+  (part tagged, quarantine area, quantities reconciled), picks a root-cause category, writes the root cause and the
+  corrective action, and completes it with a badge scan. It then shows as "With the Regulatory Manager".
+- http://SERVER-IP:3000/ar lists every Action Request with its status, root cause and corrective action.
+  There is no screen for the Regulatory Manager yet.
+
+WIRE CUT PROFILE
+- WC 4 and WC 5 use the same screens as milling, with a wire-cut operation (OP50) and a full setup / proving /
+  first-article checklist (CHECK_WIRE, FAI_SETS in index.html). Lathe has the same (CHECK_LATHE). Edit as needed.
+
+TEST MODE: ONE TABLET, CHANGING ADDRESS
+- If you host the server from a phone, the web address changes between home and work and the browser forgets which
+  machine it is. Start the server with   node server.js --one-tablet   (or set JOB_ONE_TABLET=1). While only ONE
+  machine is registered, any browser the server does not recognise is treated as that tablet. Do not use this with
+  several real tablets.
+
+MACHINE PROFILES
+- Milling profile (M05 to M14): complete. Wire cut (WC 4, WC 5) and QC (QC 01) profiles added. Lathe profile (Lathe 01, Lathe 02): same screens, its own operations.
+- The profile follows the machine chosen in the tablet settings, so switching the tablet to a Lathe shows the lathe
+  operations and op numbers. The lathe op numbers (20, 30) and lathe checklists are PLACEHOLDERS until the real ones
+  are supplied: see PROF.lathe and CHECK_LATHE near the top of index.html.
+- Old tablets registered as "Mill 07" are shown as M07 automatically. Use Reset test data to clear old demo history.
+- First article: the proving items are now tips in a pop-up (shown once per operation on each tablet, and from the
+  "Proving tips" button). The checklist is 4 part-conformance checks.
+
+SERIAL NUMBERS
+- On the first article of the first operation, enter the starting serial number (e.g. 124). With an order of 20
+  the range is SN 124 to 143; the first article is SN 124 and batch parts follow in order.
+- It is saved once per PCC on the server and locked. Every later operation, on any machine, shows the same
+  range read-only and cannot change it. Sending part 1 to QC needs the serial to be set.
+- The batch screen shows the next part's SN. Scrap asks which SN was scrapped. The history report
+  lists serials with the part counts and scrap.
+
+FINISHING A PCC
+- After the last operation on this machine, tap "Finish PCC ... and return to the queue". The PCC is removed
+  from the queue, the next PCC is shown as the only one selected, and "Start PCC ..." opens it.
+  This survives a refresh (events pcc_complete / pcc_start).
+
+NOTES
+- All notes (and rechecks) are stored against the part number, across all PCCs and machines.
+- http://SERVER-IP:3000/notes?pn=MB-0412   all notes for a part, newest first (for building routing info)
+
+REPORT
+- http://SERVER-IP:3000/report            list of PCCs
+- http://SERVER-IP:3000/report?pcc=J-24817  history of one PCC: times per operation, who ticked what,
+  sign-offs, parts counted by person, scrap, breaks, and a full timeline.
+
+DEMO MODE
+- In index.html, DEMO=true shows demo badge buttons and sample data notes. Set DEMO=false for real use.
+
+RESET TEST DATA
+- Sign out, tap the gear, enter the PIN, tap "Reset test data" twice. The old events.jsonl is renamed to
+  events-archive-<date>.jsonl (nothing is deleted) and every tablet starts clean. Other tablets reload within
+  a minute. The button only shows while DEMO=true in index.html; set DEMO=false before real use.
+
+START THE DEMO FRESH
+- Stop the server (or not), rename events.jsonl to something else. The next page load starts clean.
+- Nothing in the app edits or deletes events.
+
+IF THE TABLET SHOWS AN OLD SCREEN
+- Check the badge next to "M07", open http://SERVER-IP:3000/api/version, restart node server.js,
+  close and reopen the Chrome tab.
+
+CHROME 68 RULES
+- No ?. or ??, no flex gap, no inset, no CSS min()/max(), no env().
+
+v0.19: QC lists split busy/incoming, shared QC sign-off. Lathe and wire prove-outs use the same dual-operator logic as milling.
+
+v0.20: PCC GATING FOR LATHE AND WIRE (and any machine whose operation is not first in the routing)
+- A machine lists a PCC only when it is within 2 operations of it, so there is time to program ahead.
+  Example, wire OP50: the PCC appears once OP20 is complete (OP30 and OP40 still to go).
+- Listed PCCs that are not ready show "NOT HERE YET, 1 op away, about 07:49". The estimate adds up the remaining
+  time of the earlier operations (live from the machines running them) plus 15 min QC per operation.
+- A PCC can only be started once every earlier operation is complete (op_complete). Start is on the right-hand panel.
+- Test only (DEMO=true): the button "mark the next earlier operation complete" fakes the other machines finishing.
+
+v0.21: ROUTING PER PCC (Estitrack numbers)
+- Every PCC carries its own routing in the JOBS list at the top of index.html (n = op number, wc = Saw, Programming, Mill,
+  Lathe or Wire, name, h = hours, done:1 for finished ops). Op numbers can be anything: 20, 30, 35, 45.
+- A machine only works the ops of its own type. The queue lists a PCC when the earlier ops are 2 or fewer away, and the
+  machine runs the next unbroken run of its own ops (mill 20 and 30 together; the PCC comes back for mill 60 later,
+  once the lathe and wire ops in between are complete).
+- Op details (work offset, fixture, tools, tip) come from the routing entry, with a generic default when missing.
+- Estitrack import is not built yet: tell me the export format (CSV/Excel columns) and I will read it into JOBS.
+- Lathe and wire ops no longer use placeholder numbers; the old profile op numbers are gone.
+
+v0.22: the "Display problem" screen now shows the version, station and error text, plus a "Reset this tablet" button. One bad old event can no longer blank the tablet.
+
+v0.24: PROGRAMMER STATIONS
+- Stations: PM1, PM2, PM3 (milling), PT1, PT2 (turning), PW1 (wire cutting). Pick them in the gear menu. Portrait screen, badge login.
+- Each programmer sees only their own discipline. The pool is shared inside a discipline (a PCC picked by PM1 leaves the
+  pool for PM2 and PM3 and shows under "Being programmed by others"). Wire has its own pool.
+- Each programmer can hold up to 3 PCCs at a time, each with its own timer. Up to 2 timers can run at the same time (v0.28);
+  starting a 3rd pauses the one that has been running longest. The picked list shows the PCC with the most time so far at the top.
+  Done (with confirmation) stops the timer, frees the slot and keeps the time. Put back frees the slot. Only the programmer
+  who picked a PCC can start, pause, finish or put it back.
+- Put back keeps the recorded time. The PCC returns to the pool showing "Put back earlier. Time so far 0:04:10: Dave 0:02:00 · Priya 0:02:10"
+  and its button says "Carry on". Whoever picks it next (the same or another programmer) continues from the total, and the
+  time per programmer keeps adding up.
+- Data: events prog_pick / prog_drop / prog_start / prog_stop / prog_done in the log; GET /api/prog gives the state.
+- Not done yet (on ice): priority changes by supervisors/programmers, an automatic hold when an urgent job is due, and
+  blocking machines until a PCC is marked programmed.
+
+v0.26: LIVE MACHINE STATUS ON PROGRAMMER SCREENS
+- Each programmer sees the machines of their own discipline as coloured squares at the top: milling M05-M14 (10), turning
+  Lathe 01-12 (12), wire cutting WC 4 and WC 5 (2). Updates every 3 seconds.
+- Green = running (also setup and first article, labelled), red = standing (operator logged in, nothing running, or no
+  operator), yellow = issue (with the reason), blue = lunch, grey = tablet offline / not connected.
+- Each square shows the state, PCC and op, operator first name and minutes in that state. Data: GET /api/machines.
+- Lathe 03-12 were added to the gear menu. Change the machine names in the MACHINES list if the shop uses other numbers.
+
+v0.27: TEST FEATURE, SIMULATED MACHINE STATES (programmer screens, only while DEMO=true)
+- At the bottom of a programmer screen: pick a machine, then tap Running / Setup / First article / Standing / Issue / Lunch /
+  No operator / Offline. "All running / All standing / All offline" do the whole discipline. Simulated machines count as online.
+- These are fake events in the log. Use the existing "Reset test data" to clear them. Set DEMO=false for production to hide
+  the panel (and the demo badge buttons).
+
+v0.28: setup and first article squares are both purple; programmers can run 2 timers at once; picked list sorted by most time first.
+
+v0.29: BATCH DIAL ON MACHINE SQUARES
+- A machine in a batch run shows a dial that fills as parts are counted (first article counts as part 1, scrapped parts
+  reduce the quantity), plus "36 / 40". Other states stay a full solid colour and show "n / qty" when a batch is part done.
+- Source: the count events per machine and the job quantity from the machine's status. Test: the simulate panel has
+  "Batch of 40: 25% / 50% / 90% / 100%" buttons.
+
+v0.30: batch dial fix. Machines now send the job quantity with every count and timer start (the status used for this was cleared during the batch run, so real batches had no quantity and the dial stayed empty). Programmer screens also refresh every 2 seconds and redraw as soon as machine data arrives.
+
+v0.31: SLEEPING TABLETS NO LONGER SHOW AS OFFLINE
+- A locked/sleeping tablet stops talking to the server, but its timers keep running because the server is the clock.
+  The programmer square now keeps its last known colour, faded, with "Tablet asleep 12 min" instead of going grey.
+  Grey ("No data") only means no event has ever been logged for that machine, or no contact for 12+ hours.
+- To keep a machine tablet awake in the shop: Android Settings > Display > Sleep (set a long time, or "Stay awake" under
+  Developer options while charging). Chrome 68 has no web setting to keep the screen on.
+
+v0.32: 3D MODEL VIEWER (STL) on the machinist screens (mill, lathe, wire): "3D" tab
+- Put STL files in the "models" folder next to server.js, named PartNumber_Rev.stl, for example MB-0412_C.stl. Export STL
+  from PowerMill or Mastercam (mm). Binary STL is best (smaller). The file for the part and revision of the current PCC is
+  loaded when the 3D tab is opened; the server sends it compressed.
+- One finger rotates, two fingers pinch to zoom and pan (mouse: drag, wheel, shift-drag). Buttons: Reset, Front, Top, Side,
+  Full screen. The bounding size (X x Y x Z mm) and triangle count are shown. CAD files are Z up.
+- Plain WebGL, no libraries, works offline. Tablets without WebGL do not show the 3D tab. Tested with a 172,000 triangle model in desktop Chrome. Not yet tested on a Samsung A11.
+- models/MB-0412_C.stl is a placeholder test file (an astronaut) used for the part MB-0412. Delete it when real models exist.
+- Still to build: an upload page for programmers, the video tab (MP4 per PCC and operation), STEP files.
+
+v0.33: the old 4.4.4 tablets now get the 3D tab too (if Chrome 68 on that tablet has WebGL). Models over 6 MB are refused on Android 1-4 with a message, because of the old tablets' small memory. Untested on a real old tablet: please try it and report.
+
+v0.34: older tablets: the "too large" message shows the real size in MB (same as Windows, 1 MB = 1,048,576 bytes) and has a "Load it anyway" button. The warning starts above 6 MB.
+
+v0.35: no text over a loaded 3D model. Messages (loading, no model uploaded, file too large) only show while no model is on screen. Size and triangle count are kept (V3.stat) for the upload page.
+
+v0.36: 3D viewer: Reset button in the top right corner of the viewing area; Front, Top, Side and Full screen along the bottom.
+v0.36 also: the Tools tab is removed from the right-hand panel (tool lists come from the CAM software).
+v0.37: 3D viewer full screen: "Close" at the top right, Reset moves to the lower right; Front, Top and Side stay bottom left.
+
+
+v0.38 - ORDERS MONITOR (management)
+ Register a tablet/PC as "Monitor 1" or "Monitor 2" (settings gear). No login needed.
+ - All POs view: overall progress bar for everything open, plus one card per PO
+   (progress %, hours left, counts: complete / QC-finishing / machining / waiting).
+ - Tap a PO: every PCC with progress bar, % and estimated hours remaining,
+   where it is now (machine/op, waiting for which op, deburring, QC, finishing),
+   issue and scrapped-quantity chips.
+ - Progress = route hours done vs total, using batch counts (n/qty) per op plus
+   post-machining stages (deburr, QC, finishing, QC finals). Packaging is not tracked yet:
+   a PCC counts complete at QC-finals release.
+ - POs and customers come from the "po" and "cust" fields on each job (Estitrack import later).
+ - Server endpoint: /api/monitor. Refreshes every 5 s.
+
+v0.39 - MANAGEMENT DASHBOARD (Monitor 1 / Monitor 2)
+ Dark wall-screen look, scales up on 1080p/4K TVs. Overview: six KPI tiles (overall completion gauge, work remaining,
+ on-time outlook, machine utilisation, scrap rate, QC queue and programming), colour-coded PO cards (green on track,
+ amber at risk, red late), live machine squares per discipline and a "Needs attention" list (machine issues, machines
+ standing 15+ min, late PCCs, open Action Requests). Tap a PO: each PCC shows a pipeline strip (Saw > machining ops >
+ Deburr > QC > Finish > QC finals), progress bar, risk chip, location and remaining hours.
+ "Auto-rotate" (top right) cycles Overview and each PO every 12 s for a wall display.
+ ON-TIME IS AN ESTIMATE: remaining hours are worked one after the other in a 07:00-15:00 Monday-Friday day and compared with
+ 17:00 on the due weekday (JOBS due is a weekday name until the Estitrack import gives real dates). Change the hours in finishAt().
+ Not tracked yet: packaging, throughput history/trends, real due dates, shift targets.
+
+v0.40 - WALL DISPLAY, UPLOAD PAGE, PROGRAMMER COMPANION
+DESIGN RULE FOR THE MONITOR: it shows the WORK, never the people. No names, no individual times, no per-person or per-machine
+ league tables, no "machine standing" alarms. (The footer says so on screen.) Machine squares show a state only. Utilisation and
+ scrap are shown in neutral blue, never red/green. Per-programmer times stay on the programmer's own screen. Keep it that way
+ when adding new tiles. Show it on the big TV for everyone, not in an office.
+MONITOR
+- Auto-rotate is ON by default: Overview, then each PO (long POs split into pages of 5, or 8 on a 1080p+ TV), 12 s each.
+  A tap or touch pauses the rotation for 60 s so a person can read; it resumes by itself. The button top right switches it off.
+- "Orders due" date filters (from / to) plus All open / This week / This month / Next 30 days. Rotation follows the filter.
+  Jobs now carry dueDate:"2026-11-27" (JOBS in index.html). Without dueDate the weekday name is used.
+ORDER INTAKE PAGE: http://SERVER-IP:3000/upload   (not linked from any tablet; keep the address for management)
+- Type or paste PCC numbers (commas, spaces or new lines) or enter a PO number and "Load all PCCs of this PO". Drop the drawing
+  (PDF) and the Estitrack BOM (xls, xlsx, xlsm, csv): once for the whole order, or per PCC. Several drawings dropped at once go
+  to the PCC whose number is in the file name. Files are saved in uploads/drawings/<PCC>.pdf and uploads/boms/<PCC>__<name>.
+- Every upload is an event in the log (who, what, when). A replaced file is renamed ...replaced-<time> and kept.
+- The BOM is stored only. Tell me which Excel columns to use and I will read them (quantities, material, routing) into the jobs.
+- There is no PIN on this page yet. Anyone on the shop network who knows the address can upload.
+PROGRAMMER COMPANION: http://SERVER-IP:3000/companion  (or /companion?station=PM1)
+- Keep it open on the programming PC. Pick the station once (PM1-3, PT1-2, PW1); it is remembered. It follows that programming
+  tablet: the PCCs picked there (max 3) appear by themselves, each with every operation of that discipline that is not complete.
+  Every operation has one STL drop zone and one video drop zone. Put-back / done removes the card.
+- STL goes to models/PartNumber_Rev_OP20.stl. Video (mp4, webm) goes to videos/PartNumber_Rev_OP20.mp4. Replaced files are kept.
+- Machinist screens: the 3D tab loads the operation's STL first, then PartNumber_Rev.stl for the whole part. The Video tab plays
+  the operation's video (it keeps playing while the screen refreshes). Use H.264 mp4 so the old 4.4.4 tablets can play it.
+- Environment: JOBUPLOADS, JOBVIDEOS, JOBMODELS change the folders. Limits: STL 200 MB, video 2 GB, PDF 100 MB, BOM 50 MB.
+- Routing for the companion is read from the JOBS list in index.html (GET /api/jobs) until the Estitrack import exists.
+
+v0.41 - ONE LOOK FOR THE WHOLE APPLICATION
+- Machinist, QC, programmer, login, queue and pop-up screens now use the same dark look as the management monitor (and the
+  intake and companion pages): dark glass panels, the same blue accent, green = done / running, amber = warning, red = problem.
+  Text and buttons were kept the same size for gloves and the old 4.4.4 tablets; no blur effects are used (they are slow on old tablets).
+- Colours live in the :root variables and the "v0.41 dark theme" block at the end of the style section in index.html. Change them
+  there to re-theme everything. The 3D viewer background was darkened to match. Machines with no data are dark grey.
+
+v0.42: checklists (setup, first article, QC): after every tick the next unticked item jumps to the very top of the list, just under the
+ group heading, so the operator's finger stays in the same place for every tick. The list has extra room below the last item so even
+ the last items can reach the top.
+
+v0.43
+- Video tab: the player now sits in a fixed frame (it no longer changes size with the video, which made the box bounce).
+- Paste: on the companion and intake pages, copy a file in File Explorer (Ctrl+C), point the mouse at the box it belongs to and
+  press Ctrl+V. The box under the mouse shows "Ctrl+V pastes here". Dropping and clicking still work.
+- Recording the CAM simulation on a PC: Windows 11 Snipping Tool, Win+Shift+R, saves an mp4 in Videos\Screen Recordings.
+  Windows 10 has no Win+Shift+R: use Win+Alt+R (Xbox Game Bar, records one window, saves in Videos\Captures) or OBS Studio (free).
+  Keep the recorded area small (just the CAM simulation window): big recordings are slow on the old tablets.
+
+v0.44 - ORDER INTAKE MOVED TO THE MONITORS, DRAWING VIEWER
+- Monitor 1 / Monitor 2 have an "Order desk" button in the header that switches between the overview and the upload page
+  (and "← Overview" to go back). The intake page only opens from a registered Monitor station (the server checks the tablet ID
+  cookie); any other browser gets "Order desk opens from a Monitor station". For testing only: set JOB_OPEN_UPLOAD=1 to switch
+  that check off. The auto-rotate pauses while the intake page is open and the page is never redrawn behind a running upload.
+- The "drop once for the whole order" section was removed. Per PCC only: Drawing (PDF) and Estitrack BOM (Excel).
+- File checks: each box accepts only its own kind. Checked by name AND by the real file contents (first bytes), in the browser
+  and again on the server: a PDF cannot land in the Excel box (it says so and points to the Drawing box), an Excel file cannot
+  land in the Drawing box, a renamed file is refused. Excel means .xlsx, .xls, .xlsm (csv is no longer accepted). The same
+  content check protects STL and video uploads on the programmer companion.
+- DRAWINGS ON THE MACHINIST TABLETS: new "Drawing" tab next to 3D on every machinist screen. When a drawing PDF is uploaded, the
+  intake page (in the management PC's browser, using the bundled pdf.js in the vendor folder, Apache licence) turns up to 10 pages
+  into pictures (long side 3000 px) and uploads them with the PDF, so the server needs nothing extra and the old Chrome 68 tablets
+  only show pictures. Pinch to zoom, drag to pan, double tap to zoom in / back to fit, - and + buttons, page arrows for several
+  pages, Full screen (Close top right, Fit lower right, like the 3D viewer). The zoom stays while the screen refreshes.
+  Pictures are stored in uploads/drawings/<PCC>/p1.jpg ... and the PDF in uploads/drawings/<PCC>.pdf.
+- The vendor folder (pdf.js) must stay next to server.js. The intake page needs a modern Chrome or Edge (the Monitor PC);
+  the tablets do not need it.
+
+------------------------------------------------------------
+v0.45  Releasing PCCs to the floor
+------------------------------------------------------------
+On the Order desk page (Monitor 1/2 only), each PCC card now has a
+"Release to the floor" form: part number, rev, description, qty, due date and
+a routing (op number, Mill / Lathe / Wire, name, hours; "+ Add operation").
+Enter the PO number and customer in step 1 and your name at the top.
+Press Release and the PCC appears in the machinist queues within ~20 seconds
+(no tablet restart). Drop the drawing PDF on the same card and the Drawing tab
+on the tablet shows it with zoom.
+- Edit routing / Take off the floor: on the same card. Logged time is kept.
+- Only Mill, Lathe and Wire operations are offered to the tablets; saw and
+  programming steps are not tracked as floor operations.
+- Events written to events.jsonl: job_release, job_withdraw (station RELEASE,
+  with the name entered). POST /api/job is Monitor-station only (403 otherwise).
+- Job list = sample jobs in index.html + released jobs. Set JOB_NO_SAMPLES=1
+  to hide the samples once real jobs are being released.
+- Tablets and the companion page re-read /api/jobs every 20 seconds.
+- Next: BOM Excel extraction will prefill this form (needs the column list).
+
+v0.45b: intake release form made larger with column headings. "+ Create a test PCC" (step 1) makes TEST-001, TEST-002 ... on the floor
+ at once (Mill OP20 + Lathe OP30, part TEST-PART rev A) so a drawing can be tried on the tablets. Routing is by machine TYPE (Mill, Lathe,
+ Wire): any machine of that type offers the operation; there is no per-machine assignment.
+
+v0.46: PROGRAMMING SCREEN
+- Cleaner layout: machine status panel with a colour legend, "My programming" cards (running one outlined green, big timer), shared pool as a list.
+- Settings button (top right, signed in) and the tablet gear (signed out) have a "Test tools" switch: On/Off, kept on that tablet. Off hides the
+  machine-state simulator and the demo badge buttons on the programming screens. Switch it off for real use.
+- Drop-down lists are dark (no more white on grey).
+
+v0.47: queue priority. The server sends jobs in this order: TEST-xxx PCCs first, then PCCs released from the intake page, then the built-in samples.
+ Tablets follow that order within 20 seconds, so a test PCC is "NEXT" on any machine that can run it.
+
+v0.48
+- Drawing viewer: a portrait drawing is fitted to the width and scrolls down (drag, or mouse wheel; Ctrl+wheel or pinch zooms); landscape is fitted whole.
+  Buttons have solid backgrounds. The drawing can no longer be dragged off screen.
+- Thumbnails: when a drawing is uploaded the intake page also makes a small picture of page 1 (uploads/drawings/<PCC>/t.jpg). Every queue item
+  (machinist queue, QC list, programmer lists, monitor PCC rows) shows it; tap it for the full-screen viewer with zoom. Drawings uploaded before v0.48
+  fall back to page 1 until they are dropped again.
+- Intake: "Uploaded by" removed (the server records the Monitor station's name). "Test tools: On/Off" switch top right hides the "+ Create a test PCC" button.
+- Programming and QC lists scroll.
+- QC checklists (first article etc.): after each tick the next unticked item jumps to the top of the list, like setup.
+
+v0.49: AUTOMATIC BALLOONING (Order desk)
+- Right after a drawing PDF is dropped on a PCC, the intake page balloons it by itself, in the background. Keep loading the next PCC and its BOM;
+  ballooning of the queued drawings continues one after another. The Monitor header shows "Ballooning drawings..." while it works, and the intake page
+  keeps running even if the Monitor switches to the Overview (it is one iframe that is parked off-screen, never closed).
+- Output: <original name>_FO.pdf (vector, same pages, no extra pages, no inspection list), saved in uploads/ballooned/<PO>__<PCC>__<name>_FO.pdf.
+  One per PCC; dropping the drawing again, or "Balloon again", replaces it (the old one is kept as .replaced-<time>).
+- What gets a balloon: every dimension (linear, radius, diameter, chamfer, angle, limits and stacked tolerances, bracketed reference dimensions),
+  boxed (basic) dimensions, GD&T frames, datum boxes (datum A), "THRU"/depth/TYP/x4 callouts joined to their dimension, numbered notes, surface finish value.
+  Not ballooned: title block, border zone letters, view and section titles (SECTION E-E, DETAIL F, SCALE), centre-line symbols, view marks (E, F, K), company text.
+  Notes and the finish value are ballooned once (first sheet), not on every sheet. Balloons are numbered in reading order across all sheets (up to 12 sheets).
+- How it reads the drawing, with no outside service: pdf.js (vendor/) gives the outline shapes of the dimension text (CAD exports usually draw text as
+  outlines), the real text where there is some, and the line work. Glyphs are grouped into dimensions, boxes around them become boxed dimensions / GD&T
+  frames, and the balloon goes into the clearest white space next to each one. pdf-lib (vendor/, MIT) writes the balloons into the original PDF.
+  Everything runs in the Monitor PC's browser (Chrome/Edge); the server only stores the result.
+- Limits: it does not read the dimension VALUES (not needed for balloons; no inspection list). It cannot judge whether a feature is physically measurable:
+  check the balloons on a new drawing style once, and tell me what to add or skip. A scanned/raster-only PDF has no vector text: it gets few or no balloons.
+- Intake page: a strip above the PCCs shows Drawings n/N, Ballooned n/N, BOMs n/N for the PO and a "Download PO-<number>.zip" button (all _FO.pdf of
+  that PO). It turns green and says "All done" when every PCC has its drawing, BOM and ballooned drawing. GET /api/zip?po=<PO> (Monitor-only) builds the zip.
+- Server: kind=ballooned upload (Monitor-only, must be a real PDF), GET /api/ballooned?po=, GET /files/ballooned/<file> (Monitor-only download), zero-dependency
+  ZIP writer. uploads/drawings/<PCC>.name remembers the original file name.
+
+v0.49b  Balloons are 50% larger and scale with the text height of the dimension they belong to (balloon.js, B.place).
+
+
+v0.50  PART HISTORY, EXPORT AND A DATABASE BUILT TO LAST
+THE RECORD
+- events.jsonl stays the permanent record: append only, plain text, readable in any editor in 30 years. Nothing is edited.
+- catalog.db is a fast SEARCH INDEX built from it (SQLite, built into Node). It holds: parts, revisions, PCCs, operations,
+  every timer run, every serial number (who made it, on which machine, at which operation, scrap), and part notes.
+  It can be deleted at any time: the server rebuilds it from the log. Force a rebuild:  node server.js --rebuild-catalog
+- Needs Node 22.13 or newer (check with  node -v ). On an older Node the shop floor still runs; part search and export say they are off.
+- Customer, part number and description are stored on every PCC and searched together. Each part number keeps one record
+  with every revision, PO and PCC ever made. Test PCCs (TEST-...) are kept out of the part list.
+- Speed: tested with 600,000 events / 20,000 PCCs (144 MB log): searches 1-40 ms, full rebuild about 5 s, restart about 2 s.
+  The server also no longer re-reads the whole log on every request (it reads only the new lines).
+- BACKUPS: once a day (and every 6 hours) the log and devices.json are copied to the backups folder. 14 daily copies are kept,
+  then the 1st of every month forever. SET  JOBBACKUP=D:\jobbackups  (a folder on ANOTHER drive) before starting the server.
+PART HISTORY  (Monitor stations only; buttons in the Order desk header, or  http://SERVER-IP:3000/parts )
+- Type part of a part number, description, customer, PO or PCC. Open a part: revisions, every PCC (PO, qty, good/scrap, planned
+  vs actual hours), latest routing, all notes, and "Who made which serial" for each PCC.
+INTAKE: NEW REVISION CHECK
+- When a part number (and revision) is typed in the release form the system checks the history.
+  Same revision made before: routing is copied from the last PCC of that revision, description and customer are filled in.
+  New revision: an orange NEW REVISION banner. The routing is NOT copied (the drawing changed) but one button copies it from the
+  previous revision as a starting point. Never seen: a blue "first time" note.
+- Notes already follow the part number to every new PCC on the tablets.
+- Reading part number / revision / quantity straight from the BOM Excel is still waiting for the BOM test file.
+TIME EXPORT  (Monitor stations only; http://SERVER-IP:3000/export )
+- Filters: PO, PCC(s), part number, customer, dates. Four CSV files (open in Excel):
+  Operation times (one row per PCC operation), Timer log (each timer run with operator, start, end), Serial numbers (who made each
+  serial at each operation, scrap flagged), Serial traceability (one row per serial, one column per operation).
+- The final Estitrack layout is still to be confirmed: only the column list in server.js (exportRows) needs to change.
+TABLET SETTINGS: machines are grouped by discipline. /devices lists tablets by discipline.
+
+
+v0.51  CLOSING OFF JOBS, ADD A MACHINE, KEYBOARD
+ORDER DESK (was "Order intake")
+- The Monitor button and the page are now called Order desk. It holds: upload drawings/BOMs and release PCCs, Part history,
+  Time export and Close-out (the button shows how many PCCs are ready to close).
+CLOSING OFF (Monitor stations only; Order desk > Close-out, or http://SERVER-IP:3000/closeout )
+- A PCC is ready to close when: QC finals accepted (automatic), documents checked and pack complete. QC ticks the last two on
+  their tablet (QC list > "Documents and pack"). Management can also tick them on the Close-out page, or undo a tick.
+- Management enters their name and presses Close PCC (one PCC) or "Close the ready PCCs of this PO". "Close anyway..." closes a PCC
+  with checks missing; a reason is asked for and recorded.
+- Closing moves every event of the PCC OUT of the live log (events.jsonl) INTO archive/events-<year>.jsonl, and it lives on in
+  part history (catalog.db): times, serial numbers, notes, routing. Only OPEN work stays in the live log, so the tablets, the Monitor
+  and the server stay fast however many years of jobs have been closed. archive/closed-pccs.jsonl is the ledger (what, when, who).
+- Events that belong to no PCC (shift start/end, breaks) move to the archive after 90 days.
+- Notes of closed PCCs still reach the tablets for new PCCs of the same part (served from part history).
+- Reopen: the Close-out page lists the last closed PCCs with a Reopen button. The events are copied back into the live log.
+- If a tablet was offline and sends an event for a PCC that was closed meanwhile, it is kept in archive/late-events.jsonl and
+  does not reopen the job.
+- Part history can be rebuilt at any time from the archive + live log:  node server.js --rebuild-catalog
+- Event numbers (seq) are now stored in each line, so tablets keep their place when the log shrinks. events.jsonl.meta stores the
+  highest number used. Do not delete it.
+- BACKUPS: the archive folder is copied to backups/archive daily. A full copy of the live log is also made just before each close.
+  Set JOBBACKUP to a folder on ANOTHER drive. The ARCHIVE folder is your permanent record: include it in any backup.
+ADD A MACHINE (tablet settings)
+- Settings gear > "+ Add a machine that is not in the list": pick the closest discipline (Mill, Lathe, Wire cut, QC, Programming
+  mill / lathe / wire, Monitor), type the new name, enter the PIN. The machine is a copy of that discipline (same screens, checklists
+  and operations), is saved in stations.json on the server and appears in every tablet's list. "Remove the custom machine" undoes it.
+  Mill names are shortened to the M15 style (Mill 15 becomes M15).
+KEYBOARD
+- When a text box is tapped (notes, settings, PIN, add-machine name...) the screen scrolls so the box sits in the middle of the
+  space the keyboard leaves free. This is in the settings box and the notes boxes on the mill, lathe and wire screens.
+
+v0.52 - Method overview and part-history search for programmers
+- Part history (/parts) has a "Method overview" card per part: pick a revision, see every operation in order with machine type, planned and typical hours, the 3D model (View 3D model button), the video, drawing pages and the notes of that operation. No checklists, no names.
+- Companion page (programming PCs) has "Search part history" at the top: type part number, description or customer, open a part, look at the operations, models and videos of a similar job. Read-only (/api/lib/search and /api/lib/method); it shows no operator names and no individual times.
+- Models and videos are stored by part + revision + operation (PartNumber_Rev_OP20.stl / .mp4), so they stay with the part when the PCC is closed. Drawings are stored per PCC; the method overview shows the drawing of the newest PCC of that revision.
+- The backup folder now also keeps backups/files/{models,videos,uploads} (copied once, re-copied only if a file's size changes; drawing page pictures are skipped because they are rebuilt from the PDF). Videos can be big: point JOBBACKUP at a drive with room.
+- New files: stlview.js (shared 3D viewer), methodview.js (method overview). Copy them with the rest.
+
+v0.53  SMALLER 3D MODELS AND VIDEOS
+3D MODELS (STL) - done in the programmer's browser on the companion page, before the file is sent
+- A model with more than 100,000 triangles, or an ASCII STL, is reduced and stored as compact binary STL. Nearby corners are merged and
+  tiny triangles disappear; the shape stays recognisable, fine detail (small threads, text) gets softer. Test: a 172,000-triangle,
+  8.6 MB model became 89,000 triangles, 4.4 MB, and looked the same on screen. A message shows before and after.
+- A binary STL that is already under 100,000 triangles is stored untouched. The server already sends STL compressed (gzip).
+- The ORIGINAL file is not kept on the server (the programmer still has it). The limit is the number 100000 in companion.html (stlReduce call).
+VIDEOS - done on the server, in the background, if ffmpeg is installed
+- ffmpeg is free (ffmpeg.org, Windows build: gyan.dev "essentials"). Put ffmpeg.exe in the same folder as server.js, or add it to the PATH,
+  or set JOBFFMPEG to its full path. The server prints "Video shrinking: ON" when it finds it.
+- After an upload the video is re-encoded to H.264 baseline mp4, 960 px wide at most, 24 frames/s, no sound, fast-start. Tablets play the
+  original until the small one is ready, then it is swapped (a minute or so). It is only swapped if the new file is smaller. Test: a 12 MB
+  1080p clip became 0.4 MB. webm uploads become mp4.
+- The original is deleted after the swap. Set JOB_KEEP_ORIGINALS=1 to keep it as <name>.original-<time>.
+- Without ffmpeg videos are stored as uploaded. Tablets decode video themselves: there is nothing to "uncompress" by hand.
+
+
+v0.54 - Machine allocation and shared batches
+---------------------------------------------
+ALLOCATION
+ - On the Order desk each operation now has a Machine box next to the type:
+   a specific machine (e.g. M09) or "Any Mill/Lathe/Wire".
+ - A machine only shows PCCs/operations allocated to it. A specific machine
+   is the only one that sees that operation.
+ - "Any <type>": the first machine of that type that starts the operation
+   claims it; after that no other machine of that type sees it.
+ - The server refuses a machine of the wrong type at release.
+ - Later, the BOM import will fill this same Machine field.
+
+SPLITTING A BATCH (two machines, one PCC)
+ - Long-press (about 0.7 s) a machine tile on a programmer screen or on the
+   Monitor. The box shows the PCC, operation, parts counted, and who is
+   sharing. Pick the helper machine and press "Share with Mxx".
+ - One shared pool: both machines count into the same batch total. Serial
+   numbers are handed out next-free (M09 3,5,9 / M07 4,6,8 style).
+ - The helper does its own setup and first article, then runs.
+ - When the pool is used up the operation completes by itself.
+ - Remove a helper with [Remove] in the same box - only while the helper has
+   no work counted on that operation.
+ - Events: op_share / op_unshare (station SHARE). Endpoint: POST /api/share
+   (Monitor or programming PC only). /api/flow and /api/machinelist added.
+
+KNOWN LIMITS
+ - Two machines counting inside the same ~3 s refresh can overshoot by one
+   part or repeat a serial number; check at close-out.
+ - Only tested on desktop Chrome so far - please try on a real tablet.
+ - The machine dial on programmer/Monitor still uses the job quantity, not
+   the pool.
+ - Tile must have had a timer/count event to appear in the share box.
+
+
+v0.55 - Scrap checklist, per-machine test data, Available status, cycle time and parts/hour
+------------------------------------------------------------------------------------------
+SCRAP / ACTION REQUEST (QC tablets)
+ - A scrapped part now gives QC a plain 4-item checklist: tagged as scrap, in quarantine, quantities and serials reconciled, Action
+   Request / scrap record filled in on Estitrack. Badge scan finishes it. No root cause or corrective action is typed here any more, and
+   there is no Regulatory Manager step in the app. /ar is now a plain list of scrapped parts and whether QC has contained them.
+TEST DATA FOLLOWS ALLOCATION
+ - The built-in sample PCCs now carry a machine per operation (M05-M09, Lathe 01-03, WC 4/5; one Lathe op is left as "Any" to show the claim
+   rule). Each tablet's queue, operation list and routing view show only its own work. The routing view names the allocated machine.
+ - The machine-state simulator on the programming screen now picks the PCC/operation allocated to that machine (never a programming op).
+   The "M06 is not a Programming machine" message came from the old simulator putting a Programming operation on a mill tile. Sharing an
+   operation that is not machine work now says so plainly.
+AVAILABLE STATUS (teal)
+ - A machine that is standing or has no operator AND has nothing allocated to it that is not complete shows "Available - open spindle".
+   Standing (red) now means work is waiting. Shown on programmer screens, Monitor, and in the share list (so you can see free spindles).
+JOB CYCLE TIME AND PARTS/HOUR
+ - First article is part 1, part 2 may still be optimised. The cycle time is the RUNNING-timer time per part over batch parts 3, 4 and 5
+   (stops, breaks, lunch left out). It is measured per machine per operation. When parts 3-5 are done the value is written to the log for good
+   as a cycle_set event (job cycle time), so it is in the archive and can be used by the scheduler later. Before that, "cycle so far" is shown.
+ - Batch screen: cycle time, parts/hour, and an estimate of time left at the measured cycle. With a shared operation it also shows all machines together.
+ - Monitor PCC view: parts/hour of the operation in progress (all machines on it added together, no names) and an ETA date/time. When a second
+   machine is added and has its own cycle time, the ETA comes down by itself ("live rate").
+ - Server: /api/flow now has ct (cycle per machine) per operation; /api/monitor has pph.
+OFFLINE: nothing in the app uses an outside web address. pdf.js and pdf-lib are in the vendor folder, fonts are the system fonts, maps/CDNs are not used.
+
+
+=== v0.56 : Scheduler (22 Nov 2026) ===
+Monitor stations: new "Scheduler" button (top right). Opens /schedule (Monitor stations only).
+ - Choose the discipline first (Mill / Lathe / Wire EDM), then every machine of that discipline is shown as a column with its queue.
+   The last column, "Any <discipline>", holds work not given to a machine yet.
+ - Each card shows the drawing thumbnail, PCC, operation, part, qty, hours left, estimated start and finish
+   (working week 07:00-15:00, Mon-Fri; measured cycle time when known) and a LATE flag against the due date.
+ - TAP a card: the drawing opens full screen (page by page). If no drawing is uploaded it says so.
+ - PRESS AND HOLD (about half a second) then drag: reorder inside a machine, or drop on another machine
+   (or "Any"), so a whole discipline can be rearranged. Thumbnails keep working in the new place.
+ - Running/started operations are locked at the top of their machine and cannot be moved (add a second machine with share instead).
+ - Machine allocation changes are stored as op_alloc events, order as sched_order events (both in the event log, history-safe).
+Tablets: each machine's queue is sorted by the scheduler order (/api/prio, refreshed every 5 s).
+Monitor: every PCC card shows its drawing thumbnail ("No drawing" placeholder if none); PO cards on the overview show a thumbnail strip (up to 6).
+Not modelled: start estimates do not wait for earlier operations on other machines to finish.
+v0.56b: the scheduler works on a DRAFT. Dragging changes only what you see (the draft is kept in the browser, so it survives leaving the
+ page and a refresh; a dot on the discipline button shows an open draft). Nothing reaches the tablets until you press "Update schedule",
+ which sends every change at once (all checked first). "Discard draft" throws the changes away. The board keeps refreshing underneath, so
+ work that starts or finishes meanwhile is merged in; a started operation can no longer be moved and the update says so.
+
+v0.57 - Scheduler on one screen, no flashing pictures, no keyboard on badge boxes
+ - Scheduler: every machine of the discipline is one ROW, the queue runs left to right (the number on each card is its priority). Built for a 1080p
+   Monitor: all machines and the "Any <type>" row fit without scrolling. Cards shrink to fit (long queues show less text, thumbnail and PCC always stay).
+   Amber edge = due within 2 days, red = will finish late, green = running (locked). Drag along a row to re-prioritise, or onto another row to move it.
+ - Flashing pictures: the scheduler used to rebuild every card on each 5-second refresh, so every picture reloaded (white flash). Each card now keeps its own
+   picture for good and is simply moved when the order changes; unchanged boards are not redrawn at all. The Monitor and all tablets also skip a redraw
+   when nothing on the screen changed, which stops the thumbnails flashing there. "No drawing" now only shows when no drawing was uploaded.
+ - Keyboard: the badge-scan boxes (sign-in and QC accept) no longer open the on-screen keyboard (inputmode none; the scanner still types into them).
+   The keyboard opens only when you tap a notes box, the settings PIN, the machine name, or a serial number box.
+
+v0.58 - PCC overview and split batches (22 Nov 2026)
+- Click a PCC in the scheduler: the overview opens (press and hold still drags). It shows the whole route (every operation, machine, hours, where it stands, programming state, parts made/scrap, a route timeline) and a red "Stopping OP x from starting now" box: earlier operations not finished, programming not done, hours of work ahead on the machine, or not on a machine yet. Click another row to check that operation. The Drawing button opens the drawing as before.
+- Split batch: pick another machine in the same area (shows when it will be free), pick its share (30-70%), Add split to the draft. The purple dashed card appears on that machine's row; the main card shrinks. Nothing reaches the tablets until Update schedule. Remove takes a split off unless that machine already worked on it.
+- Tablets share one pool for a split operation, so the actual split follows what each machine really makes; the percentage is the plan used for the schedule times.
+- Server: /api/pcc (Monitor only); POST /api/sched accepts splits (op_share / op_unshare events).
+
+v0.59 - Badge registry (22 Nov 2026)
+- Cards are now registered on the server. A card is identified by its own ID (8 hex characters for a normal
+  13.56 MHz card, 14 or 20 for longer ones). Nothing is written to the card.
+- Register cards: on a Monitor station press "Badges". Scan the card into the first box (a USB card reader
+  works the same as the future RFID dock), type the employee number and name, press Register.
+- Lost card: register the new card with the same employee number, then switch the old card off.
+- Sign-in and QC accept: scan the card. The tablet looks the ID up on the server. Unknown or switched-off
+  cards show a message. A scan works even when no box is selected (only on the sign-in screen and the QC
+  accept box, never while typing a note).
+- DEMO badges still work while DEMO is true in index.html. Set DEMO=false for production.
+- The Badges page shows employee names. Do not leave it open on the wall screen.
+- Badge changes are kept forever (never archived away).
+
+v0.59b / v0.59c (23 Nov 2026)
+- v0.59b: a first-article acceptance by QC now only counts on the machine that sent it. Before, a tablet that shared the PCC and operation could jump to the batch screen with no setup sign-off and show "Display problem".
+- v0.59c: scheduler drag and drop with a MOUSE starts as soon as you click and move (no half-second hold). Touch still needs the press and hold. A plain click opens the PCC overview. The card picture can no longer start the browser's own image drag.
+
+v0.59d (23 Nov 2026) - ballooning fixes
+- Every page is now ballooned. The old engine stopped after 12 pages (a 15-sheet drawing lost sheets 13-15). A page that cannot be read is now reported on the Order desk instead of silently skipped.
+- Hole / thread callouts are split line by line. Each of these gets its OWN balloon, numbered top to bottom: hole size and quantity (6 x dia 2.0 THRU), depth (HOLE depth 20), counterbore (dia 12 depth 9), thread (M8 x 1.25 (2 x D), M4 x 0.7 depth 8), insert (HELICOIL INSERT) and pitch circle (EQUI-SPACED ON A 156 PCD).
+- Why they were missed before: the line classifier only accepted words from a short list (HOLE, HELICOIL, INSERT, EQUI, SPACED, PCD were not on it, so those lines were thrown away as labels), and the lines that were accepted were merged into one cluster. Text runs split around the counterbore / depth symbols are also re-joined into one line now.
+- Still left alone on purpose: TYPICAL IN n PLACES, SEE DETAIL x, SEE NOTE n, view titles, title block.
+- Limit: this works on real (selectable) text. If a drawing was exported with the text as outlines, stacked callouts can still merge into one balloon.
+- The tablet page pictures (Order desk, 'Preparing the tablet view') were also capped at 10 pages: a 15-sheet drawing showed only sheets 1-10 on the machinist tablets. Cap removed.
+
+v0.59e (23 Nov 2026) - scheduler: split halves can be moved
+- A split half (the card tagged "split 40%" or "40%") can now be dragged like any other card: to another machine, or to a new place in the queue it is on. Hold (touch) or click and move (mouse), same as the main card.
+- Moving it to another machine keeps its share (e.g. 40%), takes it off the old machine and puts it on the new one. It goes into the DRAFT: the tablets only change when you press Update schedule, and Discard draft undoes it.
+- Not allowed (the card snaps back with a message): onto Unassigned, onto the machine that holds the main part of the same operation, onto a machine that already has a share of it, and a share that is already working (it has made or scrapped parts).
+- The main card cannot be dropped on a machine that holds its split half; move the split half first.
+- To change the percentage, still use the overview (Remove, then add again with the new share).
+
+v0.59f (23 Nov 2026)  Lunch while the batch keeps running
+- Batch run: the Lunch button now asks "Machine keeps running" or "Machine stops". If it keeps running the batch timer stays on (no stop is recorded), the tablet shows a blue "on lunch" strip and the button becomes "Back from lunch".
+- Monitor machine tile: green top half = machine running the batch, blue bottom half = operator on lunch. A plain lunch (machine standing) is a solid blue tile "Lunch". Legend updated. Utilisation counts a lunch-run machine as running.
+- Batch run: +1 / +5 parts are disabled while the batch timer is not running ("Start the batch timer to sign off parts").
+- Time log and cycle time: a lunch with the machine running does not close the running segment. The break list shows "Lunch (machine ran)" or "Lunch (machine stopped)".
+- Demo: about half of the batch machines run through lunch.
+
+v0.59g (23 Nov 2026)  One settings menu, locked with the PIN
+- Every settings button (tablets, Monitor, QC, programming) now opens the same "Tablet settings" menu with the same options: machine choice, add/remove a machine, test tools, Save, and Reset test data in DEMO mode. The separate programming settings menu is gone.
+- The settings button first asks for the settings PIN in a pop-up ("Settings are locked"). A wrong PIN is refused; 5 wrong tries lock the tablet's address out for 5 minutes (same rule as before). The PIN you entered is reused for Save, so it is not asked twice.
+- New server call POST /api/pincheck (checks the PIN, changes nothing). A tablet that has never been set up still opens settings directly, because it cannot work without it (saving still needs the PIN).
+
+v0.59h  The PIN pop-up also works against an older server.js (no /api/pincheck): it falls back to checking the PIN through the machine-list call. Replace server.js with the one in this zip anyway.
+
+v0.59i  Settings wheel on every page
+- New gear.js adds a round settings wheel (bottom right) to the standalone pages: Scheduler, Badges, Order desk, Close-out, Part history, Time export, Programming files. It opens the same PIN-locked settings menu (via the main page). Inside the Monitor the Monitor's own wheel is used. Tablets, QC and programming screens already had it.
+- Files: gear.js is new; server.js serves it. Replace the whole folder contents.
+
+v0.60 (23 Nov 2026)  Backup you can trust, and a restore tool
+- Backups now run every hour (the day's file is refreshed), and each copy is CHECKED straight after it is made: every line must read and the sequence numbers must rise. The result is shown in the settings menu ("Data backup: OK, 12 min ago, 2677 events") in red if there is a problem. Also at /api/backupstatus. Console prints BACKUP CHECK FAILED if it fails.
+- tools/restore.js (new), run with the SERVER STOPPED, using the same JOBLOG / JOBBACKUP variables as the server:
+    node tools/restore.js list                 backups and whether each is healthy
+    node tools/restore.js verify [file]        check the live log or one file
+    node tools/restore.js restore [YYYY-MM-DD] put a day back (newest healthy one if no date)
+  Before restoring it saves the current data in backups/before-restore-<time>/. It refuses to run while the server is up, skips damaged backups, restores devices, stations and the archive, and the part-history catalogue rebuilds itself on start.
+- Tested end to end on 2,677 demo events: backup, destroy the live log and device list, restore, restart: machines, QC queue and close-out lists came back identical.
+- Still to do yourself: set JOBBACKUP to a folder on ANOTHER drive and copy that folder off-site (USB or network share) weekly; test a restore once a quarter.
+
+v0.61 (23 Nov 2026)  Scheduler is now a Gantt chart
+- schedule.html opens in Gantt view (Cards view is still there: Gantt / Cards buttons). One row per machine plus "Any <area>" for work not on a machine yet, a real calendar across the top: week, day and hour scale, working time 07:00-15:00 Monday to Friday (weekends are not drawn), an orange "now" line, today highlighted.
+- Every operation is a bar placed on the calendar. It starts when (a) its machine is free and (b) the earlier operations of the same PCC are finished, on ANY machine in ANY area (Mill, Lathe, Wire are planned together), so gaps in a row are real waiting for the previous operation. Split halves are separate bars; the next operation waits for the last half. Running work starts at "now" with its remaining hours.
+- Zoom: Day / Week / 2 weeks / Month, and Today. "Find PCC" highlights a PCC (or part number) and dims the rest.
+- Hover a bar: yellow route lines to the PCC's other operations, a red due-date line, and a tooltip with start, end, hours, what it waits for. Red edge = ends after the due date (17:00 on the due day), amber = due within 2 days, green = running, purple = split half.
+- Press and hold a bar, then drag it: sideways to change priority on its machine, up or down to another machine of the same area. Drops go into the draft (same Update schedule / Discard draft as before) and the dates redraw at once. Click a bar for the PCC overview.
+- Planning uses the same hours as before (remaining hours per operation, tablet cycle time once running). It does not yet know about machine breakdowns, planned downtime, holidays or shift overtime.
+
+v0.62 (23 Nov 2026)  Shop calendar 24 h Mon-Thu + Fri to 13:00, and card-style Gantt
+- New calendar.js is the ONE place that says when the shop runs: Monday to Thursday 24 hours, Friday until 13:00, weekend off (one continuous run, Monday 00:00 to Friday 13:00). Change the CAL table at the top of calendar.js if the pattern changes. The Scheduler, the Gantt and the Monitor's finish-time / risk estimates all use it (they used 07:00-15:00 before).
+- The Gantt bars are now cards on the time scale: drawing thumbnail, PCC, operation number and name, part, quantity, hours, start and finish (day and time), running / split / waits / late tags. Cards get smaller with the zoom (Day, 3 days, Week, 2 weeks, Month); at the small zooms they shrink to the PCC number. The chart opens with "now" at the left. Every operation is placed on its own: operation 10 can sit on a 5-axis machine and operation 20 on a 3-axis machine, each on whatever machine you drag it to.
+- Not built yet (waiting for your list): which machines are 3-axis or 5-axis and the cost centre of each machine.
+
+tools/dbf-scan.js (new, read-only): lists every .DBF table in a folder with its fields and record count and marks the ones that look like parts / routings / quotes / customers, so the Estitrack part data can be found. Run it on a COPY of the data folder:  node tools/dbf-scan.js <folder> --out report.txt   (add --sample 2 to print two records of each table).
+
+v0.63 (23 Nov 2026) GANTT REWORK, MACHINE DISPLAY NAMES, ESTITRACK TOOLS
+- Gantt: zoom is now "hours across the screen" (12 h, 24 h default, 3 days, week, 2 weeks) so 24 h fills the screen; bigger cards with PCC, op, part, hours and times on the card; narrow cards show vertical text; each PCC has its own colour on the card top edge; the strip above the chart describes the card you point at or tap; Day buttons page one day at a time, Now jumps to the present, and the chart scrolls sideways.
+- Calendar: week starts Monday 06:30 (edit calendar.js).
+- Settings: pick a machine, type a "Display name" (e.g. Daewoo Puma 1500SY), Save. The ID (Lathe 09) never changes, so history is safe.
+  Names show in the settings list, the tablet header and the Monitor tiles. Stored in machine-names.json (backed up daily).
+- If machines-ref.json (made by tools/estitrack-import.js) is in the jobtracker folder, every mill, lathe and wire machine starts with its Estitrack description.
+  Replace server.js AND index.html together.
+- tools/estitrack-import.js (read-only): node tools/estitrack-import.js machines C:\NVN\DATA --out machines-ref.json
+- tools/dbf-scan.js --find <value> --tables a,b : print matching records from Estitrack tables (use on a COPY of the data).
+
+v0.64 (23 Nov 2026) PO COLOURS + CLEARER GANTT CARDS
+- 20 fixed colours, one per PO, remembered in po-colours.json (backed up daily). A new PO takes the colour unused longest that is not on any PO with work on the Scheduler.
+- Gantt card: PCC (large) + PO tag in the PO colour; part number + description; operation number and name; status tags (RUNNING, LATE, DUE, waits Op n, split %), quantity, hours, start-end.
+  A running operation is a full GREEN card. The strip above the chart repeats everything for the card you point at or tap.
+- PO colour legend under the strip: tap a PO to show only its cards (tap again to clear). Find box also searches the PO.
+- PCC numbers may drop the "J-" prefix: nothing depends on it.
+
+v0.65 (24 Nov 2026) SCREEN WAKE (awake.js) - replaces what Fully Kiosk does for the screen, no licence
+- Keeps the screen awake on every page: browser Wake Lock where it exists, plus a tiny hidden looping video (works on old Chrome / Android 4.4).
+- Settings (per device): Keep awake On/Off; Screen saver Off / 5 / 10 / 30 / 60 min (black screen + clock, touch wakes it); Dim while the shop is closed (uses calendar.js).
+- A web page cannot turn a screen back on once Android has switched it off, and cannot use the camera to see someone approach (browsers allow that only over https).
+  Therefore ALSO set each tablet: Settings > Display > Sleep to the longest, "Stay awake while charging" in Developer options if present, and leave it on the charger.
+- Needs awake.js, server.js, index.html and every other page file replaced together.
+
+v0.66 (24 Nov 2026) BALLOONING: TABLES LEFT ALONE, SMALLER BALLOONS
+- Tables against the sheet edge (title block, parts list / BOM, revision table) are found from their ruling lines and are never ballooned, wherever they sit on the sheet (before, only a title block at the bottom was skipped).
+- One balloon size per drawing, about 0.6 of the median text height (before: up to 3x the text height). Hole callouts are 10 % smaller.
+- Test drawing SWS-111-00092315 (A2 page): 68 balloons before, 60 now, none on the parts-list table.
+- Print size advice (upload page, after ballooning): the sheet size, the text height in mm, and for A4/A3/A2/A1/A0 the print scale, smallest text and balloon digit height, with the smallest paper where text is 2.5 mm or more and balloon digits 2 mm or more.
+  "Balloons sized for" (default A3) makes the balloons big enough to read when the drawing is printed on that paper; change it and press Balloon again.
+
+v0.67 - Ballooning in crowded areas
+  Dimensions that sit close together (R0,50 / 90 deg / 0,65 X 59 deg / 105 deg / 6,10 / 12 / 26 / 65)
+  are no longer merged into one balloon. Separate text lines stay separate unless one is a tolerance;
+  arrowheads and large lines no longer tie two dimensions together; rotated hole notes get a wider
+  dead zone. Test drawing: 60 -> 80 balloons, every dimension in the section view has its own.
+
+v0.68 - Missed dimensions at the bottom of the sheet
+  The title-block detector treated every word in the bottom 22% of the sheet as title block, so 88 / 101 / 150 / 225 / TRUE R1 / TRUE R8
+  were thrown away. It now only looks at the bottom-right half and ignores a "block" wider than 60% of the sheet.
+  "TRUE R1 / TRUE R8" count as dimensions; "HOLE AXIS ... DEPTH" lines count as hole callouts (the Ø16 note was missed).
+  Test drawing: 88 balloons.
+
+v0.69 - Paper choice: four big buttons (A4 A3 A2 A1) with the chosen one in green, replaces the grey drop-down. Drop-down lists are now dark with white text everywhere.
+
+v0.70 - Order desk: "Balloon a whole folder" card (choose or drop a folder, sub-folders included; every PDF ballooned in the browser; one zip with each original and its _FO copy side by side). Server: a re-uploaded drawing now retires the old ballooned copy and its old name at once; newest ballooned copy per PCC wins.
+
+v0.71 - Ballooning: free-text callouts that carry a number (M6 Machine Threads, 2x SOCKET FOR M6 CSK BOLT) get a balloon; a callout that runs over two lines ("... FOR" / "M6 CSK BOLT") is one balloon. View titles and sheet labels are still skipped.
+
+v0.72 - Ballooning: upper/lower limit pairs written one above the other (6.00 / 5.90, Ø32.100 / Ø32.050) are ONE dimension, one balloon, at any angle. A hole callout line split by a drawn depth/counterbore symbol (Ø5 [depth] 15) is one line, one balloon.
+
+v0.73 - Ballooning numbering rule: the drawing is split into its views (each view with its own dimension lines); views are numbered top row first, left to right; inside each view the balloons run clockwise from 12 o clock until the circle is complete, then the next view starts. Hole-callout lines that stack stay together in order.
+
+v0.74 - Limit pairs: values up to 10% apart (6,30 over 6,10), a trailing dash, and a wider horizontal offset now count as one dimension.
+
+v0.75 - Ballooning: no balloons on the bottom revision table / title block / standard-notes box (recognised by their own words even when their lines join up); text that leaves no ink on the page (white or hidden) gets no balloon; small pieces of line work inside a view (slots, hidden holes) count as part of that view for the numbering; written instructions (LENGTH AND SHAPE TO BE DEFINED IN SITU, a NOTE box) get ONE balloon per note, placed beside it.
+
+v0.76 - Programming companion: per operation an "Est. cycle (CAM)" box (minutes per part) and, at the top, the CAM correction factor of the programming station (PM1, PT1 ... each has its own, saved in cam-factors.json and backed up daily). Corrected time = CAM time x factor, shown live, with a total per PCC. Every estimate and every factor change is written to the log (cam_est, cam_factor) with who and when, and the factor used is stored with the estimate. GET /api/cam returns {factors, est} for the prove-out / cycle estimates to be built on.
+
+v0.77 - Scheduler job panel redesigned: drawing thumbnail (click = open drawing) and the job facts on the left; on the right one line saying whether the focused operation can start (or what holds it up), a compact route table (Op, Operation, Machine, Hrs, one Status chip that folds in programming and parts made, timeline). Splitting a batch is folded away behind "Split this batch".
+
+v0.78 - Gantt flow rule: an operation planned on a DIFFERENT machine than the operation before it starts when the first part of that earlier operation is finished (one machine feeds the other) and cannot finish before the last part has left it plus one part of its own time. On the SAME machine the earlier operation must finish completely first. Works for split batches and the Any-machine lanes; the bar tooltip says "Fed by OPxx on another machine" or "Waits for OPxx to finish". Part time = operation hours / quantity.
+
+v0.79 - Scheduler: new "All machines" Gantt view (button beside Gantt / Cards). Every mill, lathe and wire machine on one calendar, one slim lane each (44 px), coloured discipline marker and name on each lane, compact bars (PCC, Op, name as the width allows), PO colours, search and zoom as before, "Hide empty machines" toggle. Pointing at or tapping a bar lights up the whole route of that PCC and draws the yellow line from machine to machine across all disciplines. Read-only: moving work stays in the discipline Gantt / Cards views.
+
+v0.80 - Scheduler Gantt less cramped: row size buttons Large / Medium / Small (Medium = two-line bars, Small = one-line bars; remembered per tablet/PC), the how-to text is behind a "?" button instead of using screen space, the detail strip and PO colour row are one slim line each (more room for the chart), alternate lanes shaded, lane highlights under the pointer, bars have a soft shadow. Works in both the discipline Gantt and All machines.
+
+v0.82 - Scheduler
+- All view: press and hold a bar, then drag to reorder or move it to another machine of the SAME area (Mill / Lathe / Wire). Dropping onto another area's lane is ignored. Drafts are kept per area; Update schedule sends every area that has changes.
+
+v0.83 - Tablets follow the Scheduler live
+- The Routing tab shows the machine each operation is scheduled on (and split machines, e.g. "Lathe 05 + Lathe 06"). It updates within about 6 seconds of Update schedule, even while the job is open on the tablet.
+- New green box at the top of the Routing tab: "Send the parts next to ...", the next operation's machine.
+
+v0.84 - Programming commits machines to the Gantt; queue by due date; history routing
+- Programming companion: every operation has a machine choice (the machines of that area, with how soon each is free). "Commit to Gantt" puts that operation on that machine at once; "Commit all chosen machines" does a whole PCC. Not allowed once an operation has started on another machine.
+- A newly released PCC, or an operation just committed, enters a machine's queue by DUE DATE (before the first waiting job that is due later). Manually ordered work keeps its place. Late work shows red on the Gantt as before.
+- Release form: for a part made before, the copied routing now uses the machine each operation really ran on last time (when that machine still exists in that area).
+
+v0.85 - Quoted guess vs programmer's machine
+- Gantt: an operation whose machine is still the one from the quote/release (not confirmed by programming, not moved on the scheduler) has a DASHED outline and the hover text says "Machine as quoted: not confirmed by programming yet". When the programmer commits a machine it turns solid ("confirmed by programming"); a scheduler move says "set on the scheduler".
+
+v0.86 - Flow audit
+- Tablets follow the same flow rule as the Gantt: an operation on ANOTHER machine can be started once the operation before it has made its first part (the queue shows "earlier op feeding it"). On the same machine the earlier operation must still finish first.
+
+v0.87 - Programmers commit the process, management orders the work
+- Quote/release machine = a guess (dashed on the Gantt). The programmer's Commit confirms the process and is the machine the programs are sent to.
+- Management (Monitor / Scheduler) decides the ORDER freely. Moving an already-programmed operation to another machine asks first ("These operations are already programmed"). If confirmed, the Gantt shows it as moved after programming, and the programmer's Companion shows a red "Moved by management: was M14, now M07. Re-post the program" with a confirm button once the program is re-posted.
+
+v0.88 - Part history search
+- One box finds parts by part number (any part of it), description, customer, PO, PCC, an operation name, a machine or a word from a note. Several words narrow it down. Matches are highlighted and the card says where a hidden match was found ("Matched in operation: Turn bore").
+- Typing a PCC, PO or serial number shows a quick-jump line above the results.
+- Filters: status (open/finished), when made, had scrap, has notes, customer, machine; sort by latest / part number / most made / most scrap. The address bar keeps the search, so a search can be bookmarked or sent.
+- Cards show a drawing thumbnail, revisions, times made, last PO, good/scrap and an OPEN tag. Keys: / jumps to the box, arrows move, Enter opens, Esc clears. The last parts opened are listed as "Recent".
+- The catalogue is rebuilt once automatically on the first start (schema 3, takes seconds).
+
+v0.89 - Part history as a job list
+- Part history opens on Jobs (PCCs): one row per PCC with sort buttons (Priority, Due date, PO, PCC, Part no., Customer, Status, Released; click again to flip the direction). Parts view is still there (Show: Parts).
+- Each row: PCC / customer / PO / quantity / due (LATE in red) / shipped; part number, revision, description, planned vs actual hours, good and scrap; status with a progress bar; and the routing as coloured segments grouped by area (CNC Milling, CNC Turning, Wire EDM, Inspection): green = done, blue striped = running now, dashed = waiting. Each segment shows the operation and the machine it ran on or is on now; an orange underline means the machine differs from the quote. Hover for operation, hours and who.
+- Open PCCs show the machine each operation is on NOW (programming commits and scheduler moves). All filters and search words work in both views. "Show more jobs" pages 40 at a time. Clicking a row opens the part's full history; the "Results" button returns to the list.
+
+v0.90 - Part history is for completed work only
+- Only finished PCCs (final QC released) are listed, searched, counted and shown in a part's history. Running jobs stay on the Monitor and the Scheduler.
+- No more Late / In progress / Released / Open now. Each row shows Completed (date), how many days it took, and every operation in green with the machine it really ran on. Sort: Completed (default), Due date, PO, PCC, Part no., Customer, Released.
+
+v0.91 - Reorder from Part history, routing and times per operation
+- Part history, part page: the "Latest routing" table is now "Routing and times". For each operation it shows the machine it usually ran on (and the others it has run on), how many runs it is based on, setup hours, first-article hours and cycle minutes PER PART. All are medians of completed runs.
+- Batch size box: type any quantity (or tap an earlier batch size) and the hours per operation, the total and the minutes per part are worked out as setup + first article + qty x cycle. The routing stays the same, only the times follow the batch size. Operations with no cycle time on record fall back to the planned hours.
+- Revision buttons switch the card between revisions that have been made.
+- "Reorder this part" (part page, and a Reorder button on every job row) opens the Order desk with the part, revision, quantity, customer and routing filled in. The hours are re-priced for the new quantity. Enter the PO and the NEW PCC number in step 1 as usual, change the revision or quantity if needed (a new revision shows the usual warning with a button to copy the routing from the old one), then release. Nothing is changed on the old PCC.
+- API: GET /api/part/routing?pn=&rev= (Monitor stations only).
+- There is still no separate quote step: the Order desk release form is where the reorder becomes a new PCC.
+
+v0.92 - Several routings per part: default and alternate
+- Every completed run is kept against the WAY it was made (the order of machine type + operation name). The same part made two different ways shows as two ways on the part page ("Ways this part has been made"), each with how many times it ran, when it last ran, its operations and its own typical times per operation.
+- Show a way to see its times and price it for any batch size. Make default / Make alternate / Clear / Name (e.g. "Mill first") are on each way. Until a default is chosen, the most-used way is marked "most used" and is what Reorder uses.
+- Choices are saved as lines in archive/routing-prefs.jsonl (plain text, newest line wins) per part and revision. Back this file up with the archive.
+- Reorder copies the way you were looking at; the Order desk reorder banner has a button for each way so it can be switched before releasing. Job-row Reorder buttons use the default way.
+- Machines within a way are not part of what makes it different (a machine swap is not a new way); the machine counts per operation are shown instead.
+- Not yet: typing a part number by hand in the Order desk still copies the last run's routing, not the default.
+
+v0.93 - Ballooning drawings whose text is drawn as curves (no text layer)
+- Fixed: drawings exported from some CAD/translators (e.g. cgm2pdf, drawing 041276 IMAGER MOUNT) draw every character as a shape and leave a stray move-to at 0,0 after each one. That stretched every character across the sheet, so nothing was found and the result had no balloons at all. A move-to now only counts once something is drawn from it.
+- Title blocks, notes boxes and revision tables whose words cannot be read (text as curves) are now recognised from their ruling lines and how densely they are packed with characters, and are no longer ballooned. A title block made of several boxes of the same height is treated as one block.
+- Tested: IMAGER MOUNT 041276 now gives 25 balloons on sheet 2 (sheet 1 is an isometric view with no dimensions: none). The earlier test drawings give the same balloon counts as before.
+- Known gap: a very small stand-alone dimension such as the "5" plate thickness on that drawing can be missed; check and add by hand if needed.
+
+v0.94 - Refreshed tablets keep their PCC; QC list survives a server restart
+- Fixed: a machine tablet that was refreshed (or reopened, e.g. after End shift) always went back to the FIRST PCC in its list and rebuilt that PCC's progress, so the PCC being worked on looked "fresh" (setup not signed, nothing counted) and the QC item for it was lost. It now goes back to the PCC this machine last worked on (from the event log). Reproduced and fixed: setup signed on the third PCC, refresh -> was back on the first PCC with setup unsigned; now stays on the third with setup signed.
+- Fixed: "Part 1 is on the QC tablet's list" but the QC list is empty. What a machine has waiting for QC (first articles) is kept in the server's memory only, so restarting the server (for example to install a new version) wiped it until the operator touched the tablet again. Machine tablets now repeat their status every 15 seconds, so the QC list refills by itself within 15 seconds of a server restart.
+- Note: install new versions between jobs where possible; after a restart the QC list refills within 15 s, and every tablet should be refreshed once to pick up the new page.
+
+Package note (v0.94): devices.json (the list of which tablet is which machine) is no longer shipped in the zip, so unzipping over an existing install can never replace the real tablet registrations. The server creates it by itself.
+
+v0.95 - QC screen says why a part cannot be accepted
+- When "Part conforms: scan badge to accept" is greyed out, an orange box under it now says why: the part has not arrived at QC (the machine has not sent it, or its tablet is closed, with the time it is due), it was already accepted (by whom, when), or how many checks are still not ticked. A check ticked by another person cannot be unticked: tapping it records a recheck.
+- Ticking, unticking and accepting do nothing while a part has not arrived at QC or has already been accepted, which is what "cannot untick and cannot sign" looks like. The new box names which of these it is.
+
+v0.95 - Clean test data script (for starting each test round empty)
+- CLEAN-TEST-DATA.bat (Windows) / clean-test-data.sh (Linux, Mac) / node tools/clean-test-data.js. Stop the server first (the script refuses if it is still running), run it and type CLEAN.
+- It MOVES (never deletes) the floor log, part history database, archive, backups, uploads (drawings, ballooned drawings, BOMs), videos, PO colours, CAM factors and custom machines into _old-data/<date and time>/. The program files, models, vendor files and devices.json stay, so every tablet keeps its machine. Add --devices to reset the tablet registrations too.
+- Then start the server and refresh each tablet once. The built-in sample jobs are still there. Delete _old-data yourself when you no longer need it.
+- Do NOT use this once real production data exists: that data belongs in the log and backups.
+
+v0.96 (25 Nov 2026) - Screen saver + battery rest, Estitrack history, 3-month pilot, percentage dial on Production control
+  * Estitrack history: run IMPORT-ESTITRACK-HISTORY.bat (or: node tools/estitrack-import.js history <DATA copy> --out master.jsonl).
+    Every Estitrack order (void ones skipped) becomes one plain-text line in master.jsonl: part, revision, quantity, each operation with estimated and ACTUAL
+    setup and run hours, good and scrap, and the machine the job cards say it really ran on. No employee numbers, no prices, no customer master are read.
+    master.jsonl is only ever added to (running the import again adds only orders not already in it). Keep it in your backups: it is the permanent record.
+  * Put master.jsonl in the server folder and restart. Old orders appear in Part history, in the routing "ways" and in Reorder, with their real times.
+    Only machine operations (Mill, Lathe, Wire) go into a routing; programming, saw, finishing, inspection and outside work are not floor operations here.
+    A PCC that has floor events always wins over its Estitrack record. The catalogue (catalog.db) can still be deleted at any time: it is rebuilt from the logs and master.jsonl.
+  * Pilot (Production control, Estitrack history card): "Release last 3 months" shows every Estitrack order of the last 92 days as an outstanding PCC (planned
+    machines and hours from Estitrack, nothing done yet) so you can watch the flow. "Take pilot orders off" withdraws every one nobody has worked on; ones that were worked on stay.
+    They fall back to their Estitrack history record. Pilot PCCs are tagged legacy in the log. Turn the pilot off before real production starts.
+  * Production control: each running machine that is on a batch now shows a percentage-complete dial (parts made / (batch - scrap)).
+  * Screen saver (awake.js): after the idle time set in Settings, dark slides cycle slowly (TiTaMED, Airwave, industries, materials, certifications, address - text copied from the two websites, so it works offline).
+    A touch wakes the tablet straight back to the same screen. Your own pictures (jpg, png, svg, webp) put in a folder called "saver" next to server.js are added to the slides.
+  * Battery rest: after the chosen idle time (default 30 min on machine, QC and programming tablets, only when a device has no saved setting yet) and only when no setup / first article / batch timer is running, the tablet stops keeping the screen on,
+    so Android's own sleep switches the screen off. Touch or the power button wakes it. A tablet whose screen Android has turned off cannot be woken by a web page, so the power button may be needed.
+    While Android sleeps the tablet, the machine may show as "no data" on Production control until someone wakes it. Wall Monitors keep both Off by default.
+  * When a tablet goes into battery rest it tells the server once (/api/rest), so Production control keeps showing it as online and idle (up to 12 hours) instead of "no data". Touching it again resumes normal 3-second updates.
+  * Issue countdown: when a machine reports "Tool broken or worn", "Program problem", "Machine alarm" or "Other" and NO programmer of that discipline (PM mill, PT lathe, PW wire) is on shift and online, the issue shows a 15:00 countdown instead of counting lost time (ISSUE_MINS env changes it).
+    At zero the operator must write what happened and send a ticket to the programming station that committed the job (anyone on programming if none did). That operation is blocked on the tablet until programming presses "Resolved" with a note; the machine then shows the note.
+    Programming screens list "Tickets from the floor". Production control lists open tickets under Needs attention (no names). Reasons like waiting for material or crane get no countdown.
+  * Parts per cycle: a drop-down on the setup screen, the waiting-for-QC screen and the batch screen. The batch buttons become Undo N, +N parts and +5N parts (1 gives the old +1 / +5). Kept in the log, so it survives a refresh.
+  * Scheduler: double-click (double-tap) a bar or card opens the PCC overview. Press and hold now only starts a drag; letting go without moving does nothing.
+  * Machine tablets: Routing, Queue, 3D, Drawing, Video, Notes and Log are now a slim button rail on the right. Tap one to slide its panel over the work area, tap it again or Close to put it away; the step you are working on now uses the full width. Batch screen: the secondary figures (first article + batch totals, cycle time) sit under "More info".
+  * Machines now follow Estitrack: lathes are Lathe 01-05 and 07-16 (Estitrack has no L06; Lathe 06 is gone from the lists, its history stays in the log) and every machine shows its Estitrack name (Lathe 01 = Tornado 100, ...) from machines-ref.json, which now ships in the package.
+    Two new heat treatment profiles, HT 01 (Heat treatment Main) and HT 02 (2nd heat treatment): their own setup, proving and first-article checklists, work centre "Heat treat" in the order desk routing, a Heat treat group on Production control. They are not on the Scheduler yet.
+    Estitrack's third code HT-1 (In-house Heat Treat) was not added. Re-register a tablet in Settings to make it HT 01 or HT 02.
+  * MACHINE IDs ARE NOW THE ESTITRACK COST CENTRE CODES: lathes L01-L05, L07-L16, wire WC04 and WC05, heat treat HT-01 and HT-02 (mills stay M05-M14). The older names (Lathe 09, WC 4, HT 01) are converted automatically wherever they are read: the log, the archive, registered tablets, custom machines and master.jsonl, so nothing is lost and a tablet registered as "Lathe 09" simply becomes L09.
+    The Estitrack name still shows beside the code (L09 · Daewoo Puma 1500SY). master.jsonl now carries the codes as well.
+  * Part history: "← Production control" button on Part history, Time export and Close-out (back to the Monitor overview). Opening a part now shows ONLY that part, at the top, with "← Back to results" (Esc does the same) that returns to the search at the same place; no more scrolling past the list.
+    Every PCC row has a strip of its operations with the machine each one ran on underneath (green = ran), so each run shows which routing was used. The Method overview is the same kind of strip: tap an operation to see its details, 3D model and video below.
+  * Operation strip structure (Part history): each PCC shows OP10 Programming, OP20 Saw, then the machining operations, then Finishing and Inspection after the last one. Estitrack orders show their real operations and machines (Programming PRO, Material store, Inspection INSP ...); where a standard step is missing it is added with a dashed outline and no machine. This is display only: real PCC routings on the floor are unchanged.
+    Fix: on a restart that already had floor events, the Estitrack history was not loaded into part history. It now always loads. The catalogue rebuilds itself once on the first start of this version.
+  * Pilot due dates: "Release last 3 months" now gives the pilot PCCs NEW due dates, spread over weekdays from 3 days from today to 31 March (oldest order first), because their real dates are long past. Orders already released with old dates: press "Take pilot orders off", then "Release" again (orders someone has worked on keep their dates).
+    Estitrack orders with no part number or a quantity of 0 are not released (4 in the last 3 months).
+
+v0.96+ Scheduler weekends / public holidays (catch-up)
+ - calendar.js: CATCH=true. Jobs may only START Mon 06:30 to Fri 13:00 on non-holiday days; once started they run straight through nights, weekends and holidays.
+   Saturdays, Sundays and holidays show as hatched purple "catch-up" columns in the Scheduler. SA public holidays 2026-27 are in HOLIDAYS (edit/extend there).
+   Monitor ETAs use the same rule. Set CATCH=false to return to strict working hours.
+ - Update: weekends are NOT the default. The Scheduler plans on normal hours; only a job that would finish after its due date may run on, first
+   Friday afternoon + Saturday (purple WKND tag), and only if that still is not enough, Sunday/public holidays (red SUN tag).
+ - Update: an operation that has started but whose timer is not running (stopped, break, QC wait, shift end) shows an amber TIMER OFF tag on the Scheduler.
+   It makes no progress (progress only moves with parts made), so it keeps holding its machine and everything behind it slides later.
+ - Scheduler Cards view: "Show work starting in" filter (All / Today / 3 days / Week / 2 weeks / 4 weeks). Cards planned to start later are hidden (still in the queue); each machine shows shown/total.
+ - Scheduler Cards view: Find PCC box now works there (matching cards are highlighted and always shown, the rest dim). Dragging works while a filter is active; dropping at the end of the visible cards puts the card right after the last visible one.
+ - Screen saver (awake.js) is now for the people at the machine, not a sales pitch: greeting by time of day, Friday 13:00 countdown, jokes and quizzes (answer fades in after 6 s), shop facts, stretch/water/safety nudges. Random order, no repeats until all were shown. Add or edit lines in the SLIDES list at the top of awake.js. Your own photos in the saver folder are still mixed in (team photos work well).
+ - Setup sign-off now needs a badge scan (any registered badge; the signer is recorded by name). Ending your shift in the middle of a setup (setup started, not signed) needs YOUR OWN badge: the ticks stay saved against the operation, the timer stops, the log says "Left mid-setup: progress handed over", and the next person who signs in carries on from the same ticks. Other End shift screens are unchanged.
+ - Parts per cycle is chosen in Setup only (the "Waiting for QC release" screen no longer shows it; the batch screen keeps the small override for odd jobs). When the cycle made several nested parts, the first article is part 1 and the batch screen offers one button "+N-1 from the first-article run (passed inspection)" while the batch count is still 0.
+ - Order of 1 (no batch left): the operation completes by itself when QC releases the first article. No batch screen, only the setup and first-article times.
+ - Order of 1: when that operation is the last one on this machine, the tablet also goes straight back to the machine queue after QC releases the first article. (If it is the last step of the routing it still waits for the operator to send the PCC to deburring; if more operations follow on the same machine, the Next button stays.)
+ - Scheduler: one tap on a bar selects its PCC routing (locked, no flashing on hover); the next tap anywhere else, another bar included, deselects it.
+
+v0.99 (not zipped) Machine state colours and support flags (PROGRAMMER SCREENS ONLY; the Monitor / management screens keep the original basic colours, no ribbons, no flags, no alert limits)
+ - New look for every machine tile (Monitor, programmer and Production control): solid colour = working, diagonal stripes = waiting, plus a state word in the corner (BATCH, SETUP, FIRST OFF, QC WAIT, STANDING, NO OPERATOR, ISSUE, LUNCH, AVAILABLE, NO DATA). New state QC WAIT = first article sent, waiting for QC release.
+ - Orange ribbon + outline = support suggested, never shows a name: PROGRAMMER CHECK when a first article has been running longer than the limit (default 60 min, time on the machine in first-article state, not the QC wait), CYCLE +n% when the average of the last 3 real part cycles is over the CAM cycle time by more than the limit (default 25%). Both also appear in "Needs attention" on the Monitor.
+ - CAM cycle time per part: new optional "CAM min/part" column in the Order desk routing (pre-filled from past runs when the part has history; legacy Estitrack ops use their estimated unit time). No CAM time = no cycle flag for that operation.
+ - Limits are saved in thresholds.json and can be changed from the programmer screen ("change" link under the machine legend). Both flags also show on the programmer machine tiles only.
+- Management/Monitor screens also show QC WAIT (cyan stripes, first article sent and waiting for QC release); nothing else from the programmer look.
+
+v0.99 Ballooning: tables skipped + balloons on their own editable layer
+ - Information tables are never ballooned: besides the tables against the sheet edge, a ruled table in the middle of the sheet (hole table, tolerance table, data table:
+   evenly tall rows, cells filled with text) and a table with no ruling lines (4+ rows of 3+ aligned columns) are now skipped. A view with its dimension lines is not mistaken for a table.
+   Test drawing with 2 tables + 5 real features: 21 balloons before, 5 now.
+ - Balloons are no longer burnt into the page. Each one is three annotations (leader line, circle, number) on the layer "Balloons (FO)": in Acrobat / Foxit / Bluebeam / Edge you can select
+   them, move, copy and paste, double-click the number to retype it, delete a wrong one, or hide the whole layer in the Layers panel. Select all three pieces to move or copy one balloon.
+   They still print, and still show in the browser viewers (checked with pdf.js and poppler).
+ - Ballooning no longer asks for a paper size. The balloon size is set from the text size of the drawing itself (diameter about 1.5 x the text height; digits about as tall as the dimension text), so the balloons stay in proportion when the drawing is printed on A4, A3 or any other size.
+ - Balloon library (part + revision): the first ballooned drawing of a part and revision is kept in uploads/ballooned-lib (one file per part/revision, not per drawing). When a later PCC of the same part and revision is dropped on the Upload page, that very file is attached to the new PCC instead of ballooning again, so balloon numbers, sizes and positions are identical to what was sent out and recorded before (CMM / inspection results refer to the numbers). "Balloon again" asks for confirmation and replaces the library copy only then (the old one is kept as .replaced-...). The Order desk tells you "same part and revision as PCC x: its balloons were reused".
+
+BALLOON EDITOR + LEARNING (v0.99)
+- Upload page > ballooned row > "Edit balloons" opens /balloon-edit?pcc=... (Monitor stations only). Acrobat-style: page thumbnails, page up/down, zoom, fit width/page, balloon list, undo/redo.
+- Select (V): drag a balloon, drag the blue square to move where it points, arrow keys nudge. Add (A): click the feature; the new balloon is inserted after the selected one (else appended) and later ones renumber +1.
+- Delete: later balloons renumber -1 across all pages. Renumber... (or double-click) moves a balloon to a new number, the others shift.
+- Save replaces the ballooned drawing for this PCC and the part+revision library copy (balloons stay on the "Balloons (FO)" layer).
+- Learning (balloon-rules.json, global, not per drawing): a kind of text deleted on 2 different part+revisions is skipped from then on; a kind added on 2 different drawings is picked up. Digits count as one kind (12.5 = 99.9). Numeric-only text is never learned. Deleting/adding the opposite later unlearns it.
+
+QUOTING + PRICE BOOK (v0.99, first slice)
+- IMPORT-ESTITRACK-PRICES.bat (node tools/estitrack-import.js prices <DATA copy>) reads quote.dbf, quote2.dbf, sord.dbf, sord_det.dbf into pricebook.jsonl: one text line per Estitrack quote (part, rev, customer, date, quantity breaks with totals, set-up hours, material) and per invoiced line (date, customer, PO, part, rev, qty, unit price, PCC). Append-only; re-running adds only new lines. Never opens EMPLOYEE.DBF or q_cust.dbf.
+- /quote (Monitor stations only): type part, rev, quantity. Shows the suggested price (set-up cost spread over the quantity + run cost per part from the real timers x machine rates in machines-ref.json, x a mark-up learned from past invoiced price / actual cost across the whole shop), past jobs with real hours, earlier quotes, invoiced prices, and a revision warning. A part never made before shows the closest parts by description words and part-number prefix.
+- Storage: pricebook.jsonl (history, append-only) next to master.jsonl (actual hours) and machines-ref.json (rates). Add pricebook.jsonl to the zip exclusions (it is data).
+
+QUOTE BUILDER (v0.99, replaces the first /quote lookup page)
+- /quote on a Monitor station, six steps: 1 Part (part, rev, description, customer, RFQ ref, validity, lead time, quantities) > 2 Start from (same part made before, then similar parts; click "Use this routing" or start blank) > 3 Routing (every operation editable: machine, set-up hours per batch, run minutes per part, rate; add, remove, move up/down; outside processes take a cost per part or per batch; times copied from an old job are marked "estimate" when that job had no timer data) > 4 Material (search stock priced per mm, or type your own; part length + cut-off/face allowance + waste %; or price per piece for blocks) > 5 Price (one profit control: -5/-1/+1/+5, slider, presets, rounding; per-quantity margin or price can be overtyped; quantities added or removed on the spot, set-up spreads over each quantity) > 6 Quote (clean customer page, Print / save as PDF).
+- Save draft writes quotes.jsonl (append-only; the last line of a quote id is its current version). Ids Q-2026-0001 etc. "Open a saved quote" lists them.
+- Margin default is learned from the shop's own past jobs (invoiced value against actual cost).
+- Material list: IMPORT with node tools/estitrack-import.js materials <DATA copy> --out materials.json (683 round bar / tube items priced per mm). The new inventory page can write the same file shape ({items:[{id,desc,code,shape,size,costPerMm}]}) or materials-extra.json is read as well.
+- Data files not to zip: quotes.jsonl, pricebook.jsonl, materials.json.
+
+QUOTE BUILDER, DRAWING STEP + TYPICAL ROUTINGS (v0.99)
+- New step 2 "Drawing" (optional): drop the customer's RFQ PDF. Nothing is ballooned or kept; Balloon.run is only used to COUNT dimensions (with the learned ignore/force rules, so title blocks and tables are not counted). The count drives inspection time: first article (min per dimension, doubled if the drawing asks for AS9102 / FAI), operator checks on the machine (sec per dimension per part), final inspection (sec per dimension per part). When "price inspection from the drawing" is ticked, the generic INSP / CM1 rows in the routing are greyed out and replaced by these lines. All three numbers are editable defaults (1.5 min, 8 s, 6 s): tune them after a few won jobs are timed.
+- The drawing text is also checked for cost raisers: tolerances +/-0.02 and +/-0.01 or finer, Ra 0.8 or better, threads, GD&T, and notes such as anodise, plating, passivate, heat treat, coating, laser marking, welding, certificates, material grade. Each finding has a tick box; tolerance/finish/GD&T add an editable % to machining time; process notes get an "Add <outside op> to routing" button (the cost is still typed); the material found pre-fills the stock search. Scanned (picture-only) drawings have no text and give no findings or count.
+- Step 3 "Start from" now leads with TYPICAL ROUTINGS built from the shop's own history (real timer hours only): Turned, Turned + milled, 3-axis, 4-axis, 5-axis, Wire cut. Each lists the stages that occur in at least 35% of those jobs; the Light / Typical / Heavy buttons choose the 25th / 50th / 75th percentile of set-up hours and run minutes per part. Server: /api/quote-templates.
+
+PO FOLDER DROP, PCC NUMBERS, FILE HAND-OFF, QUOTE STATUS + DELIVERY (v0.99)
+- Order desk > "Drop a PO folder": drop the customer's folder (PO pdf, drawings, models, sub-folders ok). Parts are found from file/folder names (revision from "rev B" or a trailing letter), models are matched to drawings by part number, the PO number from the PO file or folder name. Each part is matched to its quote (won > sent > draft, newest); qty, description, customer, due date (quote delivery days) and the machining routing are filled in from it; everything is editable. Parts without a quote are created without a release and are routed on the PCC card as before.
+- "Create PCCs" hands out the next open numbers (highest numeric PCC in Estitrack history, released jobs, closed ledger and pcc-counter.json, +1) and RESERVES them, so numbers are never given twice. One PCC per part. It then releases the job, uploads the drawing (page pictures + automatic ballooning run as usual, reusing the part+rev library) and the models, and marks the quote WON with the PO and PCC.
+- Customer models (step, stp, igs, x_t, sldprt, sat, ipt, dwg, dxf, stl ...) are stored ONCE in uploads/library/<part>__<rev>/ (kind=model on /api/upload).
+- /handoff?pcc=N (programming stations and Monitors): lists drawing, ballooned drawing and models. "Save everything to a folder" writes them unzipped into a folder the programmer picks (Chrome on a PC: File System Access API); other browsers get Download buttons. "I have the files: remove the model from the server" moves the models to library/_delivered, purged after 30 days. The quoting drive keeps the originals.
+- Quotes: status draft > sent (follow-up date, default +7 days) > won / lost (reason). Quote builder > "Open a saved quote" is the open-RFQ list (filters, age, overdue follow-ups, value).
+- Delivery estimate on the quote: machining hours on the shop calendar (calendar.js) + outside process days (per outside operation, default 5) + a safety margin (default 25%, never under 2 working days). Nothing is reserved in the Scheduler; the count starts the day the order arrives.
+- Data files not to zip: pcc-counter.json, uploads/library.
+
+v0.99 note: Typical routings now only include stages that appear in at least 60% of past jobs of that kind. Rarer stages (e.g. a mill op on a turned part) show as tick-boxes under the route and are left out unless ticked.
+v0.99 note: A job with any lathe op AND any mill op is now "Turned + milled"; lathe only = "Turned part". Machine pick-lists are grouped by capability (lathes, turn-mill, 3/4/5-axis milling, wire cutting after milling, inspection, etc.) and show no hourly rates.
+v0.99 note: M05 is now a 3-axis machine (was 4-axis), in machines-ref.json (group CM-3A). The Scheduler / Gantt orders machines by capability (turning, turn-mill, 3/4/5-axis milling, wire cutting) and labels each lane with its capability group.
+v0.99 note: Quote routing times have an Hours / Minutes switch (default Minutes, remembered per PC and saved with the quote). Set-up and run are shown in the same unit and switching converts every number; the stored values do not change.
+v0.99b note: Balloons are drawn 150% larger (radius 0.75 -> 1.125 x the drawing text height). Balloons made by an earlier version are enlarged 150% once, when opened in the balloon editor (marked in the file, so it never grows twice). "Edit balloons" now opens in its own tab; Save/Close closes that tab and the Order desk keeps its PO and PCC list (the ballooned info refreshes by itself).
+
+v0.99 (heat treatment in quotes)
+- heattreat.json holds the 10 shop heat-treatment procedures (Ti-6Al-4V, 17-4PH H900/H1025/H1100/H1150, Al 6082, Inconel 36 and Super Invar rough/final).
+- Quote > Routing: "+ Add a heat treatment..." places the step after roughing (stress relief) or before final inspection (ageing/final), costs oven time (cycle hours x loads x HT-01 rate) and adds a "Heat treatment included" block to the customer quotation. Assumptions: 25 parts per load, 0.25 h loading per load - overtype in the row.
+- Quote > Drawing: drop zone instead of "Choose file".
+- Still to do: carry the heat-treatment ids into the PCC pack with a printable oven record sheet.
+
+v0.99 (lead time follows the Scheduler)
+- Quote > Price: delivery now starts when the machines are free. /api/quote-load returns the hours already queued on every machine (the Gantt). For each machining step the quote takes the least-loaded machine of the same capability (e.g. 3-axis milling), waits until its queue has cleared on the shop calendar, then adds the job's own hours, outside days, oven time and the safety margin (margin applies to the job's work only, not the queue).
+- The Price step says e.g. "240 h already queued on M05, the job cannot start until about 15 Dec". Nothing is reserved on the Scheduler.
+
+v0.99 (quote: drawings first, several parts per quote, foreign currency)
+- Quote > step 1 is now the DRAWING. Drop the PDF (or several: a purchase order with 5 parts = drop 5 drawings): part number, revision, description, material (to find stock) and customer are read from the title block / file name and filled in. Nothing is locked: the "What the drawing gave us" card lets you overtype every field, and a field you typed yourself is never overwritten by a later drawing. Dimensions are still counted and cost raisers flagged. Title-block reading is a best guess: always check it.
+- A quote holds several parts (tabs above the steps: "+ Add another part", "remove this part"). Each part has its own drawing, routing, material, margin table and quantities; customer, currency, validity and notes are shared. The customer quotation lists every item. A PO folder drop finds a part inside a multi-part quote by its part number. Old single-part quotes open as one part.
+- Currency: rates.js fetches exchange rates (European Central Bank, falling back to open.er-api.com) into rates.json at start and every 6 hours; node tools/update-rates.js does it once (use Windows Task Scheduler if the server is not always on). It needs internet on the server PC; without it the last saved rates are used. Quote > Part and customer > "Quote currency": pick the client's currency; cost, margin and profit stay in rand and only the quotation is converted. The rate is saved with the quote (so the price does not drift), "Use today's rate" refreshes it, and a safety buffer (default 2%) makes the foreign price slightly higher to cover the rand strengthening. Data file not to zip: rates.json.
+
+v0.99 (quote: inspection in minutes, no set-up rule)
+- Drawing step: the three inspection times are all MINUTES per dimension now (first article 1.5, operator checks 0.15, final inspection 0.10 by default; were seconds). Quotes saved earlier are converted when opened.
+- Set-up rule (noSetup() in quote.html): programming (PRO, DES0, Data1), stores / material (Mat-S, GEN-S, MED-S), heat treatment (HT) and every outside / sub-contract process carry NO set-up time. The routing row shows "no set-up", the price and the delivery estimate ignore any set-up hours on those rows (including ones copied from old jobs or typical routings). Sawing (SAW) still has set-up: tell me if it should be on the list.
+
+v0.99 (quote routing: operation numbers) Every routing row shows OP10, OP20, OP30... in steps of 10, in order. They renumber by themselves when a row is moved, added or removed, and are saved with the quote.
+
+v0.99 (quotations board, order quantity)
+- /quote now opens on the QUOTATIONS board: one card per quote (quote number, customer, your ref, part numbers, date quoted, valid until, follow-up, value, a progress/validity bar, status badge DRAFT / SENT / ACCEPTED / REJECTED / EXPIRED). Buttons on each card: Open, Sent (draft only), Accepted (asks for the customer PO), Rejected (asks why), back to draft, View / print the quotation, Copy as a new quote. Filters (All, Draft, Sent, Accepted, Rejected, Follow up due), search (customer, quote no, part no, PO) and sort. "+ New quote" starts the builder; "All quotes" returns (a quote with content is saved as a draft when you leave). Card value = the order quantity price of every part added up (in rand).
+- Order quantity: each part has "Quantity the customer is ordering". The customer quotation shows ONE price for that quantity (and an order total when there are several items); your own Price step keeps the whole price scale (the order quantity is added to it and tagged "order"). Tick "Also show the price breaks on the quotation" when a customer asks for breaks. If no order quantity is set the quote step warns that every break will be shown. The PO folder drop uses the order quantity.
+
+Inspection row: when "Price inspection from the drawing" is on, the first INSP/CM1 row in the routing is now editable and pre-filled from the drawing (set-up = first article hours, run = final inspection min/part). Overtype either value and it stays; "reset to suggested" brings the drawing times back. Operator checks on the machine stay priced separately.
+Update: operator checks on the machine are no longer charged separately (they are part of the machining time). The INSP row shows its working: first article dims x min = set-up, final inspection dims x min = min/part.
+Batch run: a fourth tick, "Datums set as per the setup sheet (confirm on every part)", works like the setup ticks: it is confirmed again for EVERY part (it resets with the three inspection ticks after each add, because tolerances can be a few microns), shows who ticked it, and a different operator tapping it logs a recheck under their own name.
+
+Critical dimensions (v0.99): 
+ 1. Balloon editor (Monitor): select a balloon and press "Critical" (key C), or "Suggest critical" for tight tolerances, fits and geometric tolerances. Critical balloons turn orange. Save stores them once per part + revision (uploads/crit/<part>__<rev>.json), so every later order inherits them. Deleting or renumbering balloons keeps the assignments attached to the same feature.
+ 2. Companion (programmer): each PCC card lists the critical dimensions as thumbnails cut from the drawing. Drag one onto an operation (or select it and press "Add selected" / "Add all critical"). The x on a thumbnail removes it from that operation.
+ 3. Tablets: the first article screen and every batch part show the assigned dimensions as thumbnail ticks in a fixed-height scrolling box. First article cannot be sent to QC, and parts cannot be added, until every one is ticked. Batch ticks reset after every add, like the other inspection ticks. Ticking someone else's tick is logged as a recheck. New events use tick types "cf" (first article) and "cb" (batch), keyed by balloon number.
+ /api/crit?pcc=  GET (everyone) / POST (Monitor or programming station): {items,assign,remap}.
+
+Quote: operator measuring during the job is priced again (inspection card, drawing step). It is part of the price, never a customer line:
+ - Critical dimensions (count, default 20% of the drawing's dimensions, editable) are measured AT THE MACHINE with the spindle stopped: minutes per dimension per part at the machine rate, and it also lengthens the lead time.
+ - The other dimensions are measured WHILE THE NEXT PART RUNS: minutes per dimension per part at the inspection rate, no spindle time, no effect on lead time.
+ - First article measuring at the machine (minutes per dimension) is added to the set-up (machine rate, once per batch, and lead time).
+
+v0.99 note: drawing title block read now knows 'DRW No' (part number), takes the revision from the file name when it is 'partno-REV-...' (e.g. 086002-10-...), else from the REV box (numbers preferred), and drops 'DRW' from the description. Part history shows 086002-10 Mk2 Heat Sink Support.
+
+v0.99 note: drawing tolerance detection now also counts +a/-b limits (band/2, so +0.015/-0.000 = very tight), stacked limit dimensions (3.996 over 3.988) and ISO fit codes (g6, h7, H7...).
+
+v0.99 note: quote drawing step.
+ - Part number is read from "DRW No: SHEET: 086002" too. Detected tolerances now list examples (e.g. +0.015 / -0.000, 3.996 / 3.988, g6 fit) so you can check what was grabbed.
+ - True position (the position symbol) callouts add a CMM operation to the routing automatically (0.5 h set-up + 3 min + 1.5 min per callout, overtype to change). Untick the factor or delete the row to remove it.
+ - "Mark a tolerance on the drawing": drag a box round a callout that was missed, say what it is (very tight / tight / moderate / fine finish / true position) and how many. It is added to the price factors and kept with the quote (thumbnail). A quote opened from the list asks for the PDF again before marking.
+
+v0.99 note: the customer's RFQ drawing is now kept with the quote (uploads/quote-pdf/<id>.pdf, id = hash of the file; /api/quote-pdf, Monitor stations only). It is stored the first time it is dropped; reopening the quote and pressing "Mark a tolerance on the drawing" loads it from the server, no re-drop. Quotes saved before this ask for the PDF once, then keep it. Data folder not to zip: uploads/quote-pdf (inside uploads, already excluded).
+
+QUOTE STATION + SCHEDULER SIGN-OFF (27 Nov 2026)
+- New station type "Quote 1" / "Quote 2" (add it on the tablet/PC settings like any machine; template "Quote"). It opens a screen with Quotes, Scheduler (view only) and Part history. Quoting (/quote, /api/quote-*, quote PDFs) now works ONLY from a Quote station; Monitors no longer open it.
+- The Quote station can look at the scheduler (/schedule, /api/sched GET, /api/pcc) but never change it: POST /api/sched is Monitor-only, and the page shows "View only" with dragging and splitting turned off.
+- Still on the Monitor for now: Order desk (PO drop, drawings, BOMs, release), because the PO drop may move to an Admin station that only sees won POs at the PO-to-PCC step. The Order desk can still read a quote and mark it won (quote-get, and quote-save with status won). To move the PO drop later, change isMonitor to the new check in /upload, /api/quote-match, /api/pcc-next.
+- Badge roles (Monitor > Badges): "No sign-off role", "Management", "Head of Mills / Lathes / Wire cut". Up to 2 active heads per discipline (a third is refused). Role is changed with the drop-down in the card list. A replacement card needs the role set again.
+- Schedule sign-off: Update schedule now asks for badge tags on the USB reader (reader types the card ID + Enter). Needed = management + the head of EVERY discipline the update touches (one discipline: management + that head; two or three: management + head of each). Either of a discipline's two heads can tag. Tagging a head of a discipline the update does not touch is refused with a message. The server checks the cards again (/api/sched POST: touched + sign) and logs a sched_signoff event naming the signers. Card lookup for the dialog: /api/signer?uid=.
+- NOT covered by sign-off: /api/share (sharing one operation from a Monitor or programming station). Say if that should need a sign-off too.
+
+ADMIN STATION + JOB PACK (27 Nov 2026)
+- New station type "Admin 1" / "Admin 2" (tablet/PC settings, template "Admin"). Screen: Won orders (every PO on the floor with its PCCs, "Job pack" per PCC and "Print all packs for this PO"), Order desk (PO drop, drawings, BOMs, release PCCs to the floor) and Part history. Admin cannot quote and cannot touch the scheduler. Monitors keep the Order desk for now (isDesk in server.js = Monitor or Admin; remove isMonitor from isDesk to make it Admin-only).
+- Job pack (/pack?pcc=25721 or several PCCs separated by commas): Routing Cover redrawn from the scanned sheet (logo.png is cropped from the scan) and filled in: PCC, customer, PO, drawing no and rev, description, quantities, material (from the matching quote), heat treatment required and details, finishing ticks (from the quote's outside-process steps), operation boxes OP10..OP200 filled with each operation's machine, goal date (day before due, weekdays) and shipping date. Every field can be typed over and boxes ticked; "Save changes" keeps them (packdata.jsonl). Then First Off Documentation, Patrol Documentation and one Heat Treatment sheet per procedure (record table laid out like the SIMERA 038514 sheets; procedure comes from the quote, or is guessed from the material, or is picked in the bar at the top). "Print the full pack" prints A4.
+- First Off and Patrol pages are starting layouts. To use your own: put first-off.html as packtpl/firstoff.html and patrol.html as packtpl/patrol.html (HTML fragment sized for A4; {{pcc}} {{pn}} {{rev}} {{part}} {{qty}} {{po}} {{cust}} {{due}} are filled in). Routings are not printed (they are digital).
+- Not done yet: financial summary for Admin (waiting for what it should show); operations whose number is not a multiple of 10 do not appear in the OP boxes; "Done before / Stock components / Available stock" are left to tick by hand.
+- Finish requirements are now chosen per part on the quote (Routing step, "Finish requirements" card: Machine Lines, Scotchbrite, Polish, Bead Blast, Anodize Standard/Inorganic, Surtec-650, Electropolish, Cerakote, Passivation, Polyurethane). They are saved with the part and pre-tick the Finish Requirements boxes on the job pack cover. Quotes saved before this had no ticks, so those still fall back to guessing from the outside-process step names.
+- Finishes and suppliers: in-house = Machine Lines, Scotchbrite, Polish, Bead Blast (just ticked, printed on the cover). Outsourced finishes add an outside step to the routing when ticked (before the inspection step) and remove it when unticked: Anodize Standard and Inorganic -> ZAN1 (CAP01), Surtec-650 -> SURTE (CARBO3), Electropolish -> ZEP1 (PSP01), Cerakote -> CERA (PSP01), Polyurethane -> POLY- (PSP01). Suppliers come from machines-ref.json (outsideSupplier) and show on the tick box and in the step name. Passivation has no supplier on file, so it is ticked but no step is added. To change a mapping edit FINOUT in quote.html. Enter the supplier's price in the added step.
+- Heat treatment document call-out: the drawing reader now picks up "HEAT TREATMENT TO BE PERFORMED AS PER DOCUMENT 038514" (stored on the part as draw.htDoc). The quote's Routing step says so and warns if no heat treatment step is in the routing yet. On the job pack cover, "Heat Treatment required" is ticked and "Heat Treatment Details" shows the procedure's document, e.g. "SIMERA - Ti-6Al-4V HeatTrtmnt 038514 REV 4" (the doc field in heattreat.json). With only the document number known, the pack picks the procedure whose doc contains that number and whose material matches the quote's material; otherwise pick it in the bar at the top of the pack.
+- Title-block pre-fill: besides part number, revision and description the drawing reader now fills in, from the MATERIAL box, the material (known alloys only, e.g. Ti-6Al-4V, 6082-T6, 17-4PH, Invar) with its stock form when given ("(ROUND BAR)"), the MASS (kg), and the finish (anodize, Surtec, electropolish, cerakote, passivation, polyurethane, bead blast, scotchbrite, polish; words in the file name count too). Finishes are ticked in Finish requirements, which adds the outsourced step with its supplier, only if nothing was ticked yet. Shown on the drawing card as "From the title block" so it can be checked. The material also pre-fills the job pack cover and the heat treatment sheet choice. Assembly / parts-list drawings give no material (a parts list is not read as a title block).
+- File name first: the quote now takes part number, revision and description from the drawing's file name when it follows the shop pattern, split into the three fields: "086002-10-MK2_HEAT_SINK_SUPPORT.pdf" = 086002 / 10 / "MK2 Heat Sink Support"; "SWS-111-00092330_BOBSTAY_LOCK_BULLET_....pdf" = SWS-111-00092330 / (no rev) / the rest as the description; a trailing "_FO" or "_FO_1" and an upload prefix are ignored. Other file names fall back to reading the title block. If the title block reads something different, the drawing card shows it so you can decide (fileMeta() in quote.html). Material and finish words inside the file name are left in the description.
+- Job pack data comes from the quotation: the pack finds the quote this PCC was released from (the quote stores its PO and PCC when the order is released), else the best quote for the part number, and uses its drawing number, revision, description, customer and (only when found by PCC) PO number. The PCC number is the PCC itself. The cover's Drawing Number prints as part-rev (e.g. 070452-14) with Rev beside it, like the old sheet. If no quote is found, the values entered at release are used.
+
+STARTING ROUTING (quote.html)
+Every new quote, new part and blank routing starts with the basics already in place:
+Programming (PRO), Material (Mat-S), a dashed "Machining operations go here" row, Finishing (FINIS) and
+Inspection (INSP). Operations you add from "+ Add an operation" slot in between material and finishing.
+Templates and copied routings get any missing basics added. A quote that only has the empty basics is
+not saved. Quotes saved earlier are not changed.
+
+CLICK FIX (quote.html)
+Typing in a field and then clicking Next / Save / a tab used to lose that first click, because the field's
+change redrew the page under the mouse. The click is now repeated on the redrawn button.
+
+QUOTE FLOW (quote.html)
+- The "Start from" step is skipped (forward and back) when there is no similar job and no typical routing.
+- Pressing Won inside a quote asks for the customer PO number (optional), same as in the list.
+- Order desk stays on the Monitor (management) screen so management can check and release incoming orders
+  when Admin is away; Admin is the normal place for it.
+
+REVIEW CHANGES
+- Daily backup now also copies quotes.jsonl and packdata.jsonl (kept 14 days, then the 1st of each month).
+- The server refuses to save a completely empty quote.
+- Won orders: a due date that has passed shows in red.
+- The settings PIN is 1234 until you set SETUP_PIN: change it.
+
+BADGE LOOKUP
+A scanned card is looked up on the server (/api/badge): the tablet gets the person's number and name, and now also
+their role (mgmt / head) and discipline, so the floor screens can use them. A card that is unknown or switched off
+is refused and nobody can start a job with it. Register cards, roles and disciplines on the Badges page.
+
+GREETING
+After a badge-in the tablet shows "Good morning / afternoon / evening, <first name>! Have a good shift." for 3 seconds.
+
+MANAGEMENT / SUPERVISOR / MONITOR STATIONS
+- Management (Management 1): everything the Monitor used to do (overview, scheduler with sign-off, badges, order desk,
+  part history, close-out, time export). The old "Monitor 1" automatically works as Management 1.
+- Supervisor (Supervisor 1): the live overview and the scheduler to look at (view only). The old "Monitor 2"
+  automatically works as Supervisor 1. No parts, financials, badges or order desk.
+- Monitor (Monitor 3): the wall screen. The live overview only, no buttons that lead anywhere else.
+- Badges page: new role "Supervisor" (at most 2 active cards). It has no sign-off duties yet.
+  Only one of each is offered in the settings list; the second Management / Supervisor / Monitor can be added back later by adding the name to MACHINES in index.html.
+
+EXTRA LOCK ON THE SENSITIVE PAGES
+- Badges, Close-out, Part history, Time export and Screen messages ask for the MANAGEMENT PIN on top of the registered
+  station. Set it with  JOB_MGMT_PIN=....  (if you do not, the settings PIN is used). Set SETUP_PIN as well: the default is 1234.
+- The page stays open while you use it and locks after 20 idle minutes (JOB_LOCK_MIN=minutes to change). The unlock only works on the
+  device that entered it; a copied cookie on another device is refused and cancelled. 5 wrong PINs lock that IP for 5 minutes,
+  and every wrong try is printed in the server window.
+- Not locked, on purpose: the Order desk's own routing copy and close-out count, the badge scan on the floor, the live overview.
+- JOB_OPEN_UPLOAD=1 (testing only) switches the lock off along with the other station checks.
+
+SCREEN MESSAGES (Management > Screen messages)
+- Notices: a heading, a message and an optional picture, with optional show-from / show-until dates and an on/off switch.
+  They are shown on every resting floor screen, about three times as often as a joke. Edit, switch off or remove them any time.
+- Two more tabs hold the jokes and quizzes, and the motivation reminders and facts. Each line can be edited, switched off or removed,
+  and you can add your own. "Restore all original lines" puts back the built-in set (it removes your own).
+- Saved in saver-content.json (JOBSAVER to move it); notice pictures live in the saver folder as comm-*.jpg/png/webp.
+  Both are in the daily backup. Screens pick up changes within about 4 minutes. If the server cannot be reached, a screen uses the built-in lines.
+  All text is shown as plain text, so pasted HTML cannot do anything.
+
+DELIVERY NOTES (Admin > Delivery notes, or the Delivery note button on a PO in Won orders)
+- Pick a PO, set the quantity going out for each PCC (already delivered quantities are taken off, so part deliveries work),
+  optionally add the delivery address, customer reference and carrier. Each note gets the next number DN-year-0001.
+- Print the delivery note (with signature boxes) or a certificate of conformance for the same items. Old notes are listed and can be reprinted.
+  The certificate wording is a standard statement: have Quality confirm it before first use.
+- Saved in deliveries.jsonl (JOBDELIV to move it), included in the daily backup.
+
+CRITICAL DIMENSIONS ON THE COMPANION
+- The thumbnails of the critical dimensions now sit in a scroll box (about 2 rows high) on the PCC card, so a drawing with dozens of them no longer pushes the operations off the screen.
+
+CRITICAL DIMENSIONS, NO ASSIGNMENT STEP (v0.99)
+  1. Admin drops the drawing on the Order desk. It is ballooned, and the likely critical dimensions (tolerance of +/-0.05 or tighter,
+     fit classes such as H7, GD&T frames, sizes with 3 decimals; threads are left alone) are marked critical at the same moment.
+     They are saved once per part number + revision, so every later order of the part inherits them.
+  2. A supervisor (or Admin / Management) can open "Edit balloons" to review: add or remove a star, then Save.
+  3. Every critical dimension nobody has moved belongs to the LAST machining operation of the PCC. Tablet, job pack and Companion all use that.
+     A programmer MAY drag one to another operation in the Companion, but nothing waits for them.
+  4. Print pack: First Off sheet gets a table of the critical balloons (op, dimension, measured, OK); Patrol sheet lists the balloon numbers.
+  5. Tablet: the critical thumbnails sit AFTER the first-article / batch checklist. Unticked ones are at the front, ticked ones move to the back.
+  6. Companion: the machine of each operation is a drop-down (name, free now / free in N h, queue length).
+  Thumbnails are cut from the page picture the drawing already has, so nothing extra is stored.
+  Companion (updated): inside each PCC box the critical-dimension POOL is a vertical column beside the operations. Drag a thumbnail onto an operation:
+  it leaves the pool and lands as a small tile (many tiles per row). The x on a tile returns it to the pool. Anything left in the pool is measured
+  on the last machining operation, so the pool never blocks the job. Tap a pool thumbnail then "+ n" on an operation if you cannot drag.
+
+PLANNING WALL DISPLAY (v0.99): /plan   (for the 100-inch TV; open http://<server>:3000/plan in the TV's browser, full screen)
+  Built from the NVN planning sheet: one band per customer PO, one row per PCC, the process steps (programming, turning, milling, wire, heat treat, deburr, QC, finishing, final QC)
+  as chips: grey = waiting, blue glowing = running now (with the machine), green = done.
+  The percentage DIAL per PCC and the whole-floor dial are LIVE: the same calculation as the Management / Monitor stations (hours done of all planned hours, from parts counted,
+  timers, operations completed and QC releases on every machine). Green on track, amber at risk, red late, blue complete. Drawing thumbnails are the Monitor's.
+  Rows are ordered by PO (earliest due first). When there are more PCCs than fit, the list scrolls by itself and pauses at the top and the bottom. Refreshes every 10 s.
+  Read-only, no prices or financials. The page does not use the screen saver, so the TV stays on. Shipped PCCs leave the wall when finals are released.
+  Hand-typed notes of the sheet (URGENT, Complete ASAP) are not on it yet: tell me where they should come from (a field on the Order desk?) and I will add them.
+  Planning wall, filters and sheet order (added): the bar under the title switches the ORDER (planning sheet / due date) and the DUE range (all / overdue / this week /
+  next 14 days / this month). URL options for the TV: /plan?sort=due&show=week. The choice is remembered in that browser.
+  The list follows the newest .xlsx in the plan-sheet folder (JOB_PLAN_DIR to change it). Rows are matched to floor jobs by the PCC number. PCCs on the sheet that are not on the floor yet
+  show greyed ("Waiting to be released"). A "Due" column added to the sheet is read and wins over the job's due date. Due dates are updated by hand: drop the new copy in the folder.
+  UPDATE: the wall reads the plan-sheet folder once every 2 hours (JOB_PLAN_HOURS=2 to change) and when the server starts, not constantly: planning does not change quickly and the
+  Scheduler does the day-to-day shuffling. /plan?refresh=1 forces a read at once. The live dials and chips still refresh every 10 s.
+  PO colours: the wall uses the Scheduler's PO colours (same palette, same po-colours.json): coloured band per PO, coloured stripe on each row, coloured PO tag in due-date order.
+
+PATROL EVERY N PIECES (v0.99)
+  Quote, Routing step, "Patrol inspection" card (per part): "Patrol every [N] pieces" (quick buttons 5/10/20/25/50/100) and an optional "at least every [H] hours".
+  It is saved with the quote, so every order of the part gets it. Job pack, Patrol Documentation sheet: the interval is filled in (and can still be edited there), and the sheet gets
+  about qty / N check lines (minimum 8, maximum 40). Your own patrol / first-off templates (packtpl/patrol.html, packtpl/firstoff.html) can use these placeholders:
+  {{pcc}} {{pn}} {{rev}} {{part}} {{qty}} {{po}} {{cust}} {{due}} {{patrol}} (every N pieces) {{patrolh}} (hours) {{crit}} (the critical balloon numbers, comma separated).
+
+QC FINALS: MEASURED SIZES AND INSPECTION REPORT (v0.99)
+  Quote, routing step, "Final inspection report" card (per part): record the measured sizes on EVERY serial number, or on a SAMPLE of N (the 100 % check of the parts is the existing
+  checklist and always applies), and the general tolerance class for sizes with no tolerance written (ISO 2768-m / f / c / none).
+  QC tablet, QC finals: a "Measured sizes" panel. Pick a serial number, type the size measured for each balloon of the ballooned drawing. The expected limits are read from the drawing text
+  (+/-, +a/-b, limit pairs, general tolerance, Ra max). Fits (H7 ...), threads and GD&T cannot be worked out from text: QC taps OK / NOK. The server checks every value again.
+  Rules: accepting QC finals needs the required number of serials fully recorded and in tolerance. A value outside tolerance blocks acceptance until it is measured again or the
+  part is scrapped (button on the panel: "Scrap SN n: raise Action Request"). Serial numbers come from the serial range set at the first article.
+  Report: /qcreport?pcc=<PCC>&sn=<serial> (also a link on the QC panel): the customer drawing with every balloon's measured value beside it (green / red), then the full table with limits,
+  results, inspector and date. Print / save as PDF. This is the marked-up drawing report. It is not a 3D PDF.
+  Balloon text: the balloon editor now saves the drawing text of every balloon (not only the critical ones); drawings ballooned before this need one open and Save in the balloon editor
+  for the tolerances to be read.
+  3D PDF: /api/meas-export?pcc=<PCC>&sn=<serial> gives the dimensions (position on the page, limits, measured value, result) as JSON for a 3D PDF tool (Tetra4D Automate, HOOPS ...).
+  With JOB_3DPDF_DIR set, adding &write=1 also writes <dir>/<pcc>_<sn>/package.json for a watch-folder tool. Creating the 3D PDF itself needs such a tool and a customer STEP model with PMI.
+
+
+QC SIZE ENTRY (one dimension at a time) and the inspection 3D PDF
+-----------------------------------------------------------------
+Page /qcentry?pcc=...  (button "Enter sizes: one dimension at a time" in the QC finals box). Built for a tablet:
+- One dimension on screen at a time, with the drawing zoomed to the balloon (red ring) and the whole page below it.
+  The QC person measures that one feature on every part, so the gauge stays in the hand. Serial numbers are tiles; the
+  next part to pick up is highlighted. Own big number pad (no pop-up keyboard). Sizes held by an ISO fit (H7, g6, JS7, f7 ...)
+  are checked automatically now; threads, GD&T and notes are OK / NOK buttons.
+- Checks before a value is saved (each one asks, none silently changes your number):
+  * two digits swapped (12.081 for 12.018) - offers the swapped value if it fits the tolerance
+  * decimal point moved (250 for 25.0), and inches typed for mm
+  * the value fits ANOTHER balloon - "are you measuring the right feature?" with a jump to that balloon
+  * the value is far from the drawing size
+  * the same reading 5 times in a row (copied?), or the same number as another size on the same part
+  * no decimals for a close tolerance
+  * out of tolerance: measure again and type again. The same reading twice records a fail (acceptance stays blocked,
+    scrap / Action Request on the QC screen as before)
+- The server checks again: a value very far from the drawing size is refused unless the tablet sends a confirmation, and
+  negative sizes are refused. Which warnings were answered "it is correct" is stored on the record (flags).
+Inspection 3D PDF: see step3d/README-JOBTRACKER.txt. Routes: GET /api/report3d?pcc= (state), &get=1 (the PDF),
+POST /api/report3d?pcc= (build). Without the Python tool installed the page says so and the marked-up drawing report
+(/qcreport) still works.
+
+3D PDF TEST BENCH
+-----------------
+Page /test3d (any registered station). Upload a customer drawing PDF and a STEP model, press "Read the drawing", type
+sizes (or use the fill buttons: nominal, random inside the tolerance, make 2 fail), press "Build the 3D PDF" and open the
+result in Adobe Acrobat Reader. Uses the same step3d tool and the same tolerance rules as the real jobs, but touches no job.
+Test files live in uploads/test3d and are deleted after 7 days.
+
+
+QUOTE PART ASSISTANT (quote step "Material")
+--------------------------------------------
+Shows at the top of the Material step. It works out, from the STEP model (or from a size you type):
+  - the minimum billet (round bar, flat bar, plate) with the weight you buy against the weight of the part, and "Use this" fills part length,
+    cut-off allowance and the stock search for you
+  - turning, turn-mill or milling, and which machine group (CL-ST, CL-BF, CL-TM, ML, CM-3A/4A/5A), with "Add to routing"
+  - watch-outs: tiny inside radii, deep holes, micro holes, tap-drill-size holes, tiny cutters, long stick-out
+  - a rough machine time range. It is labelled "starting point, verify" (about +-40%). "Put this time in the routing" marks the line "estimate".
+Model: it uses the STEP file in the Parts library for the same part number + rev, or you can load a STEP file on the card.
+Reading a model needs Python + the step3d packages (same as the 3D report: see step3d/README-JOBTRACKER.txt). Without them, type the size.
+Results are cached (uploads/analyse), so the same model is only read once.
+CUTTERS: removal rate is NOT only the metal. It is the material's rate for a 12 mm cutter, scaled by cutter diameter squared and cut down for
+stick-out (length / diameter: up to 3 x full, then 0.6, 0.35, 0.18, 0.08). So a 0.5 mm cutter is a crawl and a 20 mm cutter sticking out 175 mm
+(8.8 x) only gets about a third. Type the cutter size, stick-out and your own speed factor in the boxes on the card.
+YOUR NUMBERS: all allowances, stock lists and removal rates are in assist.js (CFG). To change them without touching the code, make a file
+assist.json next to server.js, with only the values you want to change, e.g.
+   { "radial": 2, "round": [20,25,30,35,40,50], "maxTool": 16 }
+and restart the server. Material removal rates are the 4th number on each line of "dens" (cm3/min for a 12 mm cutter).
+
+
+QUOTING: DROP THE FILES, THE REST IS PLANNED (quote.html)
+---------------------------------------------------------
+Step 1: drop the customer drawing (PDF) and the 3D model (STEP) together. Several parts: drop all the files at once, each STEP is matched
+to its drawing by file name / part number.
+  - The drawing gives part number, material, dimensions (inspection time) and cost raisers.
+  - The STEP is planned by step3d/quoteplan.py (see step3d/README-quoteplan.md): saw, programming, one routing line per set-up, deburr,
+    and the stock as a piece price. It re-plans by itself when the material or quantity changes. A routing you changed by hand is never
+    overwritten. If the STEP cannot be planned (Python packages missing, unknown material) the page says so in plain words and you build
+    the routing by hand as before.
+  - Needs on the server computer: Python + cadquery-ocp + numpy (same as the 3D report). The server window prints "Model planning : ..."
+    at start; OFF means quoteplan.py was not found. Settings: JOB_PYTHON (python command), QUOTEPLAN (path to quoteplan.py).
+  - Files: quotemodel.js (server side), camplan.js (page side), step3d/quoteplan.py, step3d/camdata.json (cutting data, machine limits,
+    R/kg: tune these; set "calibration" per machine from real timer hours).
+The side panel always shows "N things to check" (or "Ready to quote") in plain words: click one to jump to where it is fixed.
+  Price and Quote steps repeat the open items under "Before you send this".
+The "Start from a similar job" step is skipped when the routing already came from the 3D model (a link under the routing brings it back).
+Routing step: the routing comes first; finishes, patrol and the final report are folded under it (the heading shows what is set).
+Material step: with a 3D plan you see the stock, process and the points to confirm. Without one, the size-based "Part assistant" below
+(minimum billet, process, watch-outs, cutter diameter / stick-out) is shown. Both are starting points to check.
+
+
+QUOTING IS PER PART, THE QUOTATION IS PER ORDER
+-----------------------------------------------
+One quote record = one order (RFQ / customer PO) holding all its parts. Opening a quote shows the ORDER page: customer, their reference,
+validity, lead time, currency, and the list of parts (qty, price each, total, "ready" or "n to check"). Drop all the drawings (and STEP models)
+for the order on that page: each drawing becomes its own part. "Open" on a part (or "+ Add a part by hand") goes into the one-part builder
+(Drawing, Part details, Start from, Routing, Material, Price). "Done: back to the order" returns and saves.
+There are no part tabs inside the builder any more. The "Quotation" tab shows ONE quotation with every part and its price, and an order total.
+Won / Lost / Sent apply to the whole order. The quotes board shows each order with its parts and quantities. Won orders with no PCC yet list
+all their parts on the Won page.
+
+
+SERVER LOAD, CAPACITY AND THE LOAD TEST (v0.99)
+-----------------------------------------------
+Measured with tools/loadtest.js: 35 tablets + 3 Monitors polling like the real pages, 100 000 live events, the server pinned to ONE core (Node runs your
+code on one core; the other cores of a quad-core PC serve gzip, disk and the Python helpers):
+   before the changes: server ~45% of a core, p99 up to 900 ms, 42 Mbit/s to the stations
+   after:              server ~19% of a core, typical answers 20-120 ms, ~35 Mbit/s uncompressed-equivalent (gzip is used on the wire for the big answers)
+   80 tablets + 4 Monitors: ~31% of a core, no errors.   +3 quoting stations each starting a 20 s CAM plan: tablets unaffected (the planner runs one at a time, low priority).
+What was added:  file cache (JSON/HTML re-read only when changed), a shared answer cache with gzip + ETag/304 for the heavy screens (a station that just wrote
+always gets a fresh answer), per-station event index, incremental job-flow picture, low-priority Python/ffmpeg, and a self-check page:
+   http://SERVER-IP:3000/api/serverstats   (Management / Admin stations)  -> CPU, event-loop delay, memory, live events, slowest routes, advice.
+Keep the LIVE log under about 150 000 events: close finished PCCs on the Closeout page. At 400 000 live events a Monitor's first load is tens of MB and the
+server saturates one core. Run the test on a COPY of the data:   node tools/loadtest.js --url http://localhost:3000 --stations 35 --monitors 3 --quote 2 --seconds 60
+
+
+INSTALLING THE HELPER PROGRAMS
+------------------------------
+Windows: double-click INSTALL-HELPERS.bat (internet needed, 5-15 min, safe to repeat). Linux / Mac: sh install-helpers.sh.
+It installs Node.js, Python 3.12, ffmpeg (optional) and the Python packages in step3d/requirements.txt into their own folder (step3d/venv), then runs
+step3d/check_helpers.py, which lists what is OK / MISSING. The server uses step3d/venv automatically (JOB_PYTHON still overrides). Restart the server afterwards.
+
+
+QUOTATIONS FOR MANAGEMENT, ESTITRACK ORDERS, FILE VAULT, SETUP NOTES (v0.99)
+---------------------------------------------------------------------------
+Quotations: the Quote station builds and edits quotations. A Management station (the order desk) opens /quote as a VIEW: the board, the customer quotation (print / PDF),
+   and the buttons Sent, Accepted (won, with PO number) and Rejected (lost, with a reason). It cannot start a new quotation or change prices, parts or routing:
+   the server refuses it, not just the screen (only the status of an existing quotation is taken from a Management station).
+Estitrack orders: after the history import, every order Estitrack still has OPEN (status not C) can be released to the floor whatever its age (Management > pilot), with its real
+   due date if it is still in the future. CLOSED orders (status C) go to part history only and are never offered. /api/legacy shows the counts (open, closed, waiting).
+File vault: vault/ holds every drawing, ballooned drawing, BOM, STL, video and customer model once, named by SHA-256, listed in vault/manifest.jsonl. Nothing was moved: the
+   existing folders work as before and the vault is a hard-linked (no extra disk) permanent copy, added to at start-up and every hour. Part history shows the files of a part.
+   JOBVAULT=folder moves it. The backups copy vault/, its manifest and master.jsonl every hour: point JOBBACKUP at another drive.
+Setup notes: on Part history, Management / Programming add setup notes per part, revision and operation (master.jsonl, append-only). /api/setup-notes?pn=&rev=&op= returns them
+   (the tablet screen that shows them at set-up time is the next step).
+Order desk from part history: "Reorder this part" on Part history opens the order desk with the part's routing (default or alternate way of making it) already filled in.
+
+v1.0 FILE POLICY (supersedes the Order desk / drop-at-close notes above)
+- No Order desk. Quote station uploads drawing + STEP once. Management/Admin "Quotations" tab = board view; Accepted quote + PO number + "Release to floor"
+  opens /upload?auto=<quote id>&po=<PO> (the release worker: creates the PCCs, uploads the quote's own drawing/model to the PCC, balloons, saves the quote as won with its PCC numbers).
+- Repeat parts: POST /api/inherit?pcc&pn&rev hard-links every file of the latest earlier PCC of that part (drawing, ballooned, pictures, thumbnails, BOM) to the new PCC; the balloon library supplies the ballooning.
+- Nothing is removed at close-out. Hand-off copies, never moves. /api/htlog (GET list, POST PDF with ?pcc&name&station&op) keeps heat treatment furnace logs in uploads/htlogs, in the vault as kind 'htlog'.
+- Balloon check (/balloon-check; Supervisor, Management, Admin): PCC search, Check / fix (balloon editor, critical dimensions), Save, Print.
+
+UPDATING THE JOB TRACKER (v1.0): the helper programs' Python packages now live OUTSIDE the job tracker folder (Windows: C:\ProgramData\JobTrackerHelpers\venv; Linux/Mac: ~/.jobtracker-helpers/venv),
+so replacing the folder with a newer zip never removes them. To update: stop the server, unzip the new version OVER the old folder (the zip holds no data: events, uploads, vault and master stay),
+start the server. Run INSTALL-HELPERS.bat only when the server's start-up says "3D PDF tool : NOT READY": it installs ONLY what is missing and downloads nothing when everything is already there.
+An older install in step3d\venv is still used until you run the installer on a new PC.

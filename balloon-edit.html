@@ -1,0 +1,1159 @@
+<!doctype html>
+<!-- PAGE: Balloon editor: add, move, delete, renumber balloons and mark critical dimensions on a drawing. Save, then Print.
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Balloon editor</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #525659;
+        color: #e8eaed;
+        font:
+          14px/1.35 Arial,
+          Helvetica,
+          sans-serif;
+        overflow: hidden;
+      }
+      #app {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
+      .bar {
+        background: #323639;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 10px;
+        height: 46px;
+        flex: none;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        z-index: 5;
+      }
+      .bar .ttl {
+        font-weight: 700;
+        margin-right: 10px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 26vw;
+      }
+      .bar .ttl small {
+        font-weight: 400;
+        color: #aeb4ba;
+      }
+      .sp {
+        flex: 1;
+      }
+      .sep {
+        width: 1px;
+        height: 24px;
+        background: #4a4d50;
+        margin: 0 6px;
+      }
+      button.t {
+        background: transparent;
+        color: #e8eaed;
+        border: 0;
+        border-radius: 4px;
+        min-width: 32px;
+        height: 32px;
+        padding: 0 9px;
+        font: inherit;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      button.t:hover:not(:disabled) {
+        background: #4a4d50;
+      }
+      button.t:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      button.t.on {
+        background: #1f6feb;
+        color: #fff;
+      }
+      button.go {
+        background: #1f6feb;
+        color: #fff;
+        border: 0;
+        border-radius: 4px;
+        height: 32px;
+        padding: 0 16px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      button.go:disabled {
+        opacity: 0.4;
+      }
+      button.gh {
+        background: #4a4d50;
+        color: #fff;
+        border: 0;
+        border-radius: 4px;
+        height: 32px;
+        padding: 0 14px;
+        cursor: pointer;
+      }
+      input.pn {
+        width: 44px;
+        height: 26px;
+        background: #202124;
+        border: 1px solid #5f6368;
+        border-radius: 3px;
+        color: #fff;
+        text-align: center;
+        font: inherit;
+      }
+      .zt {
+        min-width: 52px;
+        text-align: center;
+        color: #cfd3d7;
+      }
+      #main {
+        flex: 1;
+        display: flex;
+        min-height: 0;
+      }
+      #thumbs {
+        width: 132px;
+        background: #3c3f41;
+        overflow: auto;
+        flex: none;
+        padding: 10px 0;
+        text-align: center;
+      }
+      #thumbs .th {
+        margin: 0 auto 10px;
+        width: 104px;
+        cursor: pointer;
+        border: 2px solid transparent;
+        border-radius: 3px;
+        padding: 2px;
+        background: #3c3f41;
+        position: relative;
+      }
+      #thumbs .th.cur {
+        border-color: #8ab4f8;
+      }
+      #thumbs canvas {
+        display: block;
+        width: 100%;
+        background: #fff;
+      }
+      #thumbs .th small {
+        display: block;
+        margin-top: 2px;
+        color: #cfd3d7;
+        font-size: 12px;
+      }
+      #thumbs .th b {
+        position: absolute;
+        right: 6px;
+        top: 6px;
+        background: #d93025;
+        color: #fff;
+        border-radius: 9px;
+        padding: 0 6px;
+        font-size: 11px;
+      }
+      #view {
+        flex: 1;
+        overflow: auto;
+        position: relative;
+        padding: 18px 0;
+      }
+      #pg {
+        position: relative;
+        margin: 0 auto;
+        background: #fff;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+      }
+      #pg canvas {
+        display: block;
+      }
+      #pg svg {
+        position: absolute;
+        left: 0;
+        top: 0;
+      }
+      #list {
+        width: 250px;
+        background: #3c3f41;
+        overflow: auto;
+        flex: none;
+        border-left: 1px solid #2a2c2e;
+      }
+      #list h3 {
+        margin: 0;
+        padding: 10px 12px;
+        font-size: 13px;
+        color: #cfd3d7;
+        border-bottom: 1px solid #2a2c2e;
+        position: sticky;
+        top: 0;
+        background: #3c3f41;
+      }
+      #list .it {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 6px 12px;
+        cursor: pointer;
+        border-bottom: 1px solid #34373a;
+      }
+      #list .it:hover {
+        background: #46494c;
+      }
+      #list .it.sel {
+        background: #1f4f9c;
+      }
+      #list .no {
+        flex: none;
+        min-width: 26px;
+        height: 22px;
+        border-radius: 11px;
+        background: #fff;
+        color: #d40000;
+        border: 1.5px solid #d40000;
+        font-weight: 700;
+        text-align: center;
+        line-height: 19px;
+        font-size: 12px;
+      }
+      #list .tx {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: #e8eaed;
+      }
+      #list .pp {
+        flex: none;
+        color: #9aa0a6;
+        font-size: 12px;
+      }
+      #st {
+        background: #2a2c2e;
+        color: #cfd3d7;
+        padding: 6px 12px;
+        font-size: 13px;
+        flex: none;
+        display: flex;
+        gap: 16px;
+      }
+      #st b {
+        color: #fff;
+      }
+      #msg {
+        color: #f6c453;
+      }
+      .warn {
+        background: #4a3a14;
+        color: #ffe29a;
+        padding: 6px 12px;
+        font-size: 13px;
+        flex: none;
+      }
+      #toast {
+        position: fixed;
+        left: 50%;
+        bottom: 50px;
+        transform: translateX(-50%);
+        background: #202124;
+        color: #fff;
+        padding: 10px 18px;
+        border-radius: 6px;
+        opacity: 0;
+        transition: opacity 0.25s;
+        pointer-events: none;
+        z-index: 20;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+      }
+      #toast.on {
+        opacity: 1;
+      }
+      #ld {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        background: #525659;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        z-index: 30;
+      }
+      svg .bl {
+        cursor: grab;
+      }
+      svg .bl.sel circle.c {
+        stroke: #1f6feb;
+        stroke-width: 3;
+      }
+      svg .bl text {
+        pointer-events: none;
+        font-weight: 700;
+        fill: #d40000;
+        font-family: Arial, Helvetica, sans-serif;
+      }
+      .addcur,
+      .addcur svg {
+        cursor: crosshair;
+      }
+      @media print {
+        .bar,
+        #thumbs,
+        #list,
+        #st {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="ld">Loading the drawing…</div>
+    <div id="app">
+      <div class="bar">
+        <div class="ttl">Balloon editor <small id="ttl"></small></div>
+        <button class="t" id="bThumb" title="Show or hide the page thumbnails">☰</button>
+        <div class="sep"></div>
+        <button class="t" id="bPrev" title="Previous page (Page Up)">▲</button>
+        <input class="pn" id="pn" value="1" /><span id="pc" class="zt" style="min-width: 36px">/ 1</span>
+        <button class="t" id="bNext" title="Next page (Page Down)">▼</button>
+        <div class="sep"></div>
+        <button class="t" id="bZo" title="Zoom out (-)">−</button><span class="zt" id="zt">100%</span
+        ><button class="t" id="bZi" title="Zoom in (+)">+</button>
+        <button class="t" id="bFw" title="Fit width">Fit width</button
+        ><button class="t" id="bFp" title="Fit page">Fit page</button>
+        <div class="sep"></div>
+        <button class="t on" id="bSel" title="Select and move balloons (V)">Select</button>
+        <button class="t" id="bAdd" title="Add a balloon: click the feature on the drawing (A)">
+          + Add balloon
+        </button>
+        <button
+          class="t"
+          id="bDel"
+          title="Delete the selected balloon; the following balloons renumber (Delete)"
+        >
+          Delete
+        </button>
+        <button class="t" id="bNo" title="Change the number of the selected balloon (double-click it)">
+          Renumber…
+        </button>
+        <div class="sep"></div>
+        <button
+          class="t"
+          id="bCrit"
+          title="Mark the selected balloon as a CRITICAL dimension (C). Critical dimensions go to the programmer, who assigns them to operations; the tablets then show them as thumbnail ticks."
+        >
+          ★ Critical</button
+        ><button
+          class="t"
+          id="bSug"
+          title="Mark the dimensions that look critical: tight tolerances, fits and geometric tolerances. You can change every one."
+        >
+          Suggest critical
+        </button>
+        <div class="sep"></div>
+        <button class="t" id="bUn" title="Undo (Ctrl+Z)">↶</button
+        ><button class="t" id="bRe" title="Redo (Ctrl+Y)">↷</button>
+        <div class="sp"></div>
+        <button class="gh" id="bPrint" title="Print the SAVED drawing">Print</button>
+        <button class="gh" id="bCancel">Close</button><button class="go" id="bSave" disabled>Save</button>
+      </div>
+      <div class="warn">
+        Deleting or inserting a balloon renumbers the ones after it. If inspection or CMM results were already
+        recorded against this drawing, they refer to the OLD numbers.
+      </div>
+      <div id="main">
+        <div id="thumbs"></div>
+        <div id="view">
+          <div id="pg"><canvas id="cv"></canvas><svg id="sv"></svg></div>
+        </div>
+        <div id="list">
+          <h3>Balloons <span id="lc"></span></h3>
+          <div id="li"></div>
+        </div>
+      </div>
+      <div id="st"><span id="sA"></span><span id="sB"></span><span id="msg"></span></div>
+    </div>
+    <div id="toast"></div>
+    <script type="module">
+      const $ = (id) => document.getElementById(id),
+        Q = new URLSearchParams(location.search),
+        PCC = Q.get('pcc') || '';
+      let cdirty = false,
+        legacyUp = false,
+        PDFJS,
+        B,
+        PDFLib,
+        info,
+        bytes,
+        pdoc,
+        items = [],
+        cur = 0,
+        scale = 1,
+        fitMode = 'width',
+        sel = null,
+        mode = 'select',
+        hist = [],
+        fut = [],
+        orig = new Map(),
+        rules = null,
+        dirty = false,
+        vp = null,
+        uid = 0,
+        ocgRef = null,
+        drag = null;
+      const TXT = [],
+        PGS = [];
+      function toast(m) {
+        const t = $('toast');
+        t.textContent = m;
+        t.className = 'on';
+        clearTimeout(toast.t);
+        toast.t = setTimeout(() => (t.className = ''), 2600);
+      }
+      function sc(u) {
+        return new Promise((ok, no) => {
+          const e = document.createElement('script');
+          e.src = u;
+          e.onload = ok;
+          e.onerror = () => no(new Error('Could not load ' + u));
+          document.head.appendChild(e);
+        });
+      }
+      const get = (u, t) =>
+        fetch(u).then((r) => {
+          if (!r.ok) throw new Error(u + ' ' + r.status);
+          return t === 'b' ? r.arrayBuffer() : r.json();
+        });
+      async function boot() {
+        if (!PCC) throw new Error('No PCC given.');
+        const [m, ,] = await Promise.all([
+          import('/vendor/pdf.min.mjs'),
+          sc('/vendor/pdf-lib.min.js'),
+          sc('/balloon.js')
+        ]);
+        PDFJS = m;
+        PDFJS.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs';
+        PDFLib = window.PDFLib;
+        B = window.Balloon;
+        const list = await get('/api/ballooned');
+        info = list.filter((b) => String(b.pcc) === PCC)[0];
+        if (!info) throw new Error('PCC ' + PCC + ' has no ballooned drawing yet.');
+        rules = await get('/api/balloonrules').catch(() => null);
+        bytes = new Uint8Array(await get('/files/ballooned/' + encodeURIComponent(info.file), 'b'));
+        const doc = await PDFLib.PDFDocument.load(bytes),
+          ra = B.readAnnots(PDFLib, doc);
+        ocgRef = ra.ocg;
+        ra.pages.forEach((arr, pi) =>
+          arr.forEach((it) => {
+            if (it.old) {
+              it.R = it.R * 1.5;
+              legacyUp = true;
+            }
+            delete it.old;
+            it.id = ++uid;
+            it.page = pi;
+            items.push(it);
+            orig.set(it.id, { page: pi, no: it.no });
+          })
+        );
+        try {
+          const cr = await get('/api/crit?pcc=' + encodeURIComponent(PCC)),
+            cm = {};
+          (cr.items || []).forEach((x) => {
+            if (x.crit) cm[x.no] = 1;
+          });
+          items.forEach((it) => {
+            if (cm[it.no]) it.crit = true;
+          });
+        } catch (e) {}
+        pdoc = await PDFJS.getDocument({ data: bytes.slice() }).promise;
+        for (let i = 1; i <= pdoc.numPages; i++) {
+          const p = await pdoc.getPage(i);
+          PGS.push(p);
+        }
+        $('ttl').textContent = '· PCC ' + PCC + ' · ' + info.name;
+        $('pc').textContent = '/ ' + pdoc.numPages;
+        $('ld').remove();
+        await show(0);
+        thumbs();
+      }
+      /* ---------- view ---------- */
+      function fitScale(p) {
+        const w = $('view').clientWidth - 40,
+          h = $('view').clientHeight - 36,
+          v = p.getViewport({ scale: 1 });
+        return fitMode === 'page' ? Math.min(w / v.width, h / v.height) : w / v.width;
+      }
+      async function show(i, keepScale) {
+        cur = Math.max(0, Math.min(pdoc.numPages - 1, i));
+        const p = PGS[cur];
+        if (!keepScale) scale = fitScale(p);
+        const dpr = window.devicePixelRatio || 1,
+          v = p.getViewport({ scale: scale }),
+          cv = $('cv');
+        cv.width = Math.round(v.width * dpr);
+        cv.height = Math.round(v.height * dpr);
+        cv.style.width = v.width + 'px';
+        cv.style.height = v.height + 'px';
+        const pg = $('pg');
+        pg.style.width = v.width + 'px';
+        pg.style.height = v.height + 'px';
+        vp = v;
+        const token = ++show.t;
+        await p.render({
+          canvasContext: cv.getContext('2d'),
+          viewport: p.getViewport({ scale: scale * dpr }),
+          annotationMode: 0
+        }).promise;
+        if (token !== show.t) return;
+        $('zt').textContent = Math.round(scale * 100) + '%';
+        $('pn').value = cur + 1;
+        [...document.querySelectorAll('#thumbs .th')].forEach((e, k) => e.classList.toggle('cur', k === cur));
+        draw();
+        lst();
+        status();
+      }
+      show.t = 0;
+      function toV(pt) {
+        const q = vp.convertToViewportPoint(pt.x, pt.y);
+        return { x: q[0], y: q[1] };
+      }
+      function toP(x, y) {
+        const q = vp.convertToPdfPoint(x, y);
+        return { x: q[0], y: q[1] };
+      }
+      function draw() {
+        const s = $('sv');
+        s.setAttribute('width', vp.width);
+        s.setAttribute('height', vp.height);
+        let h = '';
+        items
+          .filter((it) => it.page === cur)
+          .forEach((it) => {
+            const c = toV(it.c),
+              R = it.R * scale,
+              e = it.e ? toV(it.e) : null,
+              on = sel && sel.id === it.id;
+            let a = '';
+            if (e) {
+              const d = Math.hypot(e.x - c.x, e.y - c.y) || 1;
+              const sx = c.x + ((e.x - c.x) / d) * R,
+                sy = c.y + ((e.y - c.y) / d) * R;
+              a = `<line x1="${sx}" y1="${sy}" x2="${e.x}" y2="${e.y}" stroke="#d40000" stroke-width="${Math.max(1, 0.55 * scale)}"/><line class="hit" x1="${sx}" y1="${sy}" x2="${e.x}" y2="${e.y}" stroke="transparent" stroke-width="12"/>`;
+            }
+            const fs = R * (String(it.no).length > 2 ? 0.95 : String(it.no).length > 1 ? 1.15 : 1.35);
+            h += `<g class="bl${on ? ' sel' : ''}" data-id="${it.id}">${a}<circle class="c" cx="${c.x}" cy="${c.y}" r="${R}" fill="${it.crit ? '#ffb020' : '#fff'}" fill-opacity=".95" stroke="#d40000" stroke-width="${Math.max(1, 0.7 * scale)}"/><text x="${c.x}" y="${c.y + fs * 0.36}" font-size="${fs}" text-anchor="middle">${it.no}</text>${on && e ? `<rect class="tip" x="${e.x - 4}" y="${e.y - 4}" width="8" height="8" fill="#1f6feb" stroke="#fff" style="cursor:move"/>` : ''}</g>`;
+          });
+        s.innerHTML = h;
+      }
+      function status() {
+        const n = items.length,
+          pp = new Set(items.map((i) => i.page)).size;
+        $('sA').innerHTML =
+          '<b>' +
+          n +
+          '</b> balloons on ' +
+          pp +
+          ' of ' +
+          pdoc.numPages +
+          ' page' +
+          (pdoc.numPages > 1 ? 's' : '');
+        $('sB').textContent =
+          mode === 'add'
+            ? 'Click the feature on the drawing. The new balloon becomes number ' + nextNo() + '.'
+            : sel
+              ? 'Balloon ' +
+                sel.no +
+                ' selected. Drag it to move; drag the blue square to move where it points. Delete removes it.'
+              : 'Click a balloon to select it.';
+        $('bSave').disabled = !(dirty || cdirty);
+        $('bCrit').disabled = !sel;
+        $('bCrit').classList.toggle('on', !!(sel && sel.crit));
+        $('bCrit').textContent = sel && sel.crit ? '★ Critical (on)' : '★ Critical';
+        $('bDel').disabled = !sel;
+        $('bNo').disabled = !sel;
+        $('bUn').disabled = !hist.length;
+        $('bRe').disabled = !fut.length;
+        $('bSel').classList.toggle('on', mode === 'select');
+        $('bAdd').classList.toggle('on', mode === 'add');
+        $('view').classList.toggle('addcur', mode === 'add');
+      }
+      /* ---------- list + thumbnails ---------- */
+      async function textNear(pi, pt, maxd) {
+        if (!TXT[pi]) {
+          const tc = await PGS[pi].getTextContent();
+          TXT[pi] = tc.items
+            .filter((t) => t.str && t.str.trim())
+            .map((t) => ({
+              s: t.str,
+              x0: t.transform[4],
+              y0: t.transform[5],
+              x1: t.transform[4] + t.width,
+              y1: t.transform[5] + (t.height || Math.abs(t.transform[3]) || 8)
+            }));
+        }
+        let best = null,
+          bd = 1e9;
+        TXT[pi].forEach((t) => {
+          const dx = Math.max(0, t.x0 - pt.x, pt.x - t.x1),
+            dy = Math.max(0, t.y0 - pt.y, pt.y - t.y1),
+            d = Math.hypot(dx, dy);
+          if (d < bd) {
+            bd = d;
+            best = t;
+          }
+        });
+        return best && bd <= maxd ? best.s : '';
+      }
+      async function lst() {
+        const L = [...items].sort((a, b) => a.no - b.no);
+        $('lc').textContent = '(' + L.length + ')';
+        $('li').innerHTML = L.map(
+          (it) =>
+            `<div class="it${sel && sel.id === it.id ? ' sel' : ''}" data-id="${it.id}"><span class="no"${it.crit ? ' style="background:#ffb020"' : ''}>${it.no}</span><span class="tx" id="tx${it.id}"></span><span class="pp">p${it.page + 1}</span></div>`
+        ).join('');
+        for (const it of L) {
+          const e = $('tx' + it.id);
+          if (!e) break;
+          textNear(it.page, it.e || it.c, Math.max(20, it.R * 3)).then((t) => {
+            const el = $('tx' + it.id);
+            if (el) el.textContent = t || '(no text)';
+          });
+        }
+      }
+      async function thumbs() {
+        const h = $('thumbs');
+        h.innerHTML = '';
+        for (let i = 0; i < PGS.length; i++) {
+          const p = PGS[i],
+            v = p.getViewport({ scale: 100 / p.getViewport({ scale: 1 }).width }),
+            d = document.createElement('div');
+          d.className = 'th' + (i === cur ? ' cur' : '');
+          d.innerHTML = '<canvas></canvas><small>' + (i + 1) + '</small>';
+          h.appendChild(d);
+          d.onclick = () => show(i);
+          const cv = d.querySelector('canvas');
+          cv.width = v.width * 2;
+          cv.height = v.height * 2;
+          await p.render({
+            canvasContext: cv.getContext('2d'),
+            viewport: p.getViewport({ scale: v.scale * 2 }),
+            annotationMode: 0
+          }).promise;
+        }
+      }
+      /* ---------- editing ---------- */
+      const snap = () =>
+        JSON.stringify(
+          items.map((i) => ({ id: i.id, no: i.no, page: i.page, c: i.c, e: i.e, R: i.R, crit: !!i.crit }))
+        );
+      function push() {
+        hist.push(snap());
+        if (hist.length > 80) hist.shift();
+        fut = [];
+        dirty = true;
+      }
+      function restore(s) {
+        items = JSON.parse(s);
+        if (sel && !items.some((i) => i.id === sel.id)) sel = null;
+        else if (sel) sel = items.find((i) => i.id === sel.id);
+        dirty = true;
+      }
+      function undo() {
+        if (!hist.length) return;
+        fut.push(snap());
+        restore(hist.pop());
+        draw();
+        lst();
+        status();
+      }
+      function redo() {
+        if (!fut.length) return;
+        hist.push(snap());
+        restore(fut.pop());
+        draw();
+        lst();
+        status();
+      }
+      const maxNo = () => items.reduce((m, i) => Math.max(m, i.no), 0),
+        nextNo = () => (sel ? sel.no : maxNo()) + 1;
+      function remove(it) {
+        items = items.filter((i) => i.id !== it.id);
+        items.forEach((i) => {
+          if (i.no > it.no) i.no--;
+        });
+      }
+      function insertAt(it, n) {
+        items.forEach((i) => {
+          if (i.no >= n) i.no++;
+        });
+        it.no = n;
+        items.push(it);
+      }
+      function del() {
+        if (!sel) return;
+        push();
+        const n = sel.no,
+          last = maxNo();
+        remove(sel);
+        sel = null;
+        draw();
+        lst();
+        status();
+        toast(
+          'Balloon ' +
+            n +
+            ' deleted' +
+            (n < last ? '. Balloons ' + (n + 1) + '–' + last + ' are now ' + n + '–' + (last - 1) + '.' : '.')
+        );
+      }
+      function renum() {
+        if (!sel) return;
+        const v = prompt(
+          'New number for balloon ' +
+            sel.no +
+            ' (1 to ' +
+            items.length +
+            '). The others move up or down to make room.',
+          sel.no
+        );
+        if (v === null) return;
+        const n = Math.round(+v);
+        if (!(n >= 1 && n <= items.length)) {
+          toast('Enter a number from 1 to ' + items.length);
+          return;
+        }
+        if (n === sel.no) return;
+        push();
+        const it = sel;
+        remove(it);
+        insertAt(it, n);
+        draw();
+        lst();
+        status();
+      }
+      function addAt(x, y) {
+        const p = toP(x, y),
+          R = items.filter((i) => i.page === cur).length
+            ? [...items.filter((i) => i.page === cur)].map((i) => i.R).sort((a, b) => a - b)[
+                Math.floor(items.filter((i) => i.page === cur).length / 2)
+              ]
+            : items[0]
+              ? items[0].R
+              : 7;
+        const v = vp.viewBox;
+        let cx = p.x + R * 2.4,
+          cy = p.y + R * 2.4;
+        const W = v[2],
+          H = v[3];
+        cx = Math.max(R + 2, Math.min(W - R - 2, cx));
+        cy = Math.max(R + 2, Math.min(H - R - 2, cy));
+        push();
+        const it = { id: ++uid, no: 0, page: cur, c: { x: cx, y: cy }, e: { x: p.x, y: p.y }, R };
+        insertAt(it, nextNo());
+        sel = it;
+        mode = 'select';
+        draw();
+        lst();
+        status();
+        dirty = true;
+      }
+      $('sv').addEventListener('pointerdown', (e) => {
+        const r = $('sv').getBoundingClientRect(),
+          x = e.clientX - r.left,
+          y = e.clientY - r.top,
+          g = e.target.closest && e.target.closest('.bl');
+        if (mode === 'add' && !g) {
+          addAt(x, y);
+          return;
+        }
+        if (g) {
+          const it = items.find((i) => i.id === +g.dataset.id);
+          if (!it) return;
+          const isTip = e.target.classList.contains('tip');
+          sel = it;
+          drag = { it, tip: isTip, x, y, c0: { ...it.c }, e0: it.e ? { ...it.e } : null, moved: false };
+          draw();
+          lst();
+          status();
+          e.preventDefault();
+        } else {
+          sel = null;
+          draw();
+          lst();
+          status();
+        }
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const r = $('sv').getBoundingClientRect(),
+          x = e.clientX - r.left,
+          y = e.clientY - r.top;
+        if (!drag.moved && Math.hypot(x - drag.x, y - drag.y) < 3) return;
+        if (!drag.moved) {
+          push();
+          drag.moved = true;
+        }
+        const a = toP(drag.x, drag.y),
+          b = toP(x, y),
+          dx = b.x - a.x,
+          dy = b.y - a.y;
+        if (drag.tip && drag.e0) drag.it.e = { x: drag.e0.x + dx, y: drag.e0.y + dy };
+        else drag.it.c = { x: drag.c0.x + dx, y: drag.c0.y + dy };
+        draw();
+      });
+      window.addEventListener('pointerup', () => {
+        if (drag && drag.moved) {
+          status();
+          lst();
+        }
+        drag = null;
+      });
+      $('sv').addEventListener('dblclick', (e) => {
+        const g = e.target.closest && e.target.closest('.bl');
+        if (g) {
+          sel = items.find((i) => i.id === +g.dataset.id);
+          renum();
+        }
+      });
+      $('li').addEventListener('click', (e) => {
+        const d = e.target.closest('.it');
+        if (!d) return;
+        const it = items.find((i) => i.id === +d.dataset.id);
+        if (!it) return;
+        sel = it;
+        (it.page !== cur ? show(it.page, true) : Promise.resolve()).then(() => {
+          draw();
+          lst();
+          status();
+        });
+      });
+      /* ---------- toolbar ---------- */
+      $('bPrev').onclick = () => show(cur - 1, true);
+      $('bNext').onclick = () => show(cur + 1, true);
+      $('pn').onchange = () => show((+$('pn').value || 1) - 1, true);
+      $('bZi').onclick = () => {
+        scale = Math.min(8, scale * 1.25);
+        show(cur, true);
+      };
+      $('bZo').onclick = () => {
+        scale = Math.max(0.1, scale / 1.25);
+        show(cur, true);
+      };
+      $('bFw').onclick = () => {
+        fitMode = 'width';
+        show(cur);
+      };
+      $('bFp').onclick = () => {
+        fitMode = 'page';
+        show(cur);
+      };
+      $('bSel').onclick = () => {
+        mode = 'select';
+        status();
+      };
+      $('bAdd').onclick = () => {
+        mode = 'add';
+        status();
+      };
+      $('bDel').onclick = del;
+      $('bNo').onclick = renum;
+      $('bUn').onclick = undo;
+      $('bRe').onclick = redo;
+      function toggleCrit() {
+        if (!sel) return;
+        sel.crit = !sel.crit;
+        cdirty = true;
+        draw();
+        lst();
+        status();
+        toast('Balloon ' + sel.no + (sel.crit ? ' is now CRITICAL' : ' is no longer critical'));
+      }
+      $('bCrit').onclick = toggleCrit;
+      /* a starting guess only: tight tolerance (+/- 0.05 or less), fit classes (H7, g6 ...), GD&T symbols, thread callouts are left alone */
+      function looksCritical(t) {
+        t = String(t || '').replace(/\bM\d+(?:[.,]\d+)?(?:\s*[xX×]\s*[\d.,]+)?/g, '');
+        if (!t) return false;
+        let m = /(?:±|\+\/-)\s*(\d*[.,]\d+)/.exec(t);
+        if (m && parseFloat(m[1].replace(',', '.')) <= 0.05) return true;
+        if (/\b[A-Za-z]{1,2}\s?[5-9]\b/.test(t) && /\b[HhGgFfJjKkMmNnPpRr][5-9]\b/.test(t)) return true;
+        if (/[⏤⏥○◎⌖⌭⌓⏊∥⟂∠↗⌯]/.test(t)) return true;
+        m = /\d[.,](\d{3,})/.exec(t);
+        if (m) return true;
+        return false;
+      }
+      $('bSug').onclick = async () => {
+        let n = 0;
+        for (const it of items) {
+          if (it.crit) continue;
+          const t = await textNear(it.page, it.e || it.c, Math.max(20, it.R * 3));
+          if (looksCritical(t)) {
+            it.crit = true;
+            n++;
+          }
+        }
+        if (n) {
+          cdirty = true;
+          draw();
+          lst();
+          status();
+        }
+        toast(
+          n
+            ? n +
+                ' balloon' +
+                (n > 1 ? 's' : '') +
+                ' marked critical. Check them and change what is wrong, then Save.'
+            : 'Nothing more looks critical. Select a balloon and press ★ Critical to mark it yourself.'
+        );
+      };
+      $('bThumb').onclick = () => {
+        const t = $('thumbs');
+        t.style.display = t.style.display === 'none' ? '' : 'none';
+        show(cur);
+      };
+      window.addEventListener('resize', () => {
+        if (vp) show(cur);
+      });
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        const k = e.key;
+        if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') {
+          e.shiftKey ? redo() : undo();
+          e.preventDefault();
+        } else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'y') {
+          redo();
+          e.preventDefault();
+        } else if (k === 'Delete' || k === 'Backspace') {
+          del();
+          e.preventDefault();
+        } else if (k === 'Escape') {
+          mode = 'select';
+          sel = null;
+          draw();
+          status();
+        } else if (k === 'PageDown') {
+          show(cur + 1, true);
+        } else if (k === 'PageUp') {
+          show(cur - 1, true);
+        } else if (k === '+' || k === '=') {
+          $('bZi').click();
+        } else if (k === '-') {
+          $('bZo').click();
+        } else if (k === 'c' || k === 'C') {
+          toggleCrit();
+        } else if (k === 'a' || k === 'A') {
+          mode = 'add';
+          status();
+        } else if (k === 'v' || k === 'V') {
+          mode = 'select';
+          status();
+        } else if (sel && k.indexOf('Arrow') === 0) {
+          push();
+          const d = ((e.shiftKey ? 5 : 1) / scale) * scale;
+          const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[k];
+          sel.c = { x: sel.c.x + m[0] * d, y: sel.c.y + m[1] * d };
+          if (sel.e && e.altKey) sel.e = { x: sel.e.x + m[0] * d, y: sel.e.y + m[1] * d };
+          draw();
+          e.preventDefault();
+        }
+      });
+      window.addEventListener('beforeunload', (e) => {
+        if (dirty || cdirty) {
+          e.preventDefault();
+          e.returnValue = '';
+        }
+      });
+      function back() {
+        try {
+          localStorage.setItem('balSaved', PCC + '|' + Date.now());
+        } catch (x) {}
+        window.close();
+        setTimeout(() => {
+          if (history.length > 1) history.back();
+          else location.href = '/upload';
+        }, 400);
+      }
+      $('bCancel').onclick = () => {
+        if ((dirty || cdirty) && !confirm('Close without saving your changes?')) return;
+        dirty = false;
+        cdirty = false;
+        back();
+      };
+      /* ---------- save + learn ---------- */
+      $('bSave').onclick = async () => {
+        const b = $('bSave');
+        b.disabled = true;
+        $('msg').textContent = 'Saving…';
+        try {
+          const gone = [...orig.keys()].filter((id) => !items.some((i) => i.id === id)),
+            added = items.filter((i) => !orig.has(i.id));
+          const renum = items.filter((i) => orig.has(i.id) && orig.get(i.id).no !== i.no).length;
+          if (
+            dirty &&
+            !confirm(
+              'Save the drawing?\n\n' +
+                items.length +
+                ' balloons. Deleted: ' +
+                gone.length +
+                ', added: ' +
+                added.length +
+                ', renumbered: ' +
+                renum +
+                '.\n\nThe balloons of this part and revision are replaced for every later order.'
+            )
+          )
+            throw 0;
+          if (dirty) {
+            const doc = await PDFLib.PDFDocument.load(bytes);
+            B.strip(PDFLib, doc);
+            const font = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+            const pgs = [];
+            for (let i = 0; i < pdoc.numPages; i++)
+              pgs.push({
+                pn: i + 1,
+                items: items.filter((x) => x.page === i).map((x) => ({ no: x.no, R: x.R, c: x.c, e: x.e }))
+              });
+            B.annotate(PDFLib, doc, font, pgs, ocgRef ? { ocg: ocgRef, uid: 1000 } : { uid: 1000 });
+            const out = await doc.save();
+            const ok = await new Promise((res) => {
+              const x = new XMLHttpRequest();
+              x.open(
+                'POST',
+                '/api/upload?kind=ballooned&pcc=' +
+                  encodeURIComponent(PCC) +
+                  '&po=' +
+                  encodeURIComponent(info.po || '') +
+                  '&name=' +
+                  encodeURIComponent(info.name) +
+                  '&station=UPLOAD&replace=1'
+              );
+              x.onload = () => res(x.status === 200);
+              x.onerror = () => res(false);
+              x.send(new Blob([out], { type: 'application/pdf' }));
+            });
+            if (!ok) throw new Error('The server did not accept the file.');
+            /* learning: 2 drawings with the same kind of correction make a rule */
+            const learn = [],
+              src = String(info.name || PCC).replace(/_FO\.pdf$/i, '');
+            const text = async (pi, it) => B.sig(await textNear(pi, it.e || it.c, Math.max(20, it.R * 3)));
+            for (const it of origItems.filter((o) => gone.includes(o.id))) {
+              const s = await text(it.page, it);
+              if (!s) continue;
+              if (rules && (rules.force || []).indexOf(s) > -1) learn.push({ k: 'unforce', sig: s });
+              else if (B.sigOk(s, 'ignore')) learn.push({ k: 'ignore', sig: s, src });
+            }
+            for (const it of added) {
+              const s = await text(it.page, it);
+              if (!s) continue;
+              if (
+                (rules && (rules.ignore || []).indexOf(s) > -1) ||
+                (rules && rules.learning && rules.learning.ignore && rules.learning.ignore[s])
+              )
+                learn.push({ k: 'unignore', sig: s });
+              if (B.sigOk(s, 'force')) learn.push({ k: 'force', sig: s, src });
+            }
+            if (learn.length)
+              await fetch('/api/balloonrules', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ pcc: PCC, learn })
+              }).catch(() => {});
+          }
+          /* critical dimensions: where each balloon points, as fractions of the page, so the tablets can cut a thumbnail from the page picture */
+          const remap = {};
+          orig.forEach((o, id) => {
+            const it = items.find((i) => i.id === id);
+            remap[o.no] = it ? it.no : false;
+          });
+          const cl = [];
+          for (const it of items) {
+            const v = PGS[it.page].getViewport({ scale: 1 }),
+              pt = it.e || it.c,
+              q = v.convertToViewportPoint(pt.x, pt.y),
+              txt = await textNear(it.page, pt, Math.max(20, it.R * 3));
+            cl.push({
+              no: it.no,
+              pg: it.page + 1,
+              fx: q[0] / v.width,
+              fy: q[1] / v.height,
+              ar: v.height / v.width,
+              crit: !!it.crit,
+              txt: txt
+            });
+          }
+          const cok = await new Promise((res) => {
+            const x = new XMLHttpRequest();
+            x.open('POST', '/api/crit?pcc=' + encodeURIComponent(PCC));
+            x.setRequestHeader('Content-Type', 'application/json');
+            x.onload = () => res(x.status === 200);
+            x.onerror = () => res(false);
+            x.send(JSON.stringify({ items: cl, remap: remap }));
+          });
+          if (!cok) throw new Error('The critical dimensions could not be saved.');
+          cdirty = false;
+          orig = new Map(items.map((i) => [i.id, { page: i.page, no: i.no }]));
+          dirty = false;
+          hist = [];
+          $('msg').textContent = 'Saved.';
+          toast(
+            'Saved. ' +
+              (learn.length
+                ? 'Learned from ' + learn.length + ' correction' + (learn.length > 1 ? 's' : '') + '.'
+                : '')
+          );
+          setTimeout(back, 900);
+        } catch (e) {
+          if (e) $('msg').textContent = String(e.message || e);
+          else $('msg').textContent = '';
+          b.disabled = !dirty;
+        }
+      };
+      $('bPrint').onclick = () => {
+        if (
+          dirty &&
+          !confirm(
+            'You have changes that are not saved. The print shows the last SAVED drawing. Print anyway?'
+          )
+        )
+          return;
+        window.open('/files/ballooned/' + encodeURIComponent(info.file || ''), '_blank');
+      };
+      let origItems = [];
+      boot()
+        .then(() => {
+          if (legacyUp) {
+            dirty = true;
+            $('bSave').disabled = false;
+            $('msg').textContent =
+              'Balloons from an earlier version were enlarged to 150%. Save to keep them.';
+          }
+          origItems = items.map((i) =>
+            JSON.parse(JSON.stringify({ id: i.id, no: i.no, page: i.page, c: i.c, e: i.e, R: i.R }))
+          );
+        })
+        .catch((e) => {
+          $('ld').textContent = String(e.message || e);
+          $('ld').style.color = '#ffb4a8';
+        });
+    </script>
+  </body>
+</html>

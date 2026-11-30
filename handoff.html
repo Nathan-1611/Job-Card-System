@@ -1,0 +1,289 @@
+<!doctype html>
+<!-- PAGE: File hand-off from programming to the machines.
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>File hand-off</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #070b14;
+        color: #e8eef7;
+        font:
+          17px/1.4 Arial,
+          Helvetica,
+          sans-serif;
+        padding: 24px 28px;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 26px;
+      }
+      .mut {
+        color: #8da2bd;
+      }
+      .good {
+        color: #5fd38a;
+      }
+      .bad {
+        color: #ff8a80;
+      }
+      .warn {
+        color: #f6c453;
+      }
+      .card {
+        background: #0f1726;
+        border: 1px solid #22324d;
+        border-radius: 10px;
+        padding: 16px 20px;
+        margin: 16px 0;
+        max-width: 900px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      td,
+      th {
+        padding: 8px 10px;
+        border-bottom: 1px solid #1d2b45;
+        text-align: left;
+      }
+      th {
+        color: #8da2bd;
+        font-weight: 400;
+        font-size: 13px;
+      }
+      button,
+      a.b {
+        background: #1f6feb;
+        color: #fff;
+        border: 0;
+        border-radius: 6px;
+        padding: 11px 22px;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-block;
+      }
+      button.s,
+      a.s {
+        background: #22324d;
+        font-weight: 400;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      input {
+        background: #0b1220;
+        border: 1px solid #2a3b57;
+        border-radius: 6px;
+        color: #fff;
+        padding: 9px 12px;
+        font: inherit;
+      }
+      .tag {
+        font-size: 12px;
+        border-radius: 10px;
+        padding: 1px 9px;
+        background: #1d2b45;
+        color: #9fc4ff;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>File hand-off</h1>
+    <div class="mut">
+      The server is the USB stick: save the PCC's files into a folder, then confirm, and the customer model
+      leaves the server.
+    </div>
+    <div class="card">
+      <label class="mut">PCC number</label><br /><input id="pcc" size="12" style="margin-top: 4px" />
+      <button id="go" class="s">Show files</button>
+    </div>
+    <div id="out"></div>
+    <script>
+      function $(i) {
+        return document.getElementById(i);
+      }
+      function e(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      var H = null,
+        SAVED = false;
+      function api(u, b) {
+        return fetch(
+          u,
+          b
+            ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }
+            : undefined
+        ).then(function (r) {
+          return r.json();
+        });
+      }
+      function kb(n) {
+        return n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+      }
+      function clean(n) {
+        return String(n).replace(/[\\/:*?"<>|]/g, '_');
+      }
+      function show() {
+        var p = $('pcc').value.trim();
+        if (!p) return;
+        SAVED = false;
+        api('/api/handoff?pcc=' + encodeURIComponent(p))
+          .then(function (d) {
+            H = d;
+            draw();
+          })
+          .catch(function () {
+            $('out').innerHTML = '<div class="card bad">Could not reach the server.</div>';
+          });
+      }
+      function draw() {
+        var d = H;
+        if (!d || !d.ok) {
+          $('out').innerHTML = '<div class="card bad">' + e((d && d.err) || 'Not found') + '</div>';
+          return;
+        }
+        var nm = d.files.filter(function (f) {
+            return f.kind === 'model';
+          }).length,
+          can = !!window.showDirectoryPicker;
+        $('out').innerHTML =
+          '<div class="card"><b style="font-size:20px">' +
+          e(d.pn) +
+          '</b> rev ' +
+          e(d.rev) +
+          ' &middot; ' +
+          e(d.part) +
+          ' <span class="tag">PCC ' +
+          e(d.pcc) +
+          '</span>' +
+          '<table style="margin-top:10px"><tr><th>File</th><th>Kind</th><th>Size</th><th></th></tr>' +
+          d.files
+            .map(function (f) {
+              return (
+                '<tr><td>' +
+                e(f.name) +
+                '</td><td>' +
+                e(f.kind === 'ballooned' ? 'ballooned drawing' : f.kind) +
+                '</td><td>' +
+                (f.size ? kb(f.size) : '') +
+                '</td><td><a class="s b" style="padding:5px 12px;font-weight:400" href="' +
+                f.url +
+                '" download="' +
+                e(clean(f.name)) +
+                '">Download</a></td></tr>'
+              );
+            })
+            .join('') +
+          '</table>' +
+          (d.files.length
+            ? ''
+            : '<div class="warn" style="margin-top:8px">No files on the server for this PCC yet.</div>') +
+          (nm
+            ? ''
+            : '<div class="warn" style="margin-top:8px">No customer model on the server (it may already have been handed over). Ask the order desk to fetch it from the quoting drive.</div>') +
+          '</div>' +
+          '<div class="card">' +
+          (can
+            ? '<button id="sv" ' +
+              (d.files.length ? '' : 'disabled') +
+              '>Save everything to a folder…</button> <span class="mut">Pick your part library folder. A sub-folder for this PCC is made with the files inside, nothing is zipped.</span>'
+            : '<div class="warn">This browser cannot write folders. Use the Download buttons above, or open this page in Chrome on a programming PC.</div>') +
+          '<div id="st" style="margin-top:10px"></div></div>' +
+          '<div class="card"><button id="done" class="s" ' +
+          (nm ? '' : 'disabled') +
+          '>I have the files: remove the model from the server</button><div class="mut" style="margin-top:6px">Only press this when the files are safely in your library. The model moves to a holding folder for 30 days, then it is deleted. The quoting drive keeps the originals.</div><div id="dst" style="margin-top:8px"></div></div>';
+        if ($('sv')) $('sv').onclick = save;
+        $('done').onclick = function () {
+          if (
+            !SAVED &&
+            !confirm(
+              'You have not used "Save everything to a folder" on this page. Remove the model from the server anyway?'
+            )
+          )
+            return;
+          api('/api/handoff-done', { pcc: H.pcc }).then(function (r) {
+            $('dst').innerHTML = r.ok
+              ? '<span class="good">Done. ' +
+                r.moved +
+                ' model file' +
+                (r.moved === 1 ? '' : 's') +
+                ' removed from the server.</span>'
+              : '<span class="bad">' + e(r.err || 'Failed') + '</span>';
+          });
+        };
+      }
+      function save() {
+        window
+          .showDirectoryPicker({ mode: 'readwrite' })
+          .then(function (root) {
+            var name = clean(H.pn + ' rev ' + H.rev + ' (PCC ' + H.pcc + ')');
+            return root.getDirectoryHandle(name, { create: true }).then(function (dir) {
+              var n = 0,
+                all = H.files.length;
+              $('st').textContent = 'Saving…';
+              var p = Promise.resolve();
+              H.files.forEach(function (f) {
+                p = p.then(function () {
+                  return fetch(f.url)
+                    .then(function (r) {
+                      if (!r.ok) throw new Error(f.name + ' could not be fetched');
+                      return r.blob();
+                    })
+                    .then(function (b) {
+                      return dir.getFileHandle(clean(f.name), { create: true }).then(function (fh) {
+                        return fh.createWritable().then(function (w) {
+                          return w.write(b).then(function () {
+                            return w.close();
+                          });
+                        });
+                      });
+                    })
+                    .then(function () {
+                      n++;
+                      $('st').textContent = 'Saved ' + n + ' of ' + all + '…';
+                    });
+                });
+              });
+              return p.then(function () {
+                SAVED = true;
+                $('st').innerHTML =
+                  '<span class="good">Saved ' +
+                  n +
+                  ' file' +
+                  (n === 1 ? '' : 's') +
+                  ' into "' +
+                  e(name) +
+                  '".</span>';
+              });
+            });
+          })
+          .catch(function (err) {
+            if (err && err.name === 'AbortError') return;
+            $('st').innerHTML = '<span class="bad">' + e((err && err.message) || err) + '</span>';
+          });
+      }
+      $('go').onclick = show;
+      $('pcc').onkeydown = function (ev) {
+        if (ev.key === 'Enter') show();
+      };
+      var m = /[?&]pcc=([^&]*)/.exec(location.search);
+      if (m) {
+        $('pcc').value = decodeURIComponent(m[1]);
+        show();
+      }
+    </script>
+  </body>
+</html>

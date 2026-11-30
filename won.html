@@ -1,0 +1,267 @@
+<!doctype html>
+<!-- PAGE: Orders on the floor: open PCCs by PO with status.
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Orders on the floor</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #070b14;
+        color: #e8eef7;
+        font-family: Arial, Helvetica, sans-serif;
+        height: 100%;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        padding: 8px 16px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        flex: none;
+      }
+      .bar h1 {
+        font-size: 20px;
+        margin: 0 16px 0 0;
+      }
+      .mu {
+        color: #8da2bd;
+        font-size: 13px;
+      }
+      .wrap {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 14px 18px;
+        max-width: 1250px;
+      }
+      .card {
+        background: #0d1423;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin-bottom: 12px;
+      }
+      .card h2 {
+        font-size: 17px;
+        margin: 0;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .b {
+        background: #3da5ff;
+        color: #06101f;
+        border: 0;
+        border-radius: 8px;
+        padding: 8px 14px;
+        font: inherit;
+        font-weight: 700;
+        font-size: 14px;
+        cursor: pointer;
+        margin-left: 8px;
+      }
+      .b.g {
+        background: transparent;
+        color: #fff;
+        border: 2px solid rgba(255, 255, 255, 0.4);
+        padding: 4px 11px;
+        font-size: 13px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+        margin-top: 8px;
+      }
+      th {
+        text-align: left;
+        color: #8da2bd;
+        font-size: 12px;
+        font-weight: 400;
+        padding: 3px 8px;
+      }
+      td {
+        padding: 6px 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      input {
+        background: rgba(255, 255, 255, 0.07);
+        border: 2px solid rgba(255, 255, 255, 0.25);
+        color: #e8eef7;
+        border-radius: 8px;
+        padding: 6px 10px;
+        font: inherit;
+        font-size: 14px;
+        outline: none;
+      }
+      .tg {
+        display: inline-block;
+        font-size: 11px;
+        border-radius: 9px;
+        padding: 1px 8px;
+        background: #17402f;
+        color: #9be3c0;
+      }
+      .tg.w {
+        background: #4a3a14;
+        color: #ffd98a;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <h1>Orders on the floor</h1>
+      <span class="mu"
+        >Every purchase order on the floor, with its PCCs. Release new orders from Release orders. Print the
+        job pack from here.</span
+      ><span style="flex: 1"></span
+      ><input id="q" placeholder="Find PO, PCC, part or customer" style="width: 260px" />
+    </div>
+    <div class="wrap" id="w"><div class="mu">Loading…</div></div>
+    <script>
+      var D = null;
+      function $(i) {
+        return document.getElementById(i);
+      }
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      function dmy(s) {
+        var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s || '');
+        return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
+      }
+      function draw() {
+        if (!D) return;
+        var q = $('q').value.toLowerCase(),
+          h = '';
+        D.pos.forEach(function (p) {
+          var rows = p.pccs.filter(function (c) {
+            return (
+              !q ||
+              (p.po + ' ' + p.cust + ' ' + c.no + ' ' + c.pn + ' ' + c.part).toLowerCase().indexOf(q) > -1
+            );
+          });
+          if (!rows.length) return;
+          var all = rows
+            .map(function (c) {
+              return c.no;
+            })
+            .join(',');
+          h +=
+            '<div class="card"><div class="row"><h2>' +
+            esc(p.po) +
+            '</h2><span class="mu" style="margin-left:12px">' +
+            esc(p.cust) +
+            ' &middot; ' +
+            rows.length +
+            ' PCC' +
+            (rows.length === 1 ? '' : 's') +
+            '</span><span style="flex:1"></span><button class="b" data-dn="' +
+            esc(p.po) +
+            '" style="background:transparent;color:#fff;border:2px solid rgba(255,255,255,.45)">Delivery note</button><button class="b" data-p="' +
+            esc(all) +
+            '">Print all packs for this PO</button></div><table><tr><th>PCC</th><th>Part</th><th>Qty</th><th>Due</th><th>Operations</th><th>Quote</th><th></th></tr>' +
+            rows
+              .map(function (c) {
+                return (
+                  '<tr><td><b>' +
+                  esc(c.no) +
+                  '</b></td><td>' +
+                  esc(c.pn) +
+                  (c.rev && c.rev !== '-' ? ' rev ' + esc(c.rev) : '') +
+                  ' &middot; ' +
+                  esc(c.part) +
+                  '</td><td>' +
+                  c.qty +
+                  '</td><td' +
+                  (c.dueDate && String(c.dueDate).slice(0, 10) < new Date().toISOString().slice(0, 10)
+                    ? ' style="color:#ff6b5e;font-weight:700" title="Past its due date"'
+                    : '') +
+                  '>' +
+                  esc(dmy(c.dueDate)) +
+                  '</td><td>' +
+                  c.ops +
+                  ' (' +
+                  Math.round(c.h) +
+                  ' h)</td><td>' +
+                  (c.quote
+                    ? '<span class="tg">' + esc(c.quote.id) + ' ' + esc(c.quote.status) + '</span>'
+                    : '<span class="tg w">no quote found</span>') +
+                  '</td><td><button class="b g" data-p="' +
+                  esc(c.no) +
+                  '">Job pack</button></td></tr>'
+                );
+              })
+              .join('') +
+            '</table></div>';
+        });
+        if (D.pending.length)
+          h =
+            '<div class="card"><h2>Won quotes with no PCC yet</h2><table><tr><th>Quote</th><th>Part</th><th>Customer</th><th>PO</th></tr>' +
+            D.pending
+              .map(function (x) {
+                return (
+                  '<tr><td>' +
+                  esc(x.id) +
+                  '</td><td>' +
+                  (x.parts && x.parts.length
+                    ? x.parts
+                        .map(function (p) {
+                          return esc(p.pn) + (p.qty ? ' x ' + p.qty : '');
+                        })
+                        .join('<br>')
+                    : esc(x.pn)) +
+                  '</td><td>' +
+                  esc(x.cust) +
+                  '</td><td>' +
+                  esc(x.po) +
+                  '</td></tr>'
+                );
+              })
+              .join('') +
+            '</table><div class="mu" style="margin-top:6px">Open the Order desk and drop the purchase order to release them.</div></div>' +
+            h;
+        $('w').innerHTML = h || '<div class="mu">No orders on the floor yet.</div>';
+      }
+      document.addEventListener('click', function (e) {
+        var d = e.target.closest('button[data-dn]');
+        if (d) {
+          location.href = '/delivery?po=' + encodeURIComponent(d.getAttribute('data-dn'));
+          return;
+        }
+        var b = e.target.closest('button[data-p]');
+        if (b) window.open('/pack?pcc=' + encodeURIComponent(b.getAttribute('data-p')), '_blank');
+      });
+      $('q').addEventListener('input', draw);
+      function load() {
+        fetch('/api/won', { credentials: 'same-origin' })
+          .then(function (r) {
+            return r.json();
+          })
+          .then(function (j) {
+            if (j.ok) {
+              D = j;
+              draw();
+            }
+          })
+          .catch(function () {});
+      }
+      load();
+      setInterval(function () {
+        if (document.activeElement !== $('q')) load();
+      }, 15000);
+    </script>
+    <script src="/gear.js"></script>
+  </body>
+</html>

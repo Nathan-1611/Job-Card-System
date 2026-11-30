@@ -1,0 +1,21 @@
+{
+  "name": "job-card-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-dependency shop floor timing, ERP and quoting system for a job shop (Node server + plain HTML/JS pages).",
+  "main": "server.js",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "start": "node server.js",
+    "check": "node scripts/check.js",
+    "format": "prettier --write \"*.js\" \"*.html\" ui.css \"tools/*.js\" \"scripts/*.js\" \"tests/*.js\"",
+    "format:check": "prettier --check \"*.js\" \"*.html\" ui.css \"tools/*.js\" \"scripts/*.js\" \"tests/*.js\"",
+    "test": "node --test \"tests/*.test.js\"",
+    "docs": "node scripts/gen-docs.js",
+    "loadtest": "node tools/loadtest.js --url http://localhost:3000 --stations 35 --monitors 3 --seconds 60"
+  },
+  "devDependencies": {
+    "prettier": "^3.3.0"
+  }
+}

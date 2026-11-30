@@ -1,0 +1,1579 @@
+<!doctype html>
+<!-- PAGE: Programming page (Companion): part library files, hand-off, STL/video uploads, read-only part history without prices.
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Programming files</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <style>
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-gap: 16px;
+        align-items: start;
+      }
+      @media (max-width: 1100px) {
+        .cols {
+          grid-template-columns: 1fr;
+        }
+      }
+      .op {
+        border-top: 1px solid var(--line);
+        padding-top: 12px;
+        margin-top: 12px;
+      }
+      .op b.n {
+        font-size: 17px;
+      }
+      .dot {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--ok);
+        margin-right: 8px;
+        box-shadow: 0 0 10px var(--ok);
+      }
+      .dz {
+        min-height: 104px;
+      }
+      .dz.act:not(.has):not(.bad) {
+        border-color: #3da5ff;
+        border-style: solid;
+        background: rgba(61, 165, 255, 0.1);
+      }
+      .dz.act:before {
+        content: 'Ctrl+V pastes here';
+        position: absolute;
+        top: 5px;
+        right: 9px;
+        font-size: 11px;
+        color: #3da5ff;
+        font-weight: 700;
+      }
+      .empty {
+        text-align: center;
+        padding: 70px 20px;
+      }
+      .empty .big {
+        font-size: 60px;
+        opacity: 0.6;
+      }
+      .tg {
+        font-size: 12px;
+        color: var(--mu);
+        margin-top: 4px;
+        word-break: break-all;
+      }
+    </style>
+    <style>
+      .crp,
+      .cro {
+        margin: 10px 0;
+      }
+      .cth {
+        position: relative;
+        display: inline-block;
+        margin: 0 6px 6px 0;
+        border: 2px solid #ffb020;
+        border-radius: 6px;
+        background: #fff;
+        overflow: hidden;
+        cursor: grab;
+        vertical-align: top;
+      }
+      .cth.sel {
+        box-shadow: 0 0 0 3px #3da5ff;
+      }
+      .cth b {
+        position: absolute;
+        left: 0;
+        top: 0;
+        background: #ffb020;
+        color: #1a1000;
+        font-size: 12px;
+        padding: 1px 6px;
+        border-radius: 0 0 6px 0;
+      }
+      .cth i {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        background: rgba(7, 11, 20, 0.82);
+        color: #ffd48a;
+        font-size: 11px;
+        font-style: normal;
+        padding: 1px 5px;
+        border-radius: 6px 0 0 0;
+      }
+      .cth u {
+        position: absolute;
+        right: 2px;
+        top: 2px;
+        background: #e5483e;
+        color: #fff;
+        text-decoration: none;
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        text-align: center;
+        line-height: 19px;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      .cdz {
+        min-height: 58px;
+        border: 2px dashed rgba(255, 255, 255, 0.28);
+        border-radius: 10px;
+        padding: 8px;
+      }
+      .cdz.over {
+        border-color: #3da5ff;
+        background: rgba(61, 165, 255, 0.12);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <div><span class="brand">Programming files</span><span class="tag">Companion</span></div>
+      <span class="sp"></span><span id="link" class="mu" style="margin-right: 14px"></span
+      ><span class="mu" style="margin-right: 8px">Station</span><span id="st"></span>
+    </div>
+    <div class="wrap">
+      <div class="note" style="margin-bottom: 12px">
+        Tip: copy a file in File Explorer (Ctrl+C), point at the box it belongs to and press Ctrl+V. Dropping
+        a file or clicking a box works too.
+      </div>
+      <div class="card" id="lib" style="margin-bottom: 16px">
+        <div class="kt">Search part history</div>
+        <div class="mu" style="margin-bottom: 8px">
+          Find a similar job (part number, description or customer) to see its operations, 3D models and
+          videos.
+        </div>
+        <input
+          type="text"
+          id="lq"
+          class="big"
+          placeholder="e.g.  heat sink   ·   bracket   ·   Simera"
+          autocomplete="off"
+        />
+        <div class="note" id="lc" style="margin: 8px 0"></div>
+        <div id="lr"></div>
+        <div id="lm" style="margin-top: 10px"></div>
+      </div>
+      <div class="card" id="camf" style="margin-bottom: 16px; display: none"></div>
+      <div id="main"></div>
+    </div>
+    <div
+      id="toast"
+      style="
+        position: fixed;
+        left: 50%;
+        bottom: 26px;
+        transform: translateX(-50%);
+        background: #101a2c;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px 20px;
+        opacity: 0;
+        transition: opacity 0.25s;
+        pointer-events: none;
+        max-width: 80%;
+        text-align: center;
+      "
+    ></div>
+    <script src="/stlview.js"></script>
+    <script src="/methodview.js"></script>
+    <script>
+      var CAM = { factors: {}, est: {} },
+        CAMSTN = null,
+        STN = '',
+        ST = ['PM1', 'PM2', 'PM3', 'PT1', 'PT2', 'PW1'],
+        JOBS = [],
+        SIG = '',
+        $ = function (i) {
+          return document.getElementById(i);
+        };
+      try {
+        STN = (location.search.match(/station=([^&]+)/) || [])[1] || localStorage.getItem('cst') || '';
+      } catch (e) {}
+      STN = decodeURIComponent(STN).toUpperCase();
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      function mb(n) {
+        return n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+      }
+      function disc(s) {
+        return /^PT/.test(s) ? 'lathe' : /^PW/.test(s) ? 'wire' : 'mill';
+      }
+      function wcRe(d) {
+        return d === 'wire' ? /^(wire|wc)/i : d === 'lathe' ? /^lathe/i : /^mill/i;
+      }
+      function pickSt(s) {
+        STN = s;
+        try {
+          localStorage.setItem('cst', s);
+        } catch (e) {}
+        SIG = '';
+        tops();
+        poll();
+      }
+      function tops() {
+        $('st').innerHTML = ST.map(function (s) {
+          return (
+            '<button class="btn sm' +
+            (s === STN ? ' on' : '') +
+            '" style="margin-left:6px" onclick="pickSt(\'' +
+            s +
+            '\')">' +
+            s +
+            '</button>'
+          );
+        }).join('');
+      }
+      function get(u, cb) {
+        var x = new XMLHttpRequest();
+        x.open('GET', u);
+        x.onload = function () {
+          try {
+            cb(JSON.parse(x.responseText));
+          } catch (e) {}
+        };
+        x.send();
+      }
+      function poll() {
+        if (!STN) {
+          $('main').innerHTML =
+            '<div class="card empty"><div class="big">🖥</div><h2>Which programming station is this?</h2><p class="mu">Pick it at the top right. The page remembers it, so it can stay open all day.</p></div>';
+          return;
+        }
+        if (CAMSTN !== STN) {
+          CAMSTN = STN;
+          get('/api/cam', function (c) {
+            CAM = c;
+            camBar();
+            SIG = '~';
+          });
+        }
+        get('/api/prog', function (p) {
+          var d = disc(STN),
+            A = ((p.disc[d] || {}).active || []).filter(function (a) {
+              return a.station === STN;
+            }),
+            sig = A.map(function (a) {
+              return a.pcc;
+            }).join('|');
+          BY = A.length ? A[0].by || '' : '';
+          $('link').innerHTML =
+            '<span class="dot"></span>Linked to ' + esc(STN) + (A.length ? ' · ' + esc(A[0].by || '') : '');
+          if (sig === SIG) return;
+          SIG = sig;
+          render(A, d);
+        });
+      }
+
+      /* ---- CAM cycle-time estimates and the CAM correction factor of this programming station ---- */
+      function fac() {
+        var f = CAM.factors[STN];
+        return f && f.f > 0 ? f.f : 1;
+      }
+      function r2(x) {
+        return Math.round(x * 100) / 100;
+      }
+      function pnum(v) {
+        var n = parseFloat(String(v).replace(',', '.'));
+        return isNaN(n) ? null : n;
+      }
+      function camBar() {
+        var h = $('camf');
+        if (!STN) {
+          h.style.display = 'none';
+          return;
+        }
+        h.style.display = 'block';
+        var f = CAM.factors[STN];
+        h.innerHTML =
+          '<div class="row" style="align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:260px"><div class="kt" style="margin-bottom:4px">CAM correction factor for ' +
+          esc(STN) +
+          '</div><div class="mu" style="font-size:13px">Different CAM packages predict cycle times with different accuracy. Corrected time = CAM time x this factor. 1.00 = the CAM time is right, 1.25 = the machine really takes 25% longer than CAM says, 0.90 = 10% faster.</div></div>' +
+          '<div style="margin-left:16px;white-space:nowrap"><input type="text" id="cf" value="' +
+          (f ? f.f.toFixed(2) : '1.00') +
+          '" style="width:90px;font-size:20px;text-align:center" autocomplete="off"> <button class="btn" id="cfs">Save</button><div class="mu" id="cfm" style="font-size:12px;margin-top:4px">' +
+          (f
+            ? 'Set by ' + esc(f.by || '?') + ' on ' + new Date(f.t).toLocaleDateString()
+            : 'Not set yet: 1.00 is used') +
+          '</div></div></div>';
+        function save() {
+          var v = pnum($('cf').value);
+          if (v === null || v < 0.2 || v > 5) {
+            $('cfm').innerHTML =
+              '<span style="color:var(--warn)">Enter a number between 0.20 and 5.00</span>';
+            return;
+          }
+          post({ kind: 'factor', station: STN, f: v, by: BY }, function (ok, r) {
+            if (!ok) {
+              $('cfm').innerHTML = '<span style="color:var(--warn)">' + esc(r.err || 'Not saved') + '</span>';
+              return;
+            }
+            CAM.factors[STN] = { f: r.f, by: BY, t: Date.now() };
+            $('cfm').textContent = 'Saved ' + r.f.toFixed(2);
+            $('cf').value = r.f.toFixed(2);
+            recalc();
+          });
+        }
+        $('cfs').onclick = save;
+        $('cf').onkeydown = function (e) {
+          if (e.key === 'Enter') save();
+        };
+      }
+      function post(b, cb) {
+        var x = new XMLHttpRequest();
+        x.open('POST', '/api/cam');
+        x.setRequestHeader('Content-Type', 'application/json');
+        x.onload = function () {
+          var r = {};
+          try {
+            r = JSON.parse(x.responseText);
+          } catch (e) {}
+          cb(x.status === 200, r);
+        };
+        x.onerror = function () {
+          cb(false, { err: 'Could not reach the server.' });
+        };
+        x.send(JSON.stringify(b));
+      }
+      function recalc() {
+        [].slice.call(document.querySelectorAll('input[data-est]')).forEach(function (i) {
+          showCorr(i);
+        });
+        sums();
+      }
+      function showCorr(i) {
+        var v = pnum(i.value),
+          o = i.parentNode.querySelector('.corr');
+        if (!o) return;
+        o.innerHTML =
+          v === null ? '' : 'x ' + fac().toFixed(2) + ' = <b>' + r2(v * fac()) + ' min</b> per part';
+      }
+      function sums() {
+        [].slice.call(document.querySelectorAll('[data-sum]')).forEach(function (s) {
+          var t = 0,
+            n = 0;
+          [].slice.call(s.parentNode.querySelectorAll('input[data-est]')).forEach(function (i) {
+            var v = pnum(i.value);
+            if (v !== null) {
+              t += v * fac();
+              n++;
+            }
+          });
+          s.textContent = n
+            ? 'Estimated cycle, ' +
+              n +
+              ' op' +
+              (n > 1 ? 's' : '') +
+              ': ' +
+              r2(t) +
+              ' min per part (corrected)'
+            : '';
+        });
+      }
+      function estBox(j, r) {
+        var k = j.no + '|' + r.n,
+          e = CAM.est[k],
+          id = 'e' + Math.random().toString(36).slice(2, 8);
+        return (
+          '<div class="row" style="align-items:center;flex-wrap:wrap;margin:0 0 8px"><span class="mu" style="margin-right:8px">Est. cycle (CAM)</span><input type="text" data-est="' +
+          esc(k) +
+          '" data-pcc="' +
+          esc(j.no) +
+          '" data-pn="' +
+          esc(j.pn) +
+          '" data-rev="' +
+          esc(j.rev) +
+          '" data-op="' +
+          r.n +
+          '" value="' +
+          (e && e.min != null ? e.min : '') +
+          '" placeholder="min" inputmode="decimal" autocomplete="off" style="width:84px;margin-right:6px"><span class="mu" style="margin-right:12px">min per part</span><span class="corr mu"></span><span class="sv mu" style="margin-left:8px;font-size:12px"></span>' +
+          (e && e.min != null && Math.abs((e.f || 1) - fac()) > 0.004
+            ? '<div class="mu" style="font-size:12px;width:100%;margin-top:3px">Saved with factor ' +
+              (e.f || 1).toFixed(2) +
+              (e.by ? ' by ' + esc(e.by) : '') +
+              '. Edit the number again to apply the current factor.</div>'
+            : '') +
+          '</div>'
+        );
+      }
+      function wireEst(root) {
+        [].slice.call(root.querySelectorAll('input[data-est]')).forEach(function (i) {
+          showCorr(i);
+          function save() {
+            var raw = i.value.trim(),
+              v = pnum(raw),
+              sv = i.parentNode.querySelector('.sv');
+            if (raw !== '' && (v === null || v <= 0)) {
+              sv.innerHTML = '<span style="color:var(--warn)">Minutes per part, e.g. 12.5</span>';
+              return;
+            }
+            var last = CAM.est[i.getAttribute('data-est')];
+            if ((last && last.min === v) || (!last && raw === '')) return;
+            post(
+              {
+                kind: 'est',
+                pcc: i.getAttribute('data-pcc'),
+                pn: i.getAttribute('data-pn'),
+                rev: i.getAttribute('data-rev'),
+                op: +i.getAttribute('data-op'),
+                min: raw === '' ? '' : v,
+                station: STN,
+                by: BY
+              },
+              function (ok, r) {
+                if (!ok) {
+                  sv.innerHTML = '<span style="color:var(--warn)">' + esc(r.err || 'Not saved') + '</span>';
+                  return;
+                }
+                if (raw === '') delete CAM.est[i.getAttribute('data-est')];
+                else
+                  CAM.est[i.getAttribute('data-est')] = {
+                    min: v,
+                    f: r.f,
+                    corr: r.corr,
+                    station: STN,
+                    by: BY,
+                    t: Date.now()
+                  };
+                sv.textContent = 'saved';
+                setTimeout(function () {
+                  sv.textContent = '';
+                }, 2000);
+                sums();
+              }
+            );
+          }
+          i.oninput = function () {
+            showCorr(i);
+            sums();
+          };
+          i.onchange = save;
+          i.onblur = save;
+          i.onkeydown = function (e) {
+            if (e.key === 'Enter') save();
+          };
+        });
+        sums();
+      }
+      /* ---- machine of each operation: pick it here and Commit puts the operation on that machine in the Gantt chart ---- */
+      var MACH = {},
+        PICK = {};
+      function loadMach(cb) {
+        var ws = { mill: 'Mill', lathe: 'Lathe', wire: 'Wire' },
+          n = 0,
+          t = 3;
+        ['mill', 'lathe', 'wire'].forEach(function (w) {
+          get('/api/alloc?wc=' + w, function (r) {
+            MACH[ws[w]] = r.machines || [];
+            if (++n === t && cb) cb();
+          });
+        });
+      }
+      function mcBox(j, r) {
+        var k = j.no + '|' + r.n,
+          L = MACH[r.wc] || [],
+          cur = r.mc || '',
+          sel = PICK[k] != null ? PICK[k] : cur;
+        var b = L.length
+          ? '<select class="msel" style="font-size:15px;padding:7px 8px;width:100%;min-width:0;box-sizing:border-box"><option value="">Choose a machine…</option>' +
+            L.map(function (m) {
+              return (
+                '<option value="' +
+                esc(m.name) +
+                '"' +
+                (sel === m.name ? ' selected' : '') +
+                '>' +
+                esc(m.name) +
+                ' · ' +
+                (m.hours > 0 ? 'free in ' + m.hours + ' h' : 'free now') +
+                ' · ' +
+                m.n +
+                ' queued</option>'
+              );
+            }).join('') +
+            '</select>'
+          : '<span class="mu">Loading machines…</span>';
+        return (
+          '<div class="mcb" data-k="' +
+          esc(k) +
+          '" data-n="' +
+          r.n +
+          '" data-pcc="' +
+          esc(j.no) +
+          '" style="margin:0 0 10px"><div class="row" style="align-items:center;justify-content:space-between;margin-bottom:6px"><span class="mu">Machine for this operation</span><span class="mu mst" style="font-size:12px"></span></div><div>' +
+          b +
+          '</div><div class="row" style="align-items:center"><button class="btn mgo">Commit to Gantt</button></div></div>'
+        );
+      }
+      function mcState(box, j) {
+        var k = box.getAttribute('data-k'),
+          r = j.route.filter(function (x) {
+            return String(x.n) === box.getAttribute('data-n');
+          })[0],
+          cur = (r && r.mc) || '',
+          sel = PICK[k] != null ? PICK[k] : cur,
+          st = box.querySelector('.mst'),
+          go = box.querySelector('.mgo');
+        var sl = box.querySelector('.msel');
+        if (sl && sl.value !== sel) sl.value = sel || '';
+        st.innerHTML =
+          r && r.rp
+            ? '<span style="color:#ff6b5f;font-weight:700">Moved by management: was ' +
+              esc(r.rp.from || '?') +
+              ', now ' +
+              esc(cur || 'no machine') +
+              '. Re-post the program.</span>'
+            : cur
+              ? '<span style="color:var(--ok)">On the Gantt: ' + esc(cur) + '</span>'
+              : '<span style="color:var(--warn)">Not on a machine yet</span>';
+        var ack = !!(r && r.rp && cur && sel === cur);
+        box.setAttribute('data-ack', ack ? '1' : '');
+        go.disabled = !sel || (sel === cur && !ack);
+        go.textContent = ack
+          ? 'Program re-posted to ' + cur + ': confirm'
+          : sel && sel === cur
+            ? 'On the Gantt'
+            : 'Commit to Gantt';
+      }
+      function wireMc(c, j, ops) {
+        [].forEach.call(c.querySelectorAll('.mcb'), function (box) {
+          var k = box.getAttribute('data-k'),
+            n = +box.getAttribute('data-n');
+          var sl = box.querySelector('.msel');
+          if (sl)
+            sl.onchange = function () {
+              if (sl.value) PICK[k] = sl.value;
+              else delete PICK[k];
+              mcState(box, j);
+            };
+          box.querySelector('.mgo').onclick = function () {
+            var mc = PICK[k];
+            if (!mc) return;
+            var go = this;
+            go.disabled = true;
+            go.textContent = 'Committing…';
+            var x = new XMLHttpRequest();
+            x.open('POST', '/api/alloc');
+            x.setRequestHeader('Content-Type', 'application/json');
+            x.onload = function () {
+              var r = {};
+              try {
+                r = JSON.parse(x.responseText);
+              } catch (e) {}
+              if (x.status !== 200 || !r.ok) {
+                toast(r.err || 'Could not commit');
+                mcState(box, j);
+                return;
+              }
+              var rr = j.route.filter(function (q) {
+                return +q.n === n;
+              })[0];
+              if (rr) {
+                rr.mc = mc;
+                delete rr.rp;
+              }
+              delete PICK[k];
+              mcState(box, j);
+              toast('OP' + n + ' is on ' + mc + ' in the Gantt');
+              loadMach(function () {
+                SIG = '';
+              });
+            };
+            x.onerror = function () {
+              toast('Server not reachable');
+              mcState(box, j);
+            };
+            x.send(
+              JSON.stringify({
+                pcc: j.no,
+                op: n,
+                mc: mc,
+                by: BY,
+                station: STN,
+                ack: box.getAttribute('data-ack') ? 1 : 0
+              })
+            );
+          };
+          mcState(box, j);
+        });
+        var h = c.querySelector('.pcw');
+        if (h && !c.querySelector('.mall') && ops.length > 1) {
+          var a = document.createElement('button');
+          a.className = 'btn mall';
+          a.style.margin = '4px 0 0';
+          a.textContent = 'Commit all chosen machines';
+          a.onclick = function () {
+            var L = [];
+            ops.forEach(function (r) {
+              var k = j.no + '|' + r.n,
+                m = PICK[k] != null ? PICK[k] : '';
+              if (m && m !== (r.mc || '')) L.push({ pcc: j.no, op: r.n, mc: m });
+            });
+            if (!L.length) {
+              toast('Nothing new to commit: pick a machine first');
+              return;
+            }
+            var x = new XMLHttpRequest();
+            x.open('POST', '/api/alloc');
+            x.setRequestHeader('Content-Type', 'application/json');
+            x.onload = function () {
+              var r = {};
+              try {
+                r = JSON.parse(x.responseText);
+              } catch (e) {}
+              if (x.status !== 200 || !r.ok) {
+                toast(r.err || 'Could not commit');
+                return;
+              }
+              L.forEach(function (i) {
+                var rr = j.route.filter(function (q) {
+                  return +q.n === i.op;
+                })[0];
+                if (rr) rr.mc = i.mc;
+                delete PICK[i.pcc + '|' + i.op];
+              });
+              [].forEach.call(c.querySelectorAll('.mcb'), function (b) {
+                mcState(b, j);
+              });
+              toast(L.length + ' operation' + (L.length === 1 ? '' : 's') + ' committed to the Gantt');
+              loadMach(function () {
+                SIG = '';
+              });
+            };
+            x.send(JSON.stringify({ ops: L, by: BY, station: STN }));
+          };
+          h.parentNode.insertBefore(a, h);
+        }
+      }
+      function render(A, d) {
+        var m = $('main');
+        if (!A.length) {
+          m.innerHTML =
+            '<div class="card empty"><div class="big">📂</div><h2>Nothing picked yet on ' +
+            esc(STN) +
+            '</h2><p class="mu">Pick up to 3 PCCs on your programming tablet. They appear here by themselves, with every ' +
+            { mill: 'milling', lathe: 'turning', wire: 'wire cutting' }[d] +
+            ' operation ready for its model and video.</p></div>';
+          return;
+        }
+        m.innerHTML = '<div class="cols"></div>';
+        var cols = m.firstChild;
+        A.forEach(function (a) {
+          var j = JOBS.filter(function (x) {
+            return x.no === a.pcc;
+          })[0];
+          if (!j) return;
+          var ops = j.route.filter(function (r) {
+              return wcRe(d).test(r.wc) && !r.done;
+            }),
+            c = document.createElement('div');
+          c.className = 'card';
+          c.innerHTML =
+            '<div class="kt">PCC</div><h2 style="font-size:26px">' +
+            esc(j.no) +
+            '</h2><div class="mu">' +
+            esc(j.part) +
+            '</div><div class="mu" style="font-size:14px">Part ' +
+            esc(j.pn) +
+            ' rev ' +
+            esc(j.rev) +
+            ' · Qty ' +
+            j.qty +
+            ' · Due ' +
+            esc(j.due) +
+            '</div><div class="mu" data-sum="1" style="font-size:14px;margin-top:6px;color:var(--ok)"></div><div class="pcw" style="display:flex;gap:10px;align-items:flex-start;margin-top:8px"><div class="crp"></div><div class="ops" style="flex:1 1 0;min-width:0"></div></div>';
+          var oh = c.querySelector('.ops');
+          ops.forEach(function (r) {
+            var o = document.createElement('div');
+            o.className = 'op';
+            o.innerHTML =
+              '<div class="row" style="justify-content:space-between;margin-bottom:8px"><span><b class="n">OP' +
+              r.n +
+              '</b> ' +
+              esc(r.name) +
+              '</span><span class="mu" style="font-size:13px">' +
+              r.h +
+              ' h</span></div>' +
+              opDesc(r) +
+              estBox(j, r) +
+              mcBox(j, r) +
+              '<div class="cro" data-op="' +
+              r.n +
+              '"></div><div class="grid2"></div>';
+            var g = o.querySelector('.grid2');
+            g.appendChild(zone(j, r, 'stl'));
+            g.appendChild(zone(j, r, 'video'));
+            oh.appendChild(o);
+          });
+          cols.appendChild(c);
+          wireEst(c);
+          wireMc(c, j, ops);
+          critLoad(c, j);
+          refresh(j);
+        });
+      }
+
+      /* ---- CRITICAL DIMENSIONS: thumbnails cut from the drawing pages. Drag one onto an operation (or select it and press Add). The tablets show the dimensions of that operation as ticks on first article and on every batch part. ---- */
+      var CR = {},
+        CRSEL = {};
+      function cthumb(pcc, it, W, H) {
+        var cw = 0.2,
+          iw = W / cw,
+          ih = iw * (it.ar || 0.7071),
+          x = -(it.fx * iw - W / 2),
+          y = -(it.fy * ih - H / 2);
+        return (
+          '<div style="width:' +
+          W +
+          'px;height:' +
+          H +
+          'px;background:#fff url(/files/drawings/' +
+          encodeURIComponent(pcc) +
+          '/p' +
+          it.pg +
+          '.jpg) no-repeat;background-size:' +
+          Math.round(iw) +
+          'px ' +
+          Math.round(ih) +
+          'px;background-position:' +
+          Math.round(x) +
+          'px ' +
+          Math.round(y) +
+          'px"></div>'
+        );
+      }
+
+      /* ---- operation description: the text that goes with the operation (the Estitrack operation note, or whatever description the order carries). Long ones fold up. ---- */
+      function opDesc(r) {
+        var t = String(r.desc || r.note || '').replace(/\s+$/, '');
+        if (!t) return '';
+        var long = t.length > 180 || t.split('\n').length > 3,
+          body =
+            '<div style="white-space:pre-wrap;font-size:13px;line-height:1.35;color:#c9d6e8;margin:0 0 8px;padding:6px 8px;border-left:3px solid #3da5ff;background:rgba(61,165,255,.07)">' +
+            esc(t) +
+            '</div>';
+        return long
+          ? '<details style="margin:0 0 8px"><summary style="cursor:pointer;font-size:13px;color:#7fb4ff">Operation description</summary>' +
+              body +
+              '</details>'
+          : body;
+      }
+      /* ---- inspect a critical dimension: double click (or double tap) its thumbnail for a big view of the drawing there, a zoom, and the whole page with the spot marked ---- */
+      function critInspect(pcc, no) {
+        var r = CR[pcc],
+          it = r && (r.items || []).filter(function (i) { return i.no === no; })[0];
+        if (!it) return;
+        var cw = 0.15,
+          old = document.getElementById('critbox');
+        if (old) old.remove();
+        var o = document.createElement('div');
+        o.id = 'critbox';
+        // a pop-up window in the middle of the page (not full screen); clicking outside it closes it
+        o.style.cssText =
+          'position:fixed;left:0;top:0;right:0;bottom:0;z-index:9999;background:rgba(3,7,14,.55);display:flex;align-items:center;justify-content:center';
+        var pop = document.createElement('div');
+        pop.style.cssText =
+          'width:min(760px,92vw);height:min(500px,80vh);display:flex;flex-direction:column;padding:12px;color:#e8eef7;font-family:inherit;background:#0e1626;border:1px solid rgba(255,255,255,.25);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.6)';
+        pop.innerHTML =
+          '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><b style="font-size:17px">PCC ' +
+          esc(pcc) +
+          ' · dimension ' +
+          no +
+          '</b><span style="font-size:15px;color:#8da2bd">' +
+          esc(it.txt || '') +
+          '</span><span style="flex:1"></span><button class="btn sm" data-z="out">−</button><button class="btn sm" data-z="in">+</button><button class="btn sm" data-z="page">Whole page</button><button class="btn sm" data-z="close">Close</button></div><div id="cbv" style="flex:1;min-height:0;overflow:auto;background:#fff;border-radius:8px;position:relative"></div>';
+        o.appendChild(pop);
+        document.body.appendChild(o);
+        var v = pop.querySelector('#cbv'),
+          mode = 'crop';
+        function paint() {
+          var W = Math.max(400, v.clientWidth - 4),
+            H = Math.max(300, v.clientHeight - 4),
+            u = '/files/drawings/' + encodeURIComponent(pcc) + '/p' + it.pg + '.jpg';
+          if (mode === 'page') {
+            var im = new Image();
+            v.innerHTML = '';
+            v.style.overflow = 'auto';
+            var w = document.createElement('div');
+            w.style.cssText = 'position:relative;display:inline-block;line-height:0';
+            im.src = u;
+            im.style.cssText = 'display:block;max-width:none;width:' + Math.max(W, 1400) + 'px';
+            var m = document.createElement('div');
+            m.style.cssText =
+              'position:absolute;width:6%;height:6%;margin:-3% 0 0 -3%;border:4px solid #e53935;border-radius:50%;box-shadow:0 0 0 3px rgba(255,255,255,.8);left:' +
+              it.fx * 100 +
+              '%;top:' +
+              it.fy * 100 +
+              '%';
+            w.appendChild(im);
+            w.appendChild(m);
+            v.appendChild(w);
+            im.onload = function () {
+              v.scrollLeft = Math.max(0, it.fx * im.width - W / 2);
+              v.scrollTop = Math.max(0, it.fy * im.height - H / 2);
+            };
+          } else {
+            var iw = W / cw,
+              ih = iw * (it.ar || 0.7071);
+            v.style.overflow = 'hidden';
+            v.innerHTML =
+              '<div style="width:100%;height:100%;background:#fff url(' +
+              u +
+              ') no-repeat;background-size:' +
+              Math.round(iw) +
+              'px ' +
+              Math.round(ih) +
+              'px;background-position:' +
+              Math.round(-(it.fx * iw - W / 2)) +
+              'px ' +
+              Math.round(-(it.fy * ih - H / 2)) +
+              'px"></div>';
+          }
+        }
+        function close() {
+          document.removeEventListener('keydown', key);
+          o.remove();
+        }
+        function key(e) {
+          if (e.keyCode === 27) close();
+        }
+        document.addEventListener('keydown', key);
+        o.onclick = function (e) {
+          var z = e.target.getAttribute && e.target.getAttribute('data-z');
+          if (e.target === o || z === 'close') close();
+          else if (z === 'page') {
+            mode = mode === 'page' ? 'crop' : 'page';
+            e.target.textContent = mode === 'page' ? 'Zoomed view' : 'Whole page';
+            paint();
+          } else if (z === 'in' || z === 'out') {
+            mode = 'crop';
+            cw = Math.max(0.03, Math.min(0.6, cw * (z === 'in' ? 0.7 : 1.4)));
+            paint();
+          }
+        };
+        paint();
+      }
+      (function () {
+        // double click, or two quick taps on a tablet, on any critical-dimension thumbnail
+        var lastT = 0,
+          lastE = null;
+        function open(e) {
+          var t = e.target.closest ? e.target.closest('.cth') : null;
+          if (!t || (e.target.getAttribute && e.target.getAttribute('data-rm'))) return false;
+          var p = t.getAttribute('data-pcc'),
+            n = +t.getAttribute('data-no');
+          if (!p || !n) return false;
+          critInspect(p, n);
+          return true;
+        }
+        document.addEventListener('dblclick', function (e) {
+          open(e);
+        });
+        document.addEventListener('click', function (e) {
+          var t = e.target.closest ? e.target.closest('.cth') : null,
+            now = Date.now(),
+            key = t ? t.getAttribute('data-pcc') + '|' + t.getAttribute('data-no') : null;
+          t = key;
+          if (t && t === lastE && now - lastT < 450) {
+            open(e);
+            lastE = null;
+          } else {
+            lastE = t;
+            lastT = now;
+          }
+        });
+      })();
+      function critLoad(c, j) {
+        get('/api/crit?pcc=' + encodeURIComponent(j.no), function (r) {
+          var o = CR[j.no];
+          if (o && o.t === r.t && o.n === (r.items || []).length && !o.dirty) return;
+          CR[j.no] = r;
+          r.n = (r.items || []).length;
+          critPaint(c, j);
+        });
+      }
+      function critSave(c, j, assign) {
+        var x = new XMLHttpRequest();
+        x.open('POST', '/api/crit?pcc=' + encodeURIComponent(j.no));
+        x.setRequestHeader('Content-Type', 'application/json');
+        x.onload = function () {
+          var r = {};
+          try {
+            r = JSON.parse(x.responseText);
+          } catch (e) {}
+          if (x.status !== 200 || !r.ok) {
+            toast(r.err || 'Could not save');
+            return;
+          }
+          r.n = (r.items || []).length;
+          CR[j.no] = r;
+          critPaint(c, j);
+        };
+        x.onerror = function () {
+          toast('Server not reachable');
+        };
+        x.send(JSON.stringify({ assign: assign, by: BY }));
+      }
+      function critPaint(c, j) {
+        var r = CR[j.no] || { items: [], assign: {} },
+          items = (r.items || []).filter(function (i) {
+            return i.crit;
+          }),
+          pool = c.querySelector('.crp');
+        if (!pool) return;
+        /* explicit assignments only: the dimensions nobody has moved (r.auto) are the pool, and the tablets measure those on the last machining operation */
+        var free = {};
+        (r.auto || []).forEach(function (n) {
+          free[n] = 1;
+        });
+        var A = {};
+        Object.keys(r.assign || {}).forEach(function (op) {
+          var L = (r.assign[op] || []).filter(function (n) {
+            return !free[n];
+          });
+          if (L.length) A[op] = L;
+        });
+        var P = items.filter(function (i) {
+            return free[i.no];
+          }),
+          sc0 = (pool.querySelector('.cscr') || {}).scrollTop || 0,
+          ops = c.querySelector('.ops');
+        pool.style.cssText = 'flex:0 0 132px;width:132px';
+        pool.innerHTML =
+          '<div class="kt" style="margin:0 0 2px">Critical dimensions</div><div class="mu" style="font-size:11px;margin-bottom:6px">' +
+          (items.length
+            ? P.length
+              ? P.length +
+                ' to place. Drag onto an operation, or tap one and press + on the operation. Not moved = measured on the last operation.'
+              : 'All placed.'
+            : 'None marked yet. Mark them in the balloon editor (★ Critical).') +
+          '</div><div class="cscr" style="overflow-y:auto;padding-right:2px">' +
+          P.map(function (it) {
+            return (
+              '<div class="cth' +
+              (CRSEL[j.no] === it.no ? ' sel' : '') +
+              '" draggable="true" data-pcc="' +
+              esc(j.no) +
+              '" data-no="' +
+              it.no +
+              '" title="' +
+              esc(it.txt || '') +
+              '" style="margin:0 0 4px">' +
+              cthumb(j.no, it, 120, 68) +
+              '<b>' +
+              it.no +
+              '</b></div>'
+            );
+          }).join('') +
+          '</div>';
+        var scn = pool.querySelector('.cscr');
+        if (scn) {
+          scn.style.maxHeight = Math.max(220, ops ? ops.offsetHeight - 60 : 0) + 'px';
+          scn.scrollTop = sc0;
+        }
+        [].forEach.call(pool.querySelectorAll('.cth'), function (e) {
+          var no = +e.getAttribute('data-no');
+          e.ondragstart = function (ev) {
+            try {
+              ev.dataTransfer.setData('text/plain', j.no + '|' + no);
+            } catch (x) {}
+            CRSEL[j.no] = no;
+          };
+          e.onclick = function () {
+            CRSEL[j.no] = CRSEL[j.no] === no ? null : no;
+            critPaint(c, j);
+          };
+        });
+        function put(op, nos) {
+          var N = {};
+          Object.keys(A).forEach(function (k) {
+            N[k] = A[k].filter(function (n) {
+              return nos.indexOf(n) < 0;
+            });
+          });
+          var cur = N[op] || [];
+          nos.forEach(function (n) {
+            if (cur.indexOf(n) < 0) cur.push(n);
+          });
+          cur.sort(function (a, b) {
+            return a - b;
+          });
+          N[op] = cur;
+          Object.keys(N).forEach(function (k) {
+            if (!N[k].length) delete N[k];
+          });
+          CRSEL[j.no] = null;
+          critSave(c, j, N);
+        }
+        [].forEach.call(c.querySelectorAll('.cro'), function (box) {
+          var op = box.getAttribute('data-op'),
+            L = (A[op] || [])
+              .map(function (n) {
+                return items.filter(function (i) {
+                  return i.no === n;
+                })[0];
+              })
+              .filter(Boolean);
+          box.innerHTML =
+            '<div class="cdz" data-op="' +
+            op +
+            '"><div class="mu" style="font-size:11px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center"><span>Critical dimensions on OP' +
+            op +
+            ' (' +
+            L.length +
+            ')' +
+            (L.length ? '' : ' · drop here') +
+            '</span>' +
+            (CRSEL[j.no]
+              ? '<button class="btn sm" data-addsel="1" style="padding:2px 8px">+ ' +
+                CRSEL[j.no] +
+                '</button>'
+              : '') +
+            '</div><div style="display:flex;flex-wrap:wrap;gap:3px">' +
+            L.map(function (it) {
+              return (
+                '<div class="cth" data-pcc="' + esc(j.no) + '" data-no="' + it.no + '" style="cursor:default;margin:0" title="' +
+                esc(it.txt || '') +
+                '">' +
+                cthumb(j.no, it, 84, 48) +
+                '<b style="font-size:10px;padding:0 4px">' +
+                it.no +
+                '</b><u data-rm="' +
+                it.no +
+                '" style="width:16px;height:16px;line-height:15px;font-size:12px">×</u></div>'
+              );
+            }).join('') +
+            '</div></div>';
+          var dz = box.querySelector('.cdz');
+          dz.ondragover = function (ev) {
+            ev.preventDefault();
+            dz.classList.add('over');
+          };
+          dz.ondragleave = function () {
+            dz.classList.remove('over');
+          };
+          dz.ondrop = function (ev) {
+            ev.preventDefault();
+            dz.classList.remove('over');
+            var t = '';
+            try {
+              t = ev.dataTransfer.getData('text/plain');
+            } catch (x) {}
+            var p = t.split('|');
+            if (p[0] !== j.no) return;
+            put(op, [+p[1]]);
+          };
+          var a = box.querySelector('[data-addsel]');
+          if (a)
+            a.onclick = function () {
+              if (CRSEL[j.no]) put(op, [CRSEL[j.no]]);
+            };
+          [].forEach.call(box.querySelectorAll('[data-rm]'), function (u) {
+            u.onclick = function () {
+              var n = +u.getAttribute('data-rm'),
+                N = {};
+              Object.keys(A).forEach(function (k) {
+                N[k] = A[k].filter(function (x) {
+                  return x !== n;
+                });
+              });
+              Object.keys(N).forEach(function (k) {
+                if (!N[k].length) delete N[k];
+              });
+              critSave(c, j, N);
+            };
+          });
+        });
+        if (scn && ops) scn.style.maxHeight = Math.max(220, ops.offsetHeight - 60) + 'px';
+      }
+      setInterval(function () {
+        [].forEach.call(document.querySelectorAll('#main .card'), function (c) {
+          var h = c.querySelector('h2');
+          if (!h) return;
+          var j = JOBS.filter(function (x) {
+            return x.no === h.textContent;
+          })[0];
+          if (j && !document.querySelector('.cdz.over')) critLoad(c, j);
+        });
+      }, 8000);
+      var K = {
+        stl: { ic: '🧊', t: '3D model', sub: 'Drop the STL here', acc: ['.stl'] },
+        video: { ic: '🎬', t: 'Machining video', sub: 'Drop the video here', acc: ['.mp4', '.webm', '.m4v'] }
+      };
+      function zone(j, r, kind) {
+        var k = K[kind],
+          el = document.createElement('div'),
+          inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = k.acc.join(',');
+        inp.style.display = 'none';
+        el.className = 'dz';
+        el.setAttribute('data-z', j.no + '|' + r.n + '|' + kind);
+        el.appendChild(inp);
+        var b = document.createElement('div');
+        el.appendChild(b);
+        var target = j.pn + '_' + j.rev + '_OP' + r.n + (kind === 'stl' ? '.stl' : '.mp4');
+        el.show = function (c, h) {
+          el.className = 'dz ' + (c || '');
+          b.innerHTML = h;
+        };
+        el.idle = function () {
+          el.show(
+            '',
+            '<div class="ic">' +
+              k.ic +
+              '</div><b>' +
+              k.t +
+              '</b><br><small>' +
+              k.sub +
+              '</small><div class="tg">' +
+              esc(target) +
+              '</div>'
+          );
+        };
+        el.has = function (i) {
+          el.show(
+            'has',
+            '<div class="ic">✓</div><b>' +
+              k.t +
+              '</b><div class="tg">' +
+              esc(i.name) +
+              ' · ' +
+              mb(i.size) +
+              '<br>' +
+              new Date(i.t).toLocaleString() +
+              '</div><small>Drop another to replace</small>'
+          );
+        };
+        el.idle();
+        function go(f) {
+          if (!f) return;
+          var ext = f.name.slice(f.name.lastIndexOf('.')).toLowerCase();
+          if (k.acc.indexOf(ext) < 0) {
+            el.show(
+              'bad',
+              '<div class="ic">!</div><b>Not accepted</b><div class="tg">' +
+                esc(f.name) +
+                '</div><small>Use ' +
+                k.acc.join(' ') +
+                '</small>'
+            );
+            return;
+          }
+          el.show(
+            '',
+            '<div class="ic">' +
+              k.ic +
+              '</div><b>' +
+              esc(f.name) +
+              '</b><div class="pg"><div></div></div><small>Uploading…</small>'
+          );
+          if (kind === 'stl' && window.stlReduce && !f.__red) {
+            el.show(
+              '',
+              '<div class="ic">🧊</div><b>' + esc(f.name) + '</b><small>Checking the model size…</small>'
+            );
+            var fr = new FileReader();
+            fr.onload = function () {
+              var rr = null;
+              try {
+                rr = window.stlReduce(fr.result, 100000);
+              } catch (e) {}
+              var nf = f;
+              if (rr && rr.changed) {
+                nf = new Blob([rr.buf]);
+                nf.name = f.name;
+                nf.__red = 1;
+                toast(
+                  '3D model reduced: ' +
+                    mb(rr.before.bytes) +
+                    ' → ' +
+                    mb(rr.after.bytes) +
+                    ' (' +
+                    rr.before.tris +
+                    ' → ' +
+                    rr.after.tris +
+                    ' triangles)'
+                );
+              } else {
+                nf = f;
+                nf.__red = 1;
+              }
+              go(nf);
+            };
+            fr.onerror = function () {
+              f.__red = 1;
+              go(f);
+            };
+            fr.readAsArrayBuffer(f);
+            return;
+          }
+          var A = lastBy(),
+            x = new XMLHttpRequest();
+          x.open(
+            'POST',
+            '/api/upload?kind=' +
+              kind +
+              '&pcc=' +
+              encodeURIComponent(j.no) +
+              '&pn=' +
+              encodeURIComponent(j.pn) +
+              '&rev=' +
+              encodeURIComponent(j.rev) +
+              '&op=' +
+              r.n +
+              '&name=' +
+              encodeURIComponent(f.name) +
+              '&by=' +
+              encodeURIComponent(A) +
+              '&station=' +
+              encodeURIComponent(STN)
+          );
+          x.upload.onprogress = function (e) {
+            if (e.lengthComputable) {
+              var p = el.querySelector('.pg>div');
+              if (p) p.style.width = Math.round((e.loaded / e.total) * 100) + '%';
+            }
+          };
+          x.onload = function () {
+            var q = {};
+            try {
+              q = JSON.parse(x.responseText);
+            } catch (e) {}
+            if (x.status === 200) refresh(j);
+            else
+              el.show(
+                'bad',
+                '<div class="ic">!</div><b>Upload failed</b><div class="tg">' +
+                  esc(q.err || 'Server error') +
+                  '</div><small>Click to try again</small>'
+              );
+          };
+          x.onerror = function () {
+            el.show(
+              'bad',
+              '<div class="ic">!</div><b>Could not reach the server</b><small>Click to try again</small>'
+            );
+          };
+          x.send(f);
+        }
+        el.go = go;
+        el.onmouseenter = function () {
+          setAct(el);
+        };
+        el.onclick = function () {
+          setAct(el);
+          inp.click();
+        };
+        inp.onclick = function (e) {
+          e.stopPropagation();
+        };
+        inp.onchange = function () {
+          go(inp.files[0]);
+          inp.value = '';
+        };
+        el.ondragover = function (e) {
+          e.preventDefault();
+          el.classList.add('over');
+        };
+        el.ondragleave = function () {
+          el.classList.remove('over');
+        };
+        el.ondrop = function (e) {
+          e.preventDefault();
+          el.classList.remove('over');
+          go(e.dataTransfer.files[0]);
+        };
+        return el;
+      }
+      var ACT = null;
+      function setAct(e) {
+        if (ACT) ACT.classList.remove('act');
+        ACT = e;
+        e.classList.add('act');
+      }
+      document.addEventListener('paste', function (e) {
+        var f = e.clipboardData && e.clipboardData.files;
+        if (!f || !f.length) {
+          toast(
+            'Nothing to paste. In File Explorer, copy the file (Ctrl+C), point at a box here and press Ctrl+V.'
+          );
+          return;
+        }
+        if (!ACT || !document.body.contains(ACT)) {
+          toast('Point at the box the file belongs to first, then press Ctrl+V.');
+          return;
+        }
+        e.preventDefault();
+        ACT.go(f[0]);
+      });
+      function toast(t) {
+        var d = $('toast');
+        d.textContent = t;
+        d.style.opacity = 1;
+        clearTimeout(toast.t);
+        toast.t = setTimeout(function () {
+          d.style.opacity = 0;
+        }, 4500);
+      }
+      var BY = '';
+      function lastBy() {
+        return BY;
+      }
+      function refresh(j) {
+        get(
+          '/api/uploads?pn=' + encodeURIComponent(j.pn) + '&rev=' + encodeURIComponent(j.rev),
+          function (r) {
+            ['stl', 'video'].forEach(function (kind) {
+              Object.keys(r[kind]).forEach(function (op) {
+                var z = document.querySelector('[data-z="' + j.no + '|' + op + '|' + kind + '"]');
+                if (z && !z.classList.contains('bad')) z.has(r[kind][op]);
+              });
+            });
+          }
+        );
+      }
+      get('/api/jobs', function (J) {
+        JOBS = J;
+        tops();
+        loadMach(function () {
+          poll();
+          setInterval(poll, 2000);
+        });
+      });
+      setInterval(function () {
+        get('/api/jobs', function (J) {
+          JOBS = J;
+        });
+      }, 20000);
+      setInterval(function () {
+        get('/api/prog', function (p) {
+          var d = disc(STN),
+            a = ((p.disc[d] || {}).active || []).filter(function (x) {
+              return x.station === STN;
+            })[0];
+          BY = a ? a.by || '' : '';
+        });
+      }, 3000);
+
+      /* ---- part history search (read-only) ---- */
+      (function () {
+        var T = null,
+          q = $('lq');
+        function run() {
+          var v = q.value.trim();
+          if (v.length < 2) {
+            $('lr').innerHTML = '';
+            $('lc').textContent = '';
+            return;
+          }
+          fetch('/api/lib/search?q=' + encodeURIComponent(v))
+            .then(function (r) {
+              return r.json();
+            })
+            .then(function (L) {
+              if (L.err) {
+                $('lc').textContent = L.err;
+                return;
+              }
+              $('lc').textContent = L.length + ' part' + (L.length === 1 ? '' : 's') + ' found';
+              $('lr').innerHTML = L.map(function (r) {
+                return (
+                  '<div class="op" style="cursor:pointer" data-pn="' +
+                  esc(r.part_no) +
+                  '"><b class="n">' +
+                  esc(r.part_no) +
+                  '</b> &nbsp; ' +
+                  esc(r.description) +
+                  ' <span class="mu">· ' +
+                  esc(r.customer) +
+                  ' · Rev ' +
+                  esc(
+                    String(r.revs || '')
+                      .split(',')
+                      .join(', ')
+                  ) +
+                  ' · ' +
+                  r.pccs +
+                  ' PCC' +
+                  (r.pccs === 1 ? '' : 's') +
+                  '</span></div>'
+                );
+              }).join('');
+              [].forEach.call($('lr').querySelectorAll('[data-pn]'), function (e) {
+                e.onclick = function () {
+                  $('lr').innerHTML = '<button class="btn sm" id="lb">← Back to results</button>';
+                  $('lb').onclick = run;
+                  window.methodView($('lm'), e.getAttribute('data-pn'));
+                  partHist(e.getAttribute('data-pn'));
+                  $('lm').scrollIntoView({ behavior: 'smooth' });
+                };
+              });
+              $('lm').innerHTML = '';
+            })
+            .catch(function () {
+              $('lc').textContent = 'Could not reach the server.';
+            });
+        }
+        q.oninput = function () {
+          clearTimeout(T);
+          T = setTimeout(run, 250);
+        };
+      })();
+
+      /* ---- full part history for programmers (read-only, no prices): PCCs, notes, setup notes, models and videos ---- */
+      function dts(t) {
+        if (!t) return '';
+        var d = new Date(t),
+          p = function (n) {
+            return (n < 10 ? '0' : '') + n;
+          };
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+      }
+      function partHist(pn) {
+        var box = $('ph');
+        if (!box) {
+          box = document.createElement('div');
+          box.id = 'ph';
+          $('lm').parentNode.insertBefore(box, $('lm').nextSibling);
+        }
+        box.innerHTML = '<div class="card"><span class="mu">Loading the part history…</span></div>';
+        get('/api/lib/part?pn=' + encodeURIComponent(pn), function (d) {
+          if (d.none) {
+            box.innerHTML = '';
+            return;
+          }
+          var h =
+            '<div class="card"><h2 style="margin:0 0 6px">Part history: ' +
+            esc(d.part.part_no) +
+            '</h2><div class="mu">' +
+            esc(d.part.customer || '') +
+            ' · ' +
+            d.part.pcc_count +
+            ' PCC' +
+            (d.part.pcc_count === 1 ? '' : 's') +
+            ' · read-only</div>' +
+            '<table style="width:100%;margin-top:8px;border-collapse:collapse"><tr class="mu"><th align="left">PCC</th><th align="left">Rev</th><th align="right">Qty</th><th align="right">Good</th><th align="right">Scrap</th><th align="right">Planned h</th><th align="right">Actual h</th><th align="left">Released</th><th align="left">Operations</th></tr>' +
+            d.pccs
+              .map(function (c) {
+                return (
+                  '<tr style="border-top:1px solid var(--line)"><td><b>' +
+                  esc(c.pcc) +
+                  '</b></td><td>' +
+                  esc(c.rev) +
+                  '</td><td align="right">' +
+                  c.qty +
+                  '</td><td align="right">' +
+                  c.good +
+                  '</td><td align="right">' +
+                  c.scrap +
+                  '</td><td align="right">' +
+                  (+c.planned_h || 0).toFixed(1) +
+                  '</td><td align="right">' +
+                  ((c.actual_ms || 0) / 36e5).toFixed(1) +
+                  '</td><td>' +
+                  dts(c.released_at) +
+                  '</td><td class="mu">' +
+                  (c.strip || [])
+                    .map(function (s) {
+                      return 'OP' + s.n + ' ' + esc(s.mc || s.wc);
+                    })
+                    .join(' · ') +
+                  '</td></tr>'
+                );
+              })
+              .join('') +
+            '</table></div>';
+          h +=
+            '<div class="card"><h2 style="margin:0 0 6px">Setup notes</h2>' +
+            (d.setup_notes.length
+              ? d.setup_notes
+                  .map(function (n) {
+                    return (
+                      '<div class="op"><b>' +
+                      esc(n.text) +
+                      '</b><div class="mu">' +
+                      dts(n.at) +
+                      ' · ' +
+                      esc(n.by || '') +
+                      (n.rev ? ' · Rev ' + esc(n.rev) : '') +
+                      (n.op != null ? ' · OP' + n.op : '') +
+                      '</div></div>'
+                    );
+                  })
+                  .join('')
+              : '<span class="mu">No setup notes yet.</span>') +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><input id="phr" placeholder="Rev" size="4"><input id="pho" placeholder="OP" size="5"><input id="pht" placeholder="Add a setup note: fixture, datum, tools, what to watch" style="flex:1;min-width:240px"><button class="btn sm" id="phb">Add</button></div></div>';
+          if (d.notes.length)
+            h +=
+              '<div class="card"><h2 style="margin:0 0 6px">Notes from the floor</h2>' +
+              d.notes
+                .map(function (n) {
+                  return (
+                    '<div class="op">' +
+                    esc(n.text) +
+                    '<div class="mu">' +
+                    esc(n.cat) +
+                    ' · PCC ' +
+                    esc(n.pcc) +
+                    (n.op_no != null ? ' · OP' + n.op_no : '') +
+                    ' · ' +
+                    dts(n.at) +
+                    '</div></div>'
+                  );
+                })
+                .join('') +
+              '</div>';
+          if (d.files.length)
+            h +=
+              '<div class="card"><h2 style="margin:0 0 6px">3D models and videos</h2>' +
+              d.files
+                .map(function (f) {
+                  return (
+                    '<div class="op"><a href="' +
+                    f.url +
+                    '" target="_blank">' +
+                    esc(f.name) +
+                    '</a> <span class="mu">' +
+                    (f.kind === 'stl' ? '3D model' : 'video') +
+                    (f.op !== '' && f.op != null ? ' · OP' + esc(f.op) : '') +
+                    '</span></div>'
+                  );
+                })
+                .join('') +
+              '</div>';
+          box.innerHTML = h;
+          $('phb').onclick = function () {
+            var t = $('pht').value.trim();
+            if (!t) return;
+            var x = new XMLHttpRequest();
+            x.open('POST', '/api/setup-note');
+            x.setRequestHeader('content-type', 'application/json');
+            x.onload = function () {
+              partHist(pn);
+            };
+            x.send(
+              JSON.stringify({ pn: pn, rev: $('phr').value, op: $('pho').value, text: t, station: STN })
+            );
+          };
+        });
+      }
+    </script>
+    <script src="/calendar.js"></script>
+    <script src="/awake.js"></script>
+    <script src="/gear.js"></script>
+  </body>
+</html>

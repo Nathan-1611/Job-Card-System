@@ -1,0 +1,361 @@
+JOB TRACKER - CODE MAP
+======================
+Zero-dependency Node server + plain HTML/JS pages (no build step, no frameworks). Tablets run Chrome 68, so DO NOT use ?. ?? or inset in page code.
+
+STYLE
+  All code is formatted with Prettier using .prettierrc.json (110 columns, single quotes, no trailing commas). To keep it tidy after editing:
+      npx prettier --write server.js catalog.js index.html quote.html     (or any file you changed)
+  Prettier only lays the code out; it never changes behaviour.
+
+HOW A REQUEST FLOWS
+  Browser page  ->  fetch/XHR /api/...  ->  server.js route (search the route index below)  ->  append an event to events.jsonl (or read the cache)
+  Everything on the floor is an EVENT in events.jsonl (append-only). The server folds events into jobs/flow (readAll, CACHE, buildFlow0).
+  Closed PCCs are archived (archive/); catalog.db is a rebuildable search index; master.jsonl holds shop knowledge (setup notes, Estitrack history).
+  Files are kept once in uploads/ and in vault/ (hash-named, hard links); the manifest says what each file belongs to.
+
+WHERE THINGS ARE
+  server.js       HTTP server, routes, events, permissions (isDesk, isSup, isProg, isQuote, isMonitor), uploads, backups, load protection
+  catalog.js      Part history database (SQLite) built from the event log
+  vault.js        File vault + manifest (one copy per file, SHA-256)
+  quotemodel.js, camplan.js, assist.js   Quote helpers: CAM planner (STEP model -> routing), time/cost estimates
+  rates.js        Exchange rates
+  calendar.js     Working calendar shared by tablets, monitor, scheduler
+  balloon.js      Browser-side ballooning engine (PDF -> balloons); spec.js reads sizes/tolerances from drawing text
+  stlview.js, methodview.js   3D STL viewer and the method overview of a part revision
+  awake.js, gear.js, ui.css   Keep-awake / screensaver, settings wheel, shared styling
+  tools/          estitrack-import.js (read-only import), loadtest.js, restore.js, clean-test-data.js, update-rates.js, dbf-scan.js
+  step3d/         Python helpers: 3D PDF (step2pdf3d.py), quote planner (quoteplan.py), batch reports; installed by INSTALL-HELPERS
+  PAGES (each page is one .html file with its purpose in the first comment line):
+      index.html (stations + Management + Supervisor + Admin), quote.html, upload.html (release worker + test bench), schedule.html, parts.html,
+      companion.html, balloon-edit.html, balloon-check.html, qcentry.html, qcreport.html, pack.html, plan.html, delivery.html, closeout.html,
+      won.html, export.html, handoff.html, badges.html, comms.html, test3d.html
+
+ADDING A NEW FEATURE (the usual recipe)
+  1. Server: add a route in server.js (copy a similar one; check the role with isDesk/isSup/...); append an event or write a file under uploads/.
+  2. Page: add a function that calls it with XHR/fetch and renders the answer; keep the pattern of the page you are editing.
+  3. Test: run node tools/loadtest.js, open the page as the right device (the 'did' cookie decides the role), and run node --check on the file.
+  4. Update README.txt / RELEASE-NOTES-v1.0.txt.
+
+SERVER ROUTE INDEX (server.js, line numbers)
+  line  4544  /api/t3d/file
+  line  4564  /api/t3d/scan
+  line  4632  /api/t3d/build
+  line  4780  /api/t3d/state
+  line  4798  /api/t3d/pdf
+  line  5864  /api/serverstats
+  line  5878  /camplan.js
+  line  5880  /methodview.js
+  line  5882  /stlview.js
+  line  5884  /balloon.js
+  line  5886  /calendar.js
+  line  5888  /awake.js
+  line  5890  /api/rest
+  line  5894  /api/progshift
+  line  5915  /api/tickets
+  line  5975  /api/unlock
+  line  6006  /api/lock
+  line  6032  /delivery
+  line  6046  /api/delivery
+  line  6184  /api/saver-content
+  line  6207  /comms
+  line  6222  /api/saver-admin
+  line  6230  /api/saver-img
+  line  6366  /api/saver
+  line  6383  /gear.js
+  line  6385  /ui.css
+  line  6386  /upload
+  line  6398  /balloon-edit
+  line  6400  /balloon-check
+  line  6402  /balloon-check
+  line  6404  /upload
+  line  6417  /api/lib/search
+  line  6425  /api/lib/search
+  line  6442  /api/lib/part
+  line  6512  /api/machinelist
+  line  6513  /api/jobs
+  line  6514  /api/legacy
+  line  6533  /api/legacy/pilot
+  line  6588  /api/job
+  line  6636  /api/balloonrules
+  line  6691  /api/balloonlib
+  line  6705  /api/balloonlib/reuse
+  line  6757  /api/ballooned
+  line  6758  /api/zip
+  line  6785  /api/uploads
+  line  6792  /api/upload
+  line  6847  /favicon.ico
+  line  6848  /devices
+  line  6849  /api/device
+  line  6879  /api/device
+  line  6936  /api/reset
+  line  6981  /api/serial
+  line  6994  /api/status
+  line  7025  /api/qcqueue
+  line  7087  /ar
+  line  7091  /api/flow
+  line  7092  /api/share
+  line  7175  /badges
+  line  7190  /api/badge
+  line  7202  /api/signer
+  line  7223  /api/badges
+  line  7305  /schedule
+  line  7319  /api/pcc
+  line  7403  /api/prio
+  line  7419  /api/sched
+  line  7655  /api/qcevents
+  line  7667  /api/thresholds
+  line  7683  /api/machines
+  line  7831  /api/plansheet
+  line  7889  /api/pocolours
+  line  7912  /assist.js
+  line  7914  /api/assist-cfg
+  line  7915  /api/analyse
+  line  7916  /spec.js
+  line  7918  /test3d
+  line  7930  /qcentry
+  line  7937  /api/report3d
+  line  8010  /qcreport
+  line  8017  /api/meas-export
+  line  8074  /api/meas
+  line  8201  /plan
+  line  8208  /api/monitor
+  line  8287  /api/prog
+  line  8438  /api/quote-role
+  line  8440  /quote
+  line  8453  /api/quote-init
+  line  8488  /api/quote-load
+  line  8503  /api/quote-templates
+  line  8511  /api/quote-similar
+  line  8519  /api/materials
+  line  8535  /api/quote-list
+  line  8585  /api/quote-get
+  line  8590  /api/quote-save
+  line  8656  /api/handoff
+  line  8700  /api/handoff-done
+  line  8724  /handoff
+  line  8737  /api/pcc-next
+  line  8748  /api/quote-match
+  line  8760  /api/library
+  line  8764  /api/quote-suggest
+  line  8773  /parts
+  line  8811  /api/quote-model-file
+  line  8827  /api/inherit
+  line  8896  /api/htlog
+  line  8966  /api/setup-note
+  line  9000  /api/setup-notes
+  line  9036  /api/catalog
+  line  9037  /api/part/search
+  line  9055  /api/part/jobs
+  line  9086  /api/part/quick
+  line  9087  /api/part/facets
+  line  9088  /api/part/lookup
+  line  9106  /api/part/routing
+  line  9126  /api/part/routing
+  line  9136  /api/part
+  line  9166  /api/part/vault-stats
+  line  9172  /api/export
+  line  9209  /api/backupstatus
+  line  9211  /api/pincheck
+  line  9230  /api/alloc
+  line  9307  /won
+  line  9321  /pack
+  line  9335  /logo.png
+  line  9342  /api/won
+  line  9402  /api/pack
+  line  9613  /api/quote-pdf
+  line  9656  /api/crit
+  line  9779  /api/cam
+  line  9866  /api/names
+  line  9908  /api/stations
+  line  9964  /api/closeout/qc
+  line  9998  /api/closeout
+  line 10012  /api/closeout/set
+  line 10031  /api/closeout/close
+  line 10045  /api/closeout/reopen
+  line 10052  /closeout
+  line 10067  /api/version
+  line 10069  /api/time
+  line 10070  /api/events
+  line 10076  /api/event
+  line 10118  /api/notes
+  line 10126  /notes
+  line 10127  /api/report
+  line 10129  /report
+  line 10136  /
+
+SERVER FUNCTION INDEX (server.js, top-level functions)
+  line    24  pageVer()
+  line    37  readMeta()
+  line    44  freshCache()
+  line    49  canonSt()
+  line    57  cz()
+  line    70  readAll()
+  line   124  catStart()
+  line   168  catReset()
+  line   177  jobOf()
+  line   191  catSync()
+  line   229  pbLoad()
+  line   252  pnKey()
+  line   257  med()
+  line   269  words()
+  line   279  jac()
+  line   290  quoteSuggest()
+  line   468  qAll()
+  line   484  htCatalog()
+  line   499  rateMap()
+  line   518  opsOf()
+  line   535  similarJobs()
+  line   603  learnedMargin()
+  line   635  materialsAll()
+  line   647  pct()
+  line   657  mode()
+  line   670  templates()
+  line   803  pccTop()
+  line   829  pccReserve()
+  line   841  libList()
+  line   857  quoteMatch()
+  line   884  legLoad()
+  line   910  legSync()
+  line   931  legPilot()
+  line   992  legJob()
+  line  1036  vaultResolve()
+  line  1115  SAFEMAP()
+  line  1134  vaultSweep()
+  line  1173  masterAppend()
+  line  1180  masterKnow()
+  line  1205  backupTick()
+  line  1337  csvCell()
+  line  1344  toCsv()
+  line  1367  hrs()
+  line  1370  tm()
+  line  1411  exportRows()
+  line  1682  dayMs()
+  line  1687  since()
+  line  1699  appendEvent()
+  line  1708  THR()
+  line  1720  camMsFor()
+  line  1731  readBody()
+  line  1760  loadLedger()
+  line  1775  ledger()
+  line  1781  routePref()
+  line  1817  compact()
+  line  1865  closeState()
+  line  1877  closeoutList()
+  line  1938  closePccs()
+  line  1999  reopenPcc()
+  line  2048  catRebuild()
+  line  2095  stationsLoad()
+  line  2109  legacyMon()
+  line  2113  likeOf()
+  line  2131  rtxt()
+  line  2145  rfc()
+  line  2173  LOGSCALE()
+  line  2176  mcVer()
+  line  2179  mcRoles()
+  line  2193  mcTry()
+  line  2218  mcSend()
+  line  2234  mcPut()
+  line  2286  routeStat()
+  line  2296  serverStats()
+  line  2352  send()
+  line  2357  qs()
+  line  2367  eff()
+  line  2370  esc()
+  line  2375  p2()
+  line  2378  hms()
+  line  2382  stamp()
+  line  2415  discOf()
+  line  2441  machineList()
+  line  2454  capOf()
+  line  2470  byCap()
+  line  2477  discRank()
+  line  2482  byDisc()
+  line  2490  namesCustom()
+  line  2502  namesAll()
+  line  2524  clientIp()
+  line  2527  readDev()
+  line  2538  writeDev()
+  line  2544  devicesHtml()
+  line  2605  summarise()
+  line  2681  who()
+  line  2699  say()
+  line  2904  reportHtml()
+  line  3001  notesHtml()
+  line  3056  pccList()
+  line  3080  buildQc()
+  line  3195  arHtml()
+  line  3239  safe()
+  line  3244  mkdirp()
+  line  3251  loadJobs()
+  line  3314  cookieDid()
+  line  3318  devName()
+  line  3322  isProg()
+  line  3327  isQuote()
+  line  3332  isAdmin()
+  line  3337  isDesk()
+  line  3340  isMonQA()
+  line  3343  isMonQ()
+  line  3347  isMonitor()
+  line  3352  isSup()
+  line  3364  sessTok()
+  line  3368  unlocked()
+  line  3380  lockedApi()
+  line  3391  lockedPage()
+  line  3403  todayL()
+  line  3407  readRaw()
+  line  3431  sniffOk()
+  line  3465  serveFile()
+  line  3502  balKey()
+  line  3511  balMeta()
+  line  3518  balStore()
+  line  3542  safe2()
+  line  3549  ballooned()
+  line  3585  crc32()
+  line  3590  makeZip()
+  line  3639  listUploads()
+  line  3705  releasedJobs()
+  line  3713  releasedJobs0()
+  line  3736  badgeState()
+  line  3760  signCheck()
+  line  3797  schedState()
+  line  3831  progState()
+  line  3872  poLoad()
+  line  3884  poActiveSet()
+  line  3896  poColourOf()
+  line  3928  schedBoard()
+  line  4106  allJobs()
+  line  4143  readPlanSheet()
+  line  4271  recFor()
+  line  4316  brandJson()
+  line  4338  measData()
+  line  4384  t3Dir()
+  line  4387  t3Env()
+  line  4394  t3Clean()
+  line  4413  anaRun()
+  line  4488  anaPump()
+  line  4496  assistCfg()
+  line  4503  anaRoute()
+  line  4540  t3Route()
+  line  4810  r3dDir()
+  line  4813  r3dReadSt()
+  line  4820  r3dWriteSt()
+  line  4830  r3dFinalsAt()
+  line  4837  r3dPlan()
+  line  4940  r3dInfo()
+  line  4957  r3dEnqueue()
+  line  4971  r3dFail()
+  line  4996  r3dPump()
+  line  5186  r3dHealth()
+  line  5253  r3dSweep()
+  line  5275  r3dStartup()
+  line  5294  critEff()
+  line  5332  cleanJob()
+  line  5409  videoShrink()
+  line  5414  vidNext()
+  line  5488  doUpload()
+  line  5653  cycleCalc()
+  line  5710  checkCycle()
+  line  5737  buildFlow()
+  line  5759  buildFlow0()
+  line 10152  ratesTick()
+  line 10173  purgeDelivered()

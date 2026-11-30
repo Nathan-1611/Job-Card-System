@@ -1,0 +1,4022 @@
+<!doctype html>
+<!-- PAGE: Scheduler: machine allocation, production plan board and capacity.
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Scheduler</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #070b14;
+        color: #e8eef7;
+        font-family: Arial, Helvetica, sans-serif;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      img {
+        -webkit-user-drag: none;
+        user-drag: none;
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        padding: 6px 14px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        flex: none;
+        min-height: 44px;
+      }
+      .bar h1 {
+        font-size: 18px;
+        margin: 0 12px 0 0;
+      }
+      .dc {
+        background: transparent;
+        color: #fff;
+        border: 2px solid rgba(255, 255, 255, 0.4);
+        border-radius: 8px;
+        padding: 5px 16px;
+        font: inherit;
+        font-weight: 700;
+        font-size: 15px;
+        cursor: pointer;
+        margin-right: 6px;
+      }
+      .dc.on {
+        background: #3da5ff;
+        color: #06101f;
+        border-color: #3da5ff;
+      }
+      .dr {
+        background: #4a3a1a;
+        color: #ffd58a;
+        border-radius: 8px;
+        padding: 5px 10px;
+        margin-right: 8px;
+        font-weight: 700;
+        font-size: 14px;
+      }
+      .ok2 {
+        color: #8fe0b4;
+        font-size: 14px;
+      }
+      .hint {
+        color: #8da2bd;
+        font-size: 12px;
+        margin-left: auto;
+        text-align: right;
+        line-height: 1.35;
+      }
+      .board {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        padding: 6px 10px 6px;
+      }
+      .col {
+        flex: 1 1 0;
+        min-height: 52px;
+        max-height: 112px;
+        display: flex;
+        flex-direction: row;
+        background: #0d1423;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 8px;
+        margin-bottom: 4px;
+        overflow: hidden;
+      }
+      .col.un {
+        background: #111a2c;
+        border-style: dashed;
+      }
+      .col.over {
+        outline: 3px solid #3da5ff;
+        outline-offset: -3px;
+      }
+      .ch {
+        width: 122px;
+        flex: none;
+        padding: 3px 8px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        border-right: 1px solid rgba(255, 255, 255, 0.1);
+        min-width: 0;
+      }
+      .ch b {
+        font-size: 17px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .cs {
+        font-size: 11px;
+        color: #8da2bd;
+        line-height: 1.3;
+      }
+      .cl {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: row;
+        align-items: stretch;
+        padding: 3px;
+        overflow: hidden;
+      }
+      .cd {
+        flex: 1 1 0;
+        max-width: 330px;
+        min-width: 0;
+        display: flex;
+        background: #16213a;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-left: 4px solid #5d7394;
+        border-radius: 7px;
+        padding: 3px;
+        margin-right: 4px;
+        cursor: pointer;
+        position: relative;
+        overflow: hidden;
+      }
+      .cd.run {
+        border-left-color: #3fb37f;
+        background: #122a26;
+      }
+      .cd.soon {
+        border-left-color: #e69a14;
+      }
+      .cd.late {
+        border-left-color: #ff5a4f;
+      }
+      .cd.lk {
+        cursor: default;
+      }
+      .cd.hold {
+        box-shadow: 0 0 0 3px #3da5ff;
+      }
+      .cd.ghost {
+        position: fixed;
+        z-index: 50;
+        pointer-events: none;
+        opacity: 0.92;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+        width: 230px;
+        height: 62px;
+        flex: none;
+        margin: 0;
+      }
+      .cd.src {
+        opacity: 0.3;
+      }
+      .th {
+        flex: none;
+        width: 46px;
+        background: #0a1020;
+        border-radius: 4px;
+        position: relative;
+        overflow: hidden;
+        font-size: 9px;
+        color: #6c809b;
+        text-align: center;
+        margin-right: 6px;
+      }
+      .th i {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        margin-top: -10px;
+        font-style: normal;
+        line-height: 1.1;
+      }
+      .th img {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: #fff;
+        opacity: 0;
+      }
+      .th.ok img {
+        opacity: 1;
+      }
+      .th.ok i {
+        display: none;
+      }
+      .ci {
+        min-width: 0;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .ci div {
+        font-size: 11.5px;
+        color: #b6c4d8;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.3;
+      }
+      .ci div.l1 {
+        font-size: 13px;
+        color: #fff;
+      }
+      .pn {
+        display: inline-block;
+        min-width: 16px;
+        text-align: center;
+        background: #243453;
+        color: #cfe;
+        border-radius: 9px;
+        font-size: 11px;
+        font-weight: 700;
+        margin-right: 4px;
+        padding: 0 3px;
+      }
+      .tg {
+        display: inline-block;
+        font-size: 10px;
+        border-radius: 4px;
+        padding: 0 5px;
+        margin-left: 3px;
+        background: #243453;
+        color: #cfe;
+      }
+      .tg.r {
+        background: #1f6f4f;
+      }
+      .tg.w {
+        background: #4a3a1a;
+        color: #fc8;
+      }
+      .tg.l {
+        background: #7a2230;
+        color: #fdd;
+      }
+      .s1 .l3 {
+        display: none;
+      }
+      .s2 .l2,
+      .s2 .l3 {
+        display: none;
+      }
+      .s2 .tg {
+        display: none;
+      }
+      .ph {
+        flex: 1 1 0;
+        max-width: 330px;
+        min-width: 30px;
+        border: 2px dashed #3da5ff;
+        border-radius: 7px;
+        margin-right: 4px;
+      }
+      .empty {
+        color: #6c809b;
+        font-size: 12px;
+        align-self: center;
+        padding-left: 10px;
+      }
+      .msg {
+        position: fixed;
+        left: 50%;
+        bottom: 18px;
+        transform: translateX(-50%);
+        background: #7a2230;
+        color: #fff;
+        padding: 10px 20px;
+        border-radius: 8px;
+        font-size: 16px;
+        z-index: 90;
+        display: none;
+      }
+      .vw {
+        position: fixed;
+        left: 0;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.92);
+        z-index: 80;
+        display: none;
+        flex-direction: column;
+      }
+      .vw .vt {
+        display: flex;
+        align-items: center;
+        padding: 10px 16px;
+        font-size: 18px;
+      }
+      .vw .vt > * {
+        margin-right: 10px;
+      }
+      .vw .vb {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        text-align: center;
+      }
+      .vw img {
+        max-width: 100%;
+        background: #fff;
+      }
+      .cd.sh {
+        border-left-color: #8a6fd6;
+        background: #1d1a3a;
+      }
+      .cd.pl {
+        border-style: dashed;
+      }
+      .ov {
+        position: fixed;
+        left: 0;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.88);
+        z-index: 70;
+        display: none;
+        align-items: center;
+        justify-content: center;
+      }
+      .ovb {
+        width: min(1500px, 96vw);
+        max-height: 96vh;
+        overflow: auto;
+        background: #0d1423;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 12px;
+        padding: 14px 18px;
+        user-select: text;
+        -webkit-user-select: text;
+      }
+      .ovh {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .ovh h2 {
+        margin: 0 14px 0 0;
+        font-size: 24px;
+      }
+      .ovh .m {
+        color: #b6c4d8;
+        font-size: 14px;
+        margin-right: 16px;
+      }
+      .ovt {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 10px 0;
+        font-size: 14px;
+      }
+      .ovt th {
+        text-align: left;
+        color: #8da2bd;
+        font-size: 12px;
+        font-weight: 400;
+        padding: 3px 6px;
+      }
+      .ovt td {
+        padding: 5px 6px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        vertical-align: middle;
+      }
+      .ovw {
+        display: flex;
+        gap: 20px;
+        align-items: flex-start;
+        position: relative;
+      }
+      .ovx {
+        position: absolute;
+        top: 0;
+        right: 0;
+        z-index: 3;
+        margin: 0 !important;
+        padding: 6px 20px !important;
+        font-size: 16px !important;
+      }
+      .ovr {
+        padding-top: 44px;
+      }
+      .ovw .ovl h2 {
+        margin-top: 12px;
+      }
+      .ovl {
+        flex: none;
+        width: 250px;
+      }
+      .ovr {
+        flex: 1;
+        min-width: 0;
+      }
+      .ovth {
+        position: relative;
+        width: 100%;
+        height: 190px;
+        background: #0a1020;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 10px;
+        overflow: hidden;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #6c809b;
+        font-size: 13px;
+      }
+      .ovth img {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: #fff;
+      }
+      .ovth.ok i {
+        display: none;
+      }
+      .ovz {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.6);
+        color: #fff;
+        font-size: 12px;
+        text-align: center;
+        padding: 4px;
+        opacity: 0;
+      }
+      .ovth:hover .ovz {
+        opacity: 1;
+      }
+      .ovl h2 {
+        margin: 12px 0 2px;
+        font-size: 26px;
+      }
+      .ovp {
+        color: #dbe6f5;
+        font-size: 15px;
+        margin-bottom: 8px;
+      }
+      .ovk {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        grid-gap: 3px 12px;
+        font-size: 13px;
+      }
+      .ovk span {
+        color: #8da2bd;
+      }
+      .ovk b {
+        color: #fff;
+        font-weight: 600;
+        word-break: break-word;
+      }
+      .sc {
+        display: inline-block;
+        padding: 2px 9px;
+        border-radius: 10px;
+        background: #1e2b44;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .sc.ok {
+        background: #17402f;
+        color: #9be3c0;
+      }
+      .sc.go {
+        background: #1f6f4f;
+        color: #fff;
+      }
+      .sc.wa {
+        background: #4a3a14;
+        color: #ffd98a;
+      }
+      .sc.mu {
+        color: #8da2bd;
+      }
+      .mu2 {
+        color: #8da2bd;
+        font-size: 12px;
+      }
+      @media (max-width: 900px) {
+        .ovw {
+          flex-direction: column;
+        }
+        .ovl {
+          width: 100%;
+        }
+      }
+      .ovt tr.fo td {
+        background: #16213a;
+      }
+      .ovt tr {
+        cursor: pointer;
+      }
+      .gb {
+        position: relative;
+        height: 16px;
+        background: #0a1020;
+        border-radius: 4px;
+        min-width: 260px;
+      }
+      .gb i {
+        position: absolute;
+        top: 2px;
+        bottom: 2px;
+        border-radius: 3px;
+        background: #5d7394;
+      }
+      .gb i.d {
+        background: #2f6b57;
+      }
+      .gb i.r {
+        background: #3fb37f;
+      }
+      .gb i.k {
+        background: #d9534f;
+      }
+      .gb i.f {
+        outline: 2px solid #fff;
+      }
+      .bx {
+        border-radius: 8px;
+        padding: 8px 12px;
+        margin: 0 0 8px;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      .bx.bad {
+        background: #3a1a22;
+        border: 1px solid #7a2230;
+      }
+      .bx.ok {
+        background: #12301f;
+        border: 1px solid #1f6f4f;
+      }
+      .bx.sp {
+        background: #1d1a3a;
+        border: 1px solid #5a4ab0;
+      }
+      .bx b {
+        color: #fff;
+      }
+      .bx .bt {
+        font-size: 15px;
+        margin-bottom: 4px;
+      }
+      .bx ul {
+        margin: 2px 0 0 18px;
+        padding: 0;
+      }
+      .ovb .dc {
+        margin: 3px 6px 3px 0;
+      }
+      .ovb .dc.sel {
+        background: #8a6fd6;
+        border-color: #8a6fd6;
+        color: #fff;
+      }
+
+      .gt {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        position: relative;
+        margin: 6px 10px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 8px;
+        background: #0d1423;
+      }
+      .gin {
+        position: relative;
+      }
+      .ghd {
+        position: sticky;
+        top: 0;
+        z-index: 6;
+        background: #0a1020;
+        height: 66px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        display: flex;
+      }
+      .gcorner {
+        position: sticky;
+        left: 0;
+        z-index: 8;
+        width: 132px;
+        flex: none;
+        background: #0a1020;
+        border-right: 1px solid rgba(255, 255, 255, 0.2);
+        font-size: 11px;
+        color: #8da2bd;
+        padding: 6px 8px;
+        box-sizing: border-box;
+        line-height: 1.35;
+      }
+      .bar {
+        flex-wrap: wrap;
+      }
+      .bar .dc {
+        padding: 3px 12px;
+        margin-bottom: 2px;
+        margin-top: 2px;
+        font-size: 14px;
+      }
+      .bar .hint {
+        flex: 1 1 320px;
+        max-width: none;
+        font-size: 11px;
+      }
+      .gax {
+        position: relative;
+        flex: none;
+        height: 66px;
+      }
+      .gw {
+        position: absolute;
+        top: 0;
+        height: 20px;
+        border-left: 2px solid #5d7394;
+        font-size: 11px;
+        color: #b6c4d8;
+        padding: 2px 6px;
+        box-sizing: border-box;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .gd {
+        position: absolute;
+        top: 20px;
+        height: 24px;
+        border-left: 1px solid rgba(255, 255, 255, 0.18);
+        font-size: 12px;
+        color: #e8eef7;
+        text-align: center;
+        line-height: 24px;
+        box-sizing: border-box;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .gbar.cu1::after,
+      .gbar.cu2::after {
+        content: 'WKND';
+        position: absolute;
+        right: 4px;
+        top: 2px;
+        font-size: 10px;
+        font-weight: 700;
+        background: #7c5cff;
+        color: #fff;
+        border-radius: 3px;
+        padding: 0 4px;
+      }
+      .gbar.cu2::after {
+        content: 'SUN';
+        background: #c0392b;
+      }
+      .gbar.stl {
+        outline: 2px dashed #ffb020;
+        outline-offset: -2px;
+      }
+      .gbar.stl::before {
+        content: 'TIMER OFF';
+        position: absolute;
+        left: 4px;
+        top: 2px;
+        z-index: 3;
+        font-size: 10px;
+        font-weight: 700;
+        background: #ffb020;
+        color: #000;
+        border-radius: 3px;
+        padding: 0 4px;
+      }
+      .cd.hz {
+        display: none !important;
+      }
+      .cd.hl {
+        outline: 3px solid #ffd23d;
+        outline-offset: -1px;
+      }
+      .cd.dim {
+        opacity: 0.35;
+      }
+      .gd.cu {
+        background: #2a2438;
+        color: #c9b8ff;
+        font-style: italic;
+      }
+      .gd.td {
+        background: #1d3a66;
+        color: #fff;
+        font-weight: 700;
+      }
+      .gh {
+        position: absolute;
+        top: 44px;
+        height: 22px;
+        border-left: 1px solid rgba(255, 255, 255, 0.1);
+        font-size: 10px;
+        color: #6c809b;
+        padding-left: 3px;
+        box-sizing: border-box;
+        line-height: 22px;
+      }
+      .glane {
+        display: flex;
+        height: 96px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        position: relative;
+      }
+      .glane.al .glab {
+        padding: 2px 8px;
+      }
+      .glane .glab em {
+        font-style: normal;
+        font-size: 9px;
+        letter-spacing: 0.08em;
+        color: #8da2bd;
+        line-height: 1;
+        display: block;
+      }
+      .glane.al .glab em {
+        font-style: normal;
+        font-size: 9px;
+        letter-spacing: 0.08em;
+        color: #8da2bd;
+        line-height: 1;
+      }
+      .glane.al .glab b {
+        font-size: 13px;
+      }
+      .glane.al .glab span {
+        font-size: 9px;
+      }
+      .glane.al.first {
+        box-shadow: inset 0 7px 0 #3da5ff;
+      }
+      .glane.al.dc-Lathe.first {
+        box-shadow: inset 0 7px 0 #e0a030;
+      }
+      .glane.al.dc-Wire.first {
+        box-shadow: inset 0 7px 0 #c06af0;
+      }
+      .gbar.rt {
+        outline: 2px solid #ffd166;
+        z-index: 4;
+      }
+      .cd.rt {
+        outline: 3px solid #ffd166;
+      }
+      .cd.dim {
+        opacity: 0.25;
+      }
+      .glane.al .glab {
+        box-shadow: inset 4px 0 0 #3da5ff;
+      }
+      .glane.al.dc-Lathe .glab {
+        box-shadow: inset 4px 0 0 #e0a030;
+      }
+      .glane.al.dc-Wire .glab {
+        box-shadow: inset 4px 0 0 #c06af0;
+      }
+      .gbar.cp {
+        top: 5px;
+        height: 34px;
+        padding: 0 4px;
+        border-left-width: 4px;
+        border-top-width: 3px;
+        border-radius: 5px;
+        font-size: 11px;
+        display: flex;
+        align-items: center;
+      }
+      .gbar.cp .ci {
+        min-width: 0;
+        width: 100%;
+      }
+      .gbar.cp .l1 {
+        font-size: 12px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin: 0;
+      }
+      .hint {
+        display: none !important;
+      }
+      .hint.show {
+        display: block !important;
+        position: fixed;
+        right: 14px;
+        top: 92px;
+        z-index: 40;
+        width: 430px;
+        background: #0a1020;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        border-radius: 10px;
+        padding: 10px 14px;
+        font-size: 13px;
+        color: #cfdced;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+        text-align: left;
+      }
+      .sep {
+        display: inline-block;
+        width: 1px;
+        height: 24px;
+        background: rgba(255, 255, 255, 0.25);
+        margin: 0 10px 0 4px;
+        vertical-align: middle;
+      }
+      .gdet {
+        margin: 4px 10px 0 !important;
+        padding: 5px 12px !important;
+        min-height: 0 !important;
+        font-size: 14px !important;
+        line-height: 1.35 !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .gdet br {
+        display: none;
+      }
+      .gleg {
+        flex-wrap: nowrap !important;
+        overflow-x: auto;
+        margin: 4px 12px 0 !important;
+        padding-bottom: 2px;
+        font-size: 12px !important;
+      }
+      .gleg > * {
+        flex: none;
+      }
+      .glane.alt {
+        background: rgba(255, 255, 255, 0.028);
+      }
+      .glane.alt.un {
+        background: #111a2c;
+      }
+      .glane:hover {
+        background: rgba(61, 165, 255, 0.07);
+      }
+      .glane.alt .glab,
+      .glane .glab {
+        background: #0d1423;
+      }
+      .glane:hover .glab {
+        background: #14203a;
+      }
+      .gbar {
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+      }
+      .gbar.md {
+        top: 4px;
+        height: 58px;
+        padding: 3px 6px;
+        font-size: 12px;
+        border-left-width: 5px;
+        border-top-width: 3px;
+        border-radius: 6px;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .gbar.md .ci {
+        min-width: 0;
+        width: 100%;
+      }
+      .gbar.md .l1 {
+        font-size: 13px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .gbar.md .l2 {
+        font-size: 12px;
+        color: #dbe6f5;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .gbar.md .pot {
+        font-size: 10px;
+      }
+      .glane.sm .glab b {
+        font-size: 13px;
+      }
+      .glane.un {
+        background: #111a2c;
+      }
+      .glane.over {
+        outline: 2px solid #3da5ff;
+        outline-offset: -2px;
+      }
+      .glab {
+        position: sticky;
+        left: 0;
+        z-index: 5;
+        width: 132px;
+        flex: none;
+        background: #0d1423;
+        border-right: 1px solid rgba(255, 255, 255, 0.2);
+        padding: 3px 8px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-width: 0;
+      }
+      .glane.un .glab {
+        background: #111a2c;
+      }
+      .glab b {
+        font-size: 15px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .glab span {
+        font-size: 10px;
+        color: #8da2bd;
+        line-height: 1.2;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .gcv {
+        position: relative;
+        flex: none;
+      }
+      .gbar {
+        position: absolute;
+        top: 6px;
+        height: 84px;
+        border-radius: 8px;
+        background: #16213a;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-left: 6px solid #5d7394;
+        border-top: 4px solid var(--pc, #5d7394);
+        color: #fff;
+        font-size: 13px;
+        padding: 4px 6px;
+        box-sizing: border-box;
+        overflow: hidden;
+        white-space: nowrap;
+        cursor: pointer;
+        z-index: 2;
+        display: flex;
+      }
+      .gbar .th {
+        height: auto;
+        width: 56px;
+      }
+      .gbar .ci {
+        min-width: 0;
+      }
+      .gbar .ci div {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .gbar .ci div.l1 {
+        font-size: 15px;
+      }
+      .gbar .l2 {
+        font-size: 13px;
+        color: #dbe6f5;
+      }
+      .gbar .l3 {
+        font-size: 12px;
+        color: #9fb3cc;
+      }
+      .gbar.gv {
+        padding: 4px 2px;
+        justify-content: center;
+      }
+      .gbar.gv span.vt2 {
+        writing-mode: vertical-rl;
+        transform: rotate(180deg);
+        font-size: 13px;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        max-height: 100%;
+      }
+      .gdet {
+        margin: 6px 10px 0;
+        padding: 8px 12px;
+        background: #0a1020;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 8px;
+        font-size: 15px;
+        line-height: 1.45;
+        min-height: 46px;
+        color: #e8eef7;
+      }
+      .gdet b {
+        color: #fff;
+      }
+      .gdet i {
+        color: #8da2bd;
+        font-style: normal;
+      }
+      .gleg {
+        margin: 6px 12px 0;
+        font-size: 13px;
+        color: #8da2bd;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .gleg .lg {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #0a1020;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 14px;
+        padding: 2px 10px 2px 4px;
+        color: #e8eef7;
+        cursor: pointer;
+      }
+      .gleg .lg i {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        display: inline-block;
+      }
+      .gleg .lg.on {
+        outline: 2px solid #fff;
+      }
+      .gbar .pot {
+        display: inline-block;
+        max-width: 100%;
+        font-size: 11px;
+        font-weight: 700;
+        color: #0a1020;
+        border-radius: 4px;
+        padding: 0 5px;
+        margin-left: 5px;
+        vertical-align: 1px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .gbar .st {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 700;
+        border-radius: 4px;
+        padding: 0 5px;
+        margin-right: 4px;
+        background: #243453;
+        color: #fff;
+      }
+      .gbar .st.r {
+        background: #0d3b22;
+        color: #aaf5c8;
+      }
+      .gbar .st.l {
+        background: #ff5a4f;
+        color: #fff;
+      }
+      .gbar .st.d {
+        background: #e69a14;
+        color: #1a1200;
+      }
+      .gbar .st.w {
+        background: #3a4660;
+        color: #dbe6f5;
+      }
+      .gbar .st.s {
+        background: #8a6fd6;
+        color: #fff;
+      }
+      .gbar.run {
+        background: #1b7a48;
+        border-color: #4ee08f;
+        border-left-color: #4ee08f;
+      }
+      .gbar.run .l2,
+      .gbar.run .l3 {
+        color: #e6fff0;
+      }
+      .gbar.shr {
+        background: #1d1a3a;
+        border-left-color: #8a6fd6;
+      }
+      .gbar.wt {
+        border-left-color: #5d7394;
+      }
+      .gbar.soon {
+        border-left-color: #e69a14;
+      }
+      .gbar.late {
+        border-left-color: #ff5a4f;
+        box-shadow: inset 0 0 0 2px #ff5a4f;
+      }
+      .gbar.pl {
+        border-style: dashed;
+      }
+      .gbar.qt {
+        border-style: dashed;
+        border-color: rgba(255, 255, 255, 0.45);
+      }
+      .gbar.src {
+        opacity: 0.3;
+      }
+      .gbar.hold {
+        box-shadow: 0 0 0 3px #3da5ff;
+      }
+      .gbar.dim {
+        opacity: 0.18;
+      }
+      .gbar.hl {
+        outline: 2px solid #fff;
+        z-index: 4;
+      }
+      .gbar.ghost {
+        position: fixed !important;
+        height: 84px;
+        max-width: 300px;
+        z-index: 60;
+        pointer-events: none;
+        opacity: 0.92;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+        margin: 0;
+      }
+      .gph {
+        position: absolute;
+        top: 2px;
+        bottom: 2px;
+        width: 4px;
+        background: #3da5ff;
+        border-radius: 2px;
+        z-index: 7;
+        pointer-events: none;
+      }
+      .ggrid {
+        position: absolute;
+        top: 66px;
+        bottom: 0;
+        left: 132px;
+        pointer-events: none;
+        z-index: 1;
+      }
+      .ggrid div {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-left: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      .ggrid div.cu {
+        background: repeating-linear-gradient(135deg, rgba(150, 120, 255, 0.1) 0 6px, transparent 6px 12px);
+      }
+      .ggrid div.mo {
+        border-left: 2px solid rgba(255, 255, 255, 0.2);
+      }
+      .ggrid div.td {
+        background: rgba(61, 165, 255, 0.07);
+        border-left: 0;
+      }
+      .gnow {
+        position: absolute;
+        top: 66px;
+        bottom: 0;
+        width: 2px;
+        background: #ff9f1a;
+        z-index: 3;
+        pointer-events: none;
+      }
+      .gdue {
+        position: absolute;
+        top: 66px;
+        bottom: 0;
+        width: 2px;
+        background: #ff5a4f;
+        z-index: 3;
+        pointer-events: none;
+      }
+      .gdue span {
+        position: absolute;
+        top: 2px;
+        left: 3px;
+        font-size: 10px;
+        color: #ffb3ad;
+        background: #0d1423;
+        padding: 0 3px;
+        white-space: nowrap;
+      }
+      .gsv {
+        position: absolute;
+        top: 66px;
+        left: 132px;
+        pointer-events: none;
+        z-index: 3;
+      }
+      .fq {
+        background: #0a1020;
+        color: #fff;
+        border: 2px solid rgba(255, 255, 255, 0.4);
+        border-radius: 8px;
+        padding: 5px 10px;
+        font: inherit;
+        font-size: 14px;
+        width: 120px;
+        margin-right: 6px;
+      }
+      body.ro .cd,
+      body.ro .gbar {
+        cursor: default;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <h1>Scheduler</h1>
+      <span id="dcs"></span><span id="dst" style="margin-left: 10px"></span
+      ><span id="vwb" style="margin-left: 14px"></span><span id="zmb"></span
+      ><input
+        class="fq"
+        id="fq"
+        placeholder="Find PCC"
+        oninput="
+          FQ = this.value.trim().toLowerCase();
+          if (D) draw(true);
+        "
+      /><span class="hint" id="hnt"
+        >Priority runs left to right: the first card is worked first. Click a card to light up the route of
+        that PCC; double-click it for the overview, or press and hold and drag it along its machine or onto
+        another machine. Green edge = running (locked) · amber = due within 2 days · red = will finish
+        late.</span
+      >
+    </div>
+    <div class="board" id="bd"></div>
+    <div class="gdet" id="gdet" style="display: none"><i>Point at or tap a card to see what it is.</i></div>
+    <div class="gleg" id="gleg" style="display: none"></div>
+    <div class="gt" id="gt" style="display: none"></div>
+    <div class="msg" id="msg"></div>
+    <div class="ov" id="ov"><div class="ovb" id="ovb"></div></div>
+    <div class="vw" id="vw">
+      <div class="vt">
+        <b id="vtt"></b><span style="flex: 1"></span><button class="dc" id="vp">‹</button
+        ><span id="vpg"></span><button class="dc" id="vn" style="margin-left: 10px">›</button
+        ><button class="dc" id="vx">Close</button>
+      </div>
+      <div class="vb" id="vb"></div>
+    </div>
+    <script src="/calendar.js"></script>
+    <script>
+      var WC = null,
+        D = null,
+        SV = null,
+        DR = { moves: {}, lists: {}, splits: {}, unsplit: {} },
+        drag = null,
+        busy = false,
+        EL = {},
+        ROWS = {},
+        GEN = 0,
+        LASTSIG = '';
+      function $(i) {
+        return document.getElementById(i);
+      }
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      function toast(t, good) {
+        var m = $('msg');
+        m.style.background = good ? '#1f6f4f' : '#7a2230';
+        m.textContent = t;
+        m.style.display = 'block';
+        clearTimeout(toast.t);
+        toast.t = setTimeout(function () {
+          m.style.display = 'none';
+        }, 3600);
+      }
+      /* working time comes from calendar.js (same rule as the tablets) */
+      function finishAt(h, from) {
+        return new Date(calAdd(+new Date(from || Date.now()), h));
+      }
+      function fmt(d) {
+        return (
+          d.toLocaleDateString([], { weekday: 'short' }) +
+          ' ' +
+          d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+        );
+      }
+      /* ---- draft: what you change stays here until Update schedule ---- */
+      function drKey(w) {
+        return 'schDr_' + w;
+      }
+      function drLoad() {
+        DR = { moves: {}, lists: {}, splits: {}, unsplit: {} };
+        try {
+          var x = JSON.parse(localStorage.getItem(drKey(WC)) || 'null');
+          if (x && x.moves && x.lists) {
+            DR = x;
+            DR.splits = DR.splits || {};
+            DR.unsplit = DR.unsplit || {};
+          }
+        } catch (e) {}
+      }
+      function drSave() {
+        try {
+          if (drN()) localStorage.setItem(drKey(WC), JSON.stringify(DR));
+          else localStorage.removeItem(drKey(WC));
+        } catch (e) {}
+      }
+      function drN() {
+        return (
+          Object.keys(DR.moves).length +
+          Object.keys(DR.lists).length +
+          Object.keys(DR.splits).length +
+          Object.keys(DR.unsplit).length
+        );
+      }
+      function hasDr(w) {
+        try {
+          var x = JSON.parse(localStorage.getItem(drKey(w)) || 'null');
+          return !!(
+            x &&
+            (Object.keys(x.moves).length ||
+              Object.keys(x.lists).length ||
+              Object.keys(x.splits || {}).length ||
+              Object.keys(x.unsplit || {}).length)
+          );
+        } catch (e) {
+          return false;
+        }
+      }
+      function build() {
+        var cols = {},
+          names = [],
+          un = SV.unassigned.key,
+          all = [];
+        SV.machines.forEach(function (m) {
+          cols[m.name] = [];
+          names.push(m.name);
+        });
+        cols[un] = [];
+        var added = [];
+        SV.machines.concat([SV.unassigned]).forEach(function (c) {
+          var ck = c.key || c.name;
+          c.items.forEach(function (it) {
+            var x = Object.assign({}, it),
+              t = ck;
+            if (it.status === 'shared' && DR.unsplit[it.key + '|' + ck]) return;
+            if (it.status !== 'shared') {
+              var sp = (it.split || []).filter(function (q) {
+                  return !DR.unsplit[it.key + '|' + q.m];
+                }),
+                srv = 0,
+                nw = 0;
+              (it.split || []).forEach(function (q) {
+                srv += q.pct / 100;
+              });
+              srv = Math.min(srv, 0.95);
+              sp.forEach(function (q) {
+                nw += q.pct / 100;
+              });
+              Object.keys(DR.splits).forEach(function (k2) {
+                var p2 = k2.split('|');
+                if (p2[0] + '|' + p2[1] === it.key) {
+                  nw += DR.splits[k2] / 100;
+                  added.push({ k: it.key, m: p2[2], pct: DR.splits[k2], it: it });
+                }
+              });
+              nw = Math.min(nw, 0.95);
+              x.remH = Math.round((it.remH / (1 - srv)) * (1 - nw) * 100) / 100;
+              x.split = sp;
+            }
+            if (x.status !== 'shared' && !x.locked && Object.prototype.hasOwnProperty.call(DR.moves, x.key)) {
+              var m = DR.moves[x.key];
+              t = m === '' ? un : cols[m] ? m : ck;
+            }
+            x._ord = all.length;
+            all.push(x);
+            (cols[t] || cols[ck]).push(x);
+          });
+        });
+        added.forEach(function (a) {
+          if (!cols[a.m]) return;
+          var full =
+            a.it.remH /
+            (1 -
+              Math.min(
+                0.95,
+                (a.it.split || []).reduce(function (z, q) {
+                  return z + q.pct / 100;
+                }, 0)
+              ));
+          var y = Object.assign({}, a.it, {
+            status: 'shared',
+            locked: false,
+            planned: true,
+            pct: a.pct,
+            remH: Math.round(((full * a.pct) / 100) * 100) / 100,
+            split: [],
+            _ord: all.length
+          });
+          all.push(y);
+          cols[a.m].push(y);
+        });
+        function sorter(ck) {
+          var pos = {};
+          (DR.lists[ck] || []).forEach(function (k, i) {
+            pos[k] = i;
+          });
+          return function (a, b) {
+            return (
+              (b.locked ? 1 : 0) - (a.locked ? 1 : 0) ||
+              (a.key in pos ? pos[a.key] : 1e6 + a._ord) - (b.key in pos ? pos[b.key] : 1e6 + b._ord)
+            );
+          };
+        }
+        function fin(ck, name) {
+          var L = cols[ck];
+          L.sort(sorter(ck));
+          var acc = 0;
+          L.forEach(function (x) {
+            x.startH = Math.round(acc * 100) / 100;
+            acc += x.remH;
+            x.endH = Math.round(acc * 100) / 100;
+          });
+          return { name: name, key: ck, items: L, hours: Math.round(acc * 10) / 10 };
+        }
+        var out = {
+          wc: SV.wc,
+          now: SV.now,
+          machines: names.map(function (n) {
+            return fin(n, n);
+          })
+        };
+        out.unassigned = fin(un, SV.unassigned.name);
+        return out;
+      }
+      function areas() {
+        return VIEW === 'all' ? ['Mill', 'Lathe', 'Wire'] : [WC];
+      }
+      function drCnt(d) {
+        return (
+          Object.keys(d.moves).length +
+          Object.keys(d.lists).length +
+          Object.keys(d.splits).length +
+          Object.keys(d.unsplit).length
+        );
+      }
+      function drTot() {
+        var n = 0;
+        areas().forEach(function (w) {
+          n += drCnt(w === WC ? DR : drRead(w));
+        });
+        return n;
+      }
+      function status() {
+        var n = drTot(),
+          e = $('dst');
+        if (window.RO) {
+          e.innerHTML =
+            '<span class="ok2">View only: the Quote station can look at the schedule but not change it</span>';
+          return;
+        }
+        e.innerHTML = n
+          ? '<span class="dr">Draft: not on the floor yet</span><button class="dc on" onclick="publish()">Update schedule</button><button class="dc" onclick="discard()">Discard draft</button>'
+          : '<span class="ok2">Schedule is up to date: tablets follow it</span>';
+      }
+      function load() {
+        if (drag || busy || !WC) return;
+        Promise.all(
+          ['mill', 'lathe', 'wire'].map(function (w) {
+            return fetch('/api/sched?wc=' + w, { credentials: 'same-origin' }).then(function (r) {
+              return r.json();
+            });
+          })
+        )
+          .then(function (js) {
+            if (drag || busy || press) return;
+            if (js[0].machines && js[1].machines && js[2].machines) {
+              window.RO = !!js[0].ro;
+              document.body.className = window.RO ? 'ro' : '';
+              SVS = { Mill: js[0], Lathe: js[1], Wire: js[2] };
+              SV = SVS[WC];
+              D = build();
+              draw();
+              status();
+            } else toast((js[0] && js[0].err) || 'Could not load');
+          })
+          .catch(function () {});
+      }
+      var PUBOK = false;
+      function rpList(ws) {
+        var L = [];
+        ws.forEach(function (w) {
+          var d = w === WC ? DR : drRead(w),
+            sv = SVS[w];
+          if (!sv) return;
+          Object.keys(d.moves).forEach(function (k) {
+            var p = k.split('|'),
+              to = d.moves[k];
+            sv.machines.concat([sv.unassigned]).forEach(function (c) {
+              c.items.forEach(function (it) {
+                if (
+                  it.key === p[0] + '|' + p[1] &&
+                  it.status !== 'shared' &&
+                  it.conf === 'prog' &&
+                  (c === sv.unassigned ? '' : c.name) !== to
+                )
+                  L.push({ pcc: p[0], rn: p[1], from: c.name, to: to || 'no machine' });
+              });
+            });
+          });
+        });
+        return L;
+      }
+      function askRp(L, go) {
+        var h =
+            '<div class="ovb" style="max-width:640px;padding:20px 24px"><h2 style="margin:0 0 8px">These operations are already programmed</h2><p style="margin:0 0 10px;color:#dbe6f5">The programmer committed these to a machine and is sending the programs there. If you move them, the programmer is told to re-post the program to the new machine.</p>' +
+            L.map(function (x) {
+              return (
+                '<div class="bx bad" style="margin-bottom:6px"><b>' +
+                esc(x.pcc) +
+                ' OP' +
+                esc(x.rn) +
+                '</b>: programmed for <b>' +
+                esc(x.from) +
+                '</b> &rarr; moving to <b>' +
+                esc(x.to) +
+                '</b></div>'
+              );
+            }).join('') +
+            '<div style="margin-top:12px"><button class="dc on" id="rpy">Move anyway</button><button class="dc" id="rpn">Cancel</button></div></div>',
+          o = document.createElement('div');
+        o.className = 'ov';
+        o.style.display = 'flex';
+        o.style.zIndex = 90;
+        o.innerHTML = h;
+        document.body.appendChild(o);
+        o.querySelector('#rpy').onclick = function () {
+          document.body.removeChild(o);
+          go();
+        };
+        o.querySelector('#rpn').onclick = function () {
+          document.body.removeChild(o);
+        };
+      }
+      var SG = null;
+      /* sign-off: management + the head of every discipline the update touches tag their badge on the USB reader (it types the card ID). The server checks the cards again. */
+      function askSign(ws, go) {
+        var need = [{ k: 'mgmt', t: 'Management' }].concat(
+            ws.map(function (w) {
+              return {
+                k: 'head:' + w,
+                t: 'Head of ' + ({ Mill: 'Mills', Lathe: 'Lathes', Wire: 'Wire cut' }[w] || w)
+              };
+            })
+          ),
+          got = {},
+          o = document.createElement('div');
+        o.className = 'ov';
+        o.style.display = 'flex';
+        o.style.zIndex = 95;
+        o.innerHTML =
+          '<div class="ovb" style="max-width:600px;padding:20px 24px"><h2 style="margin:0 0 6px">Sign off this schedule update</h2><p style="margin:0 0 12px;color:#dbe6f5">This changes ' +
+          ws
+            .map(function (w) {
+              return { Mill: 'the mills', Lathe: 'the lathes', Wire: 'the wire cutters' }[w];
+            })
+            .join(', ') +
+          '. Each person below tags their badge on the reader.</p><div id="sgl"></div><input id="sgi" autocomplete="off" placeholder="Tag a badge here" style="margin-top:10px;width:100%;box-sizing:border-box;background:rgba(255,255,255,.07);border:2px solid #3da5ff;color:#e8eef7;border-radius:8px;padding:10px 12px;font:inherit;font-size:18px"><div id="sgm" style="min-height:22px;margin-top:8px;color:#ffd58a"></div><div style="margin-top:12px"><button class="dc on" id="sgy" disabled style="opacity:.4">Update schedule</button><button class="dc" id="sgn">Cancel</button></div></div>';
+        document.body.appendChild(o);
+        var inp = o.querySelector('#sgi');
+        function done() {
+          return need.every(function (n) {
+            return got[n.k];
+          });
+        }
+        function paint() {
+          o.querySelector('#sgl').innerHTML = need
+            .map(function (n) {
+              var g = got[n.k];
+              return (
+                '<div class="bx ' +
+                (g ? '' : 'bad') +
+                '" style="margin-bottom:6px;display:flex;justify-content:space-between"><b>' +
+                esc(n.t) +
+                '</b><span>' +
+                (g ? '&#10003; ' + esc(g.name) : 'waiting for a tag') +
+                '</span></div>'
+              );
+            })
+            .join('');
+          var b = o.querySelector('#sgy');
+          b.disabled = !done();
+          b.style.opacity = done() ? 1 : 0.4;
+          if (!done()) inp.focus();
+        }
+        function msg(t) {
+          o.querySelector('#sgm').textContent = t;
+        }
+        inp.addEventListener('keydown', function (e) {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          var u = inp.value.trim().toUpperCase().replace(/\s/g, '');
+          inp.value = '';
+          if (!u) return;
+          fetch('/api/signer?uid=' + encodeURIComponent(u), { credentials: 'same-origin' })
+            .then(function (r) {
+              return r.json();
+            })
+            .then(function (j) {
+              if (!j.ok) {
+                msg(j.err || 'Card not recognised');
+                return;
+              }
+              var k = j.role === 'mgmt' ? 'mgmt' : 'head:' + j.disc;
+              if (
+                !need.some(function (n) {
+                  return n.k === k;
+                })
+              ) {
+                msg(
+                  j.name +
+                    ' is ' +
+                    (j.role === 'head'
+                      ? 'head of ' + j.disc + ', which this update does not touch'
+                      : 'not needed') +
+                    '.'
+                );
+                return;
+              }
+              got[k] = { name: j.name, uid: j.uid };
+              msg('');
+              paint();
+            })
+            .catch(function () {
+              msg('Server not reachable');
+            });
+        });
+        o.addEventListener('click', function (e) {
+          if (e.target.id !== 'sgi' && !done()) inp.focus();
+        });
+        o.querySelector('#sgn').onclick = function () {
+          document.body.removeChild(o);
+        };
+        o.querySelector('#sgy').onclick = function () {
+          if (!done()) return;
+          var u = Object.keys(got).map(function (k) {
+            return got[k].uid;
+          });
+          document.body.removeChild(o);
+          go(u);
+        };
+        paint();
+        setTimeout(function () {
+          inp.focus();
+        }, 50);
+      }
+      function publish() {
+        if (busy || window.RO) return;
+        if (!PUBOK) {
+          var L0 = rpList(
+            areas().filter(function (w) {
+              return drCnt(w === WC ? DR : drRead(w)) > 0;
+            })
+          );
+          if (L0.length) {
+            askRp(L0, function () {
+              PUBOK = true;
+              try {
+                publish();
+              } finally {
+                PUBOK = false;
+              }
+            });
+            return;
+          }
+        }
+        var ws = areas().filter(function (w) {
+          return drCnt(w === WC ? DR : drRead(w)) > 0;
+        });
+        if (!ws.length) return;
+        if (!SG) {
+          askSign(ws, function (u) {
+            SG = u;
+            PUBOK = true;
+            try {
+              publish();
+            } finally {
+              SG = null;
+              PUBOK = false;
+            }
+          });
+          return;
+        }
+        var sg = SG;
+        busy = true;
+        var mvT = 0,
+          spT = 0,
+          ch = Promise.resolve();
+        ws.forEach(function (w) {
+          ch = ch.then(function () {
+            var d = w === WC ? DR : drRead(w),
+              mv = [],
+              spl = [];
+            Object.keys(d.splits).forEach(function (k) {
+              var p = k.split('|');
+              spl.push({ pcc: p[0], rn: +p[1], to: p[2], pct: d.splits[k] });
+            });
+            Object.keys(d.unsplit).forEach(function (k) {
+              var p = k.split('|');
+              spl.push({ pcc: p[0], rn: +p[1], to: p[2], remove: true });
+            });
+            Object.keys(d.moves).forEach(function (k) {
+              var p = k.split('|');
+              mv.push({ pcc: p[0], rn: +p[1], to: d.moves[k] });
+            });
+            return fetch('/api/sched', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ wc: w, moves: mv, lists: d.lists, splits: spl, touched: ws, sign: sg })
+            })
+              .then(function (r) {
+                return r.json();
+              })
+              .then(function (j) {
+                if (!j.ok) throw new Error(j.err || 'Could not update');
+                mvT += j.moved || 0;
+                spT += j.splits || 0;
+                if (w === WC) {
+                  DR = { moves: {}, lists: {}, splits: {}, unsplit: {} };
+                  drSave();
+                } else {
+                  try {
+                    localStorage.removeItem(drKey(w));
+                  } catch (e) {}
+                }
+              });
+          });
+        });
+        ch.then(function () {
+          busy = false;
+          toast(
+            'Schedule updated: the tablets follow it now (' +
+              mvT +
+              ' machine change' +
+              (mvT === 1 ? '' : 's') +
+              (spT ? ', ' + spT + ' split change' + (spT === 1 ? '' : 's') : '') +
+              ')',
+            true
+          );
+          load();
+        }).catch(function (e) {
+          busy = false;
+          toast((e && e.message) || 'Server not reachable: the draft is kept');
+          load();
+        });
+      }
+      function discard() {
+        if (!drTot()) return;
+        areas().forEach(function (w) {
+          if (w !== WC) {
+            try {
+              localStorage.removeItem(drKey(w));
+            } catch (e) {}
+          }
+        });
+        DR = { moves: {}, lists: {}, splits: {}, unsplit: {} };
+        drSave();
+        LASTG = '';
+        if (SV) {
+          D = build();
+          draw(true);
+          status();
+        }
+        dcs();
+      }
+      /* ---- drawing: every card keeps its own picture element for good, so a refresh or a move never reloads it (no flashing) ---- */
+      function thumb(no) {
+        return (
+          '<div class="th"><i>No drawing</i><img src="/files/drawings/' +
+          encodeURIComponent(no) +
+          '/t.jpg" data-p="' +
+          esc(no) +
+          '" onload="this.parentNode.className=\'th ok\'" onerror="thE(this)" alt=""></div>'
+        );
+      }
+      function thE(i) {
+        if (!i.getAttribute('data-f')) {
+          i.setAttribute('data-f', '1');
+          i.src = '/files/drawings/' + encodeURIComponent(i.getAttribute('data-p')) + '/p1.jpg';
+        }
+      }
+      function elFor(it, col) {
+        var ck = it.status === 'shared' ? it.key + '#' + col : it.key,
+          e = EL[ck];
+        if (!e) {
+          e = document.createElement('div');
+          e.setAttribute('data-k', it.key);
+          if (it.status === 'shared') e.setAttribute('data-sh', '1');
+          e.setAttribute('data-pcc', it.pcc);
+          e.innerHTML = thumb(it.pcc) + '<div class="ci"></div>';
+          EL[ck] = e;
+        }
+        e._g = GEN;
+        return e;
+      }
+      function upCard(e, it, i, now) {
+        var end = finishAt(it.endH, now),
+          late = it.dueDate && end > new Date(it.dueDate + 'T17:00:00'),
+          soon = !late && it.dueDate && new Date(it.dueDate + 'T17:00:00') - now < 2 * 864e5,
+          cls =
+            'cd' +
+            (it.status === 'running' ? ' run' : late ? ' late' : soon ? ' soon' : '') +
+            (it.locked ? ' lk' : '') +
+            (it.status === 'shared' ? ' sh' : '') +
+            (it.planned ? ' pl' : '');
+        if (e._c !== cls) {
+          e.className = cls + (e.classList.contains('src') ? ' src' : '');
+          e._c = cls;
+        }
+        var h =
+          '<div class="l1"><span class="pn">' +
+          (i + 1) +
+          '</span><b>' +
+          esc(it.pcc) +
+          '</b> <span class="tg">Op ' +
+          it.rn +
+          '</span>' +
+          (it.status === 'running'
+            ? '<span class="tg r">running</span>'
+            : it.status === 'shared'
+              ? '<span class="tg r">' + (it.planned ? 'split ' : '') + (it.pct || '') + '%</span>'
+              : it.status === 'waiting'
+                ? '<span class="tg w">waits ' + it.wait + '</span>'
+                : '') +
+          (late ? '<span class="tg l">late</span>' : '') +
+          '</div><div class="l2">' +
+          esc(it.name) +
+          ' · ' +
+          esc(it.part) +
+          ' · qty ' +
+          it.qty +
+          '</div><div class="l3">' +
+          it.remH +
+          ' h · ' +
+          (it.status === 'running' ? 'done ' : 'ends ') +
+          fmt(end) +
+          ' · due ' +
+          esc(it.due || '') +
+          '</div>';
+        if (e._h !== h) {
+          e.lastChild.innerHTML = h;
+          e._h = h;
+        }
+      }
+      function mkRow(un) {
+        var r = document.createElement('div');
+        r.className = 'col' + (un ? ' un' : '');
+        r.setAttribute('data-uk', un ? '1' : '0');
+        r.innerHTML = '<div class="ch"></div><div class="cl"></div>';
+        r._ch = r.firstChild;
+        r._cl = r.lastChild;
+        r._em = document.createElement('div');
+        r._em.className = 'empty';
+        r._em.textContent = 'Drop work here';
+        return r;
+      }
+      var CZ = 0;
+      try {
+        CZ = +localStorage.getItem('schCZ') || 0;
+      } catch (e) {}
+      function fqHit(it) {
+        return (
+          !!FQ &&
+          (it.pcc.toLowerCase().indexOf(FQ) > -1 ||
+            String(it.part || '')
+              .toLowerCase()
+              .indexOf(FQ) > -1 ||
+            String(it.pn || '')
+              .toLowerCase()
+              .indexOf(FQ) > -1 ||
+            String(it.po || '')
+              .toLowerCase()
+              .indexOf(FQ) > -1)
+        );
+      }
+      function setCZ(z) {
+        CZ = z;
+        try {
+          localStorage.setItem('schCZ', z);
+        } catch (e) {}
+        vctl();
+        LASTSIG = '';
+        if (D) draw(true);
+      }
+      function draw(force) {
+        if (isG()) {
+          gdraw();
+          return;
+        }
+        var now = D.now,
+          bd = $('bd'),
+          cols = D.machines.concat([D.unassigned]);
+        var PC = CZ && SVS[WC] ? planAll() : null,
+          lim = now + CZ * 36e5;
+        var sig = JSON.stringify([D.machines, D.unassigned, Math.floor(now / 60000), CZ, FQ]);
+        if (!force && sig === LASTSIG) return;
+        LASTSIG = sig;
+        GEN++;
+        cols.forEach(function (c, ci) {
+          var un = c === D.unassigned,
+            ck = c.key || c.name,
+            row = ROWS[ck];
+          if (!row) row = ROWS[ck] = mkRow(un);
+          row.setAttribute('data-c', un ? '' : c.name);
+          if (bd.children[ci] !== row) bd.insertBefore(row, bd.children[ci] || null);
+          var shown = 0;
+          if (PC)
+            c.items.forEach(function (it) {
+              var r = PC[WC + '|' + ck + '#' + it.key];
+              if (!r || r.s < lim || fqHit(it)) shown++;
+            });
+          var hh =
+            '<b>' +
+            esc(c.name) +
+            '</b><div class="cs">' +
+            (un
+              ? 'not on a machine yet'
+              : c.items.length
+                ? c.hours + ' h queued · free ' + fmt(finishAt(c.hours, now))
+                : 'Available: nothing planned') +
+            (PC && c.items.length ? ' · <b>' + shown + '/' + c.items.length + '</b>' : '') +
+            '</div>';
+          if (row._hh !== hh) {
+            row._ch.innerHTML = hh;
+            row._hh = hh;
+          }
+          var want = c.items.map(function (it, i) {
+            var e = elFor(it, c.name);
+            upCard(e, it, i, now);
+            var rr = PC && PC[WC + '|' + ck + '#' + it.key];
+            var fh = fqHit(it);
+            e.classList.toggle('hz', !!(rr && rr.s >= lim && !fh));
+            e.classList.toggle('hl', fh);
+            e.classList.toggle('dim', !!FQ && !fh);
+            return e;
+          });
+          if (!want.length) want = [row._em];
+          var cl = row._cl,
+            i;
+          for (i = 0; i < want.length; i++) {
+            if (cl.children[i] !== want[i]) cl.insertBefore(want[i], cl.children[i] || null);
+          }
+          while (cl.children.length > want.length) cl.removeChild(cl.lastChild);
+          var w = cl.clientWidth / Math.max(1, PC ? shown : c.items.length);
+          cl.className = 'cl' + (w < 175 ? ' s1' : '') + (w < 125 ? ' s2' : '');
+        });
+        while (bd.children.length > cols.length) bd.removeChild(bd.lastChild);
+      }
+      var ALS = { Mill: 1, Lathe: 1, Wire: 1 };
+      try {
+        var _a = JSON.parse(localStorage.getItem('schAls') || 'null');
+        if (_a && (_a.Mill || _a.Lathe || _a.Wire)) ALS = _a;
+      } catch (e) {}
+      function togA(w) {
+        var n = (ALS.Mill ? 1 : 0) + (ALS.Lathe ? 1 : 0) + (ALS.Wire ? 1 : 0);
+        if (ALS[w]) {
+          if (n < 2) {
+            toast('Keep at least one area selected.');
+            return;
+          }
+          ALS[w] = 0;
+        } else ALS[w] = 1;
+        try {
+          localStorage.setItem('schAls', JSON.stringify(ALS));
+        } catch (e) {}
+        dcs();
+        LASTG = '';
+        if (D) draw(true);
+      }
+      function dcs() {
+        var AL = VIEW === 'all',
+          h = '';
+        ['Mill', 'Lathe', 'Wire'].forEach(function (w) {
+          var on = AL ? ALS[w] : WC === w;
+          h +=
+            '<button class="dc' +
+            (on ? ' on' : '') +
+            '" onclick="' +
+            (AL ? 'togA' : 'pick') +
+            "('" +
+            w +
+            '\')"' +
+            (AL ? ' title="Tap to show or hide this area in All"' : '') +
+            '>' +
+            (AL && on ? '✓ ' : '') +
+            (w === 'Wire' ? 'Wire EDM' : w) +
+            (hasDr(w) ? ' •' : '') +
+            '</button>';
+        });
+        h +=
+          '<button class="dc' +
+          (AL ? ' on' : '') +
+          '" style="margin-left:6px" onclick="setView(\'all\')" title="Every area on one calendar. Tap the area buttons to pick which ones show.">All</button>';
+        $('dcs').innerHTML = h;
+      }
+      function pick(w) {
+        WC = w;
+        D = null;
+        SV = null;
+        SVS = {};
+        EL = {};
+        ROWS = {};
+        LASTSIG = '';
+        drLoad();
+        dcs();
+        status();
+        $('bd').innerHTML = '';
+        $('gt').innerHTML = '';
+        $('gt')._init = 0;
+        LASTG = '';
+        try {
+          localStorage.setItem('schWc', w);
+        } catch (e) {}
+        load();
+      }
+      /* ---- press and hold, then drag ---- */
+      var press = null,
+        LASTTAP = { k: '', t: 0 };
+      document.addEventListener('pointerdown', function (ev) {
+        if (ev.button > 0 || $('vw').style.display === 'flex' || $('ov').style.display === 'flex') return;
+        var c = ev.target.closest && ev.target.closest('.cd,.gbar');
+        if (!c || drag) return;
+        press = {
+          el: c,
+          x: ev.clientX,
+          y: ev.clientY,
+          moved: false,
+          held: false,
+          tm: setTimeout(function () {
+            if (press && !press.moved) {
+              press.held = true;
+              c.classList.add('hold');
+              if (navigator.vibrate)
+                try {
+                  navigator.vibrate(30);
+                } catch (e) {}
+              beginDrag(ev, 1);
+            }
+          }, 450)
+        };
+      });
+      document.addEventListener('pointermove', function (ev) {
+        if (drag) {
+          ev.preventDefault();
+          moveDrag(ev);
+          return;
+        }
+        if (
+          press &&
+          (Math.abs(ev.clientX - press.x) > 8 || Math.abs(ev.clientY - press.y) > 8) &&
+          !press.held
+        ) {
+          clearTimeout(press.tm);
+          if (ev.pointerType === 'mouse') {
+            press.held = true;
+            press.el.classList.add('hold');
+            beginDrag(ev);
+          } else press.moved = true;
+        }
+      });
+      document.addEventListener('dragstart', function (ev) {
+        ev.preventDefault();
+      });
+      document.addEventListener(
+        'touchmove',
+        function (ev) {
+          if (drag) ev.preventDefault();
+        },
+        { passive: false }
+      );
+      document.addEventListener('pointerup', function (ev) {
+        if (drag) {
+          var dd = drag,
+            still = Math.abs(ev.clientX - dd.x0) < 10 && Math.abs(ev.clientY - dd.y0) < 10;
+          if (still) {
+            cancelDrag();
+            press = null;
+            return;
+          }
+          endDrag(ev);
+          press = null;
+          return;
+        }
+        if (press) {
+          clearTimeout(press.tm);
+          var p = press;
+          press = null;
+          p.el.classList.remove('hold');
+          if (!p.moved && !p.held) {
+            var tk = p.el.getAttribute('data-k'),
+              tn = Date.now();
+            if (LASTTAP.k === tk && tn - LASTTAP.t < 450) {
+              LASTTAP = { k: '', t: 0 };
+              openOv(tk);
+            } else {
+              LASTTAP = { k: tk, t: tn };
+              routeClick(p.el);
+            }
+          }
+        }
+      });
+      document.addEventListener('pointercancel', function () {
+        if (drag) cancelDrag();
+        if (press) {
+          clearTimeout(press.tm);
+          press = null;
+        }
+      });
+      var STICK = '',
+        XC = null;
+      function xEnter(w) {
+        XC = { WC: WC, SV: SV, DR: DR, D: D };
+        WC = w;
+        SV = SVS[w];
+        DR = drRead(w);
+        D = build();
+      }
+      function xLeave() {
+        if (!XC) return;
+        WC = XC.WC;
+        SV = XC.SV;
+        DR = XC.DR;
+        D = XC.D;
+        XC = null;
+      }
+      /* In All, a drag works inside the area of the bar that was picked up: that area is made current for the drag, then everything is redrawn */
+      function beginDrag(ev, tm) {
+        if (window.RO) {
+          if (press) {
+            press.el.classList.remove('hold');
+            press.held = false;
+            press.moved = !!tm ? false : true;
+          }
+          return;
+        }
+        if (VIEW === 'all') {
+          var ln = press && press.el.closest('.glane'),
+            w = ln && ln.getAttribute('data-w');
+          if (w && w !== WC && SVS[w]) xEnter(w);
+        }
+        beginDrag0(ev, tm);
+        if (!drag && XC) {
+          xLeave();
+          LASTG = '';
+          if (D) draw(true);
+        }
+      }
+      function xDone() {
+        if (XC) {
+          xLeave();
+          LASTG = '';
+          draw(true);
+          status();
+          dcs();
+        }
+      }
+      var _ed = endDrag;
+      endDrag = function (ev) {
+        _ed(ev);
+        xDone();
+      };
+      var _cd = cancelDrag;
+      cancelDrag = function () {
+        _cd();
+        xDone();
+      };
+      function routeClick(el) {
+        var pcc = el.getAttribute('data-pcc');
+        STICK = STICK ? '' : pcc;
+        if (!STICK && isG()) gcl();
+        applyRoute();
+      }
+      function applyRoute() {
+        if (isG()) {
+          var gt = $('gt');
+          if (!gt) return;
+          [].forEach.call(gt.querySelectorAll('.gbar'), function (b) {
+            var on = STICK && b.getAttribute('data-pcc') === STICK;
+            if (on) b.classList.add('rt');
+            else b.classList.remove('rt');
+          });
+          if (STICK) ghl(STICK);
+          return;
+        }
+        [].forEach.call(document.querySelectorAll('.cd'), function (c) {
+          var on = STICK && c.getAttribute('data-pcc') === STICK;
+          if (on) c.classList.add('rt');
+          else c.classList.remove('rt');
+          if (STICK && !on) c.classList.add('dim');
+          else c.classList.remove('dim');
+        });
+      }
+      document.addEventListener('click', function (e) {
+        if (STICK && !(e.target.closest && e.target.closest('.gbar,.cd,button,input,.ov,.vw,.gleg'))) {
+          STICK = '';
+          if (isG()) gcl();
+          applyRoute();
+        }
+      });
+      function find(k) {
+        var r = null;
+        D.machines.concat([D.unassigned]).forEach(function (c) {
+          c.items.forEach(function (x, i) {
+            if (x.key === k && x.status !== 'shared') r = { col: c, i: i, it: x };
+          });
+        });
+        return r;
+      }
+      function findSh(k, cn) {
+        var r = null;
+        D.machines.forEach(function (c) {
+          if (c.name !== cn) return;
+          c.items.forEach(function (x, i) {
+            if (x.key === k && x.status === 'shared') r = { col: c, i: i, it: x };
+          });
+        });
+        return r;
+      }
+      function beginDrag0(ev, tm) {
+        var el = press.el,
+          k = el.getAttribute('data-k'),
+          sh = !!el.getAttribute('data-sh'),
+          f;
+        if (sh) {
+          var cn = el.closest('.col,.glane');
+          f = findSh(k, cn ? cn.getAttribute('data-c') : '');
+        } else f = find(k);
+        if (!f) return;
+        if (f.it.locked) {
+          el.classList.remove('hold');
+          if (tm) {
+            press = null;
+            openOv(k);
+            return;
+          }
+          toast(
+            sh
+              ? 'That split half is already working on ' + f.col.name + ', so it stays there.'
+              : 'That operation is running, so it stays first on ' + f.col.name + '.'
+          );
+          press = null;
+          return;
+        }
+        var g = el.cloneNode(true);
+        g.classList.add('ghost');
+        g.classList.remove('hold', 'src');
+        document.body.appendChild(g);
+        try {
+          el.setPointerCapture(ev.pointerId);
+        } catch (e) {}
+        var r = el.getBoundingClientRect();
+        el.classList.add('src');
+        drag = {
+          x0: ev.clientX,
+          y0: ev.clientY,
+          k: k,
+          from: f.col,
+          ghost: g,
+          dx: Math.min(ev.clientX - r.left, 200),
+          dy: ev.clientY - r.top,
+          ph: document.createElement('div'),
+          el: el,
+          to: null,
+          idx: 0,
+          sh: sh
+        };
+        drag.ph.className = 'ph';
+        moveDrag(ev);
+      }
+      function moveDrag(ev) {
+        var d = drag;
+        d.ghost.style.left = ev.clientX - d.dx + 'px';
+        d.ghost.style.top = ev.clientY - d.dy + 'px';
+        if (isG()) {
+          gMove(ev);
+          return;
+        }
+        var rows = document.querySelectorAll('.col'),
+          hit = null;
+        for (var i = 0; i < rows.length; i++) {
+          var r = rows[i].getBoundingClientRect();
+          rows[i].classList.remove('over');
+          if (ev.clientY >= r.top && ev.clientY <= r.bottom && ev.clientX >= r.left && ev.clientX <= r.right)
+            hit = rows[i];
+        }
+        if (!hit) {
+          if (d.ph.parentNode) d.ph.parentNode.removeChild(d.ph);
+          d.to = null;
+          return;
+        }
+        hit.classList.add('over');
+        var cl = hit.querySelector('.cl'),
+          em = cl.querySelector('.empty');
+        if (em) em.style.display = 'none';
+        var cs = [].slice.call(cl.querySelectorAll('.cd')).filter(function (x) {
+            return x !== d.el;
+          }),
+          idx = cs.length;
+        var lv = -1;
+        for (var j = 0; j < cs.length; j++) {
+          if (cs[j].classList.contains('hz')) continue;
+          lv = j;
+          var q = cs[j].getBoundingClientRect();
+          if (ev.clientX < q.left + q.width / 2) {
+            idx = j;
+            break;
+          }
+        }
+        if (idx === cs.length && lv > -1) idx = lv + 1;
+        var tn = hit.getAttribute('data-c'),
+          tc =
+            hit.getAttribute('data-uk') === '1'
+              ? D.unassigned
+              : D.machines.filter(function (m) {
+                  return m.name === tn;
+                })[0],
+          nl = 0;
+        tc.items.forEach(function (x) {
+          if (x.locked && x.key !== d.k) nl++;
+        });
+        if (idx < nl) idx = nl;
+        cl.insertBefore(d.ph, cs[idx] || null);
+        d.to = tc;
+        d.idx = idx;
+      }
+      function cleanup() {
+        var d = drag;
+        if (!d) return;
+        if (d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
+        if (d.ph.parentNode) d.ph.parentNode.removeChild(d.ph);
+        d.el.classList.remove('src', 'hold');
+        [].forEach.call(document.querySelectorAll('.col,.glane'), function (c) {
+          c.classList.remove('over');
+        });
+        [].forEach.call(document.querySelectorAll('.empty'), function (c) {
+          c.style.display = '';
+        });
+        drag = null;
+      }
+      function cancelDrag() {
+        cleanup();
+        draw(true);
+      }
+      function endDrag(ev) {
+        var d = drag;
+        if (!d) return;
+        var to = d.to,
+          idx = d.idx,
+          k = d.k,
+          from = d.from;
+        cleanup();
+        if (!to) {
+          draw(true);
+          return;
+        }
+        var f = d.sh ? findSh(k, from.name) : find(k);
+        if (!f) {
+          draw(true);
+          return;
+        }
+        var it = f.it,
+          lists = {};
+        function keys(c) {
+          return c.items.map(function (x) {
+            return x.key;
+          });
+        }
+        function sameKey(c, sh) {
+          return c.items.some(function (x) {
+            return x.key === k && (x.status === 'shared') === sh;
+          });
+        }
+        if (d.sh && to === D.unassigned) {
+          toast('A split half stays on a machine. To take the split away, use Remove in the overview.');
+          draw(true);
+          return;
+        }
+        if (to !== from && to !== D.unassigned) {
+          if (d.sh && sameKey(to, false)) {
+            toast(
+              to.name +
+                ' already holds the main part of ' +
+                k.replace('|', ' OP') +
+                '. Pick another machine for the split half.'
+            );
+            draw(true);
+            return;
+          }
+          if (d.sh && sameKey(to, true)) {
+            toast(to.name + ' already has a share of ' + k.replace('|', ' OP') + '.');
+            draw(true);
+            return;
+          }
+          if (!d.sh && sameKey(to, true)) {
+            toast(
+              to.name + ' holds the split half of ' + k.replace('|', ' OP') + '. Move the split half first.'
+            );
+            draw(true);
+            return;
+          }
+        }
+        var fk = keys(from).filter(function (x) {
+            return x !== k;
+          }),
+          tk =
+            to === from
+              ? fk.slice()
+              : keys(to).filter(function (x) {
+                  return x !== k;
+                });
+        tk.splice(idx, 0, k);
+        var fKey = from.key || from.name,
+          tKey = to.key || to.name;
+        if (to === from) {
+          lists[tKey] = tk;
+          if (tk.join() === keys(from).join()) {
+            draw(true);
+            return;
+          }
+        } else {
+          lists[fKey] = fk;
+          lists[tKey] = tk;
+        }
+        if (to !== from && d.sh) {
+          var pc = Math.max(10, Math.min(90, Math.round(+it.pct || 50))),
+            fK = k + '|' + from.name,
+            tK = k + '|' + to.name;
+          if (DR.splits[fK]) delete DR.splits[fK];
+          else DR.unsplit[fK] = 1;
+          if (DR.unsplit[tK]) delete DR.unsplit[tK];
+          else DR.splits[tK] = pc;
+        } else if (to !== from) {
+          var tn = to === D.unassigned ? '' : to.name,
+            orig = null;
+          SV.machines.concat([SV.unassigned]).forEach(function (c) {
+            c.items.forEach(function (x) {
+              if (x.key === k && x.status !== 'shared') orig = c === SV.unassigned ? '' : c.name;
+            });
+          });
+          if (tn === orig) delete DR.moves[k];
+          else DR.moves[k] = tn;
+        }
+        Object.keys(lists).forEach(function (c) {
+          DR.lists[c] = lists[c];
+        });
+        drSave();
+        D = build();
+        draw(true);
+        status();
+        dcs();
+      }
+
+      /* ================= GANTT VIEW (cards on a time scale) =================
+   Every operation is a card placed on the shop calendar (calendar.js: starts Mon 06:30 to Fri 13:00; weekends and holidays are catch-up only). An operation starts when (a) its machine is free and
+   (b) the earlier operations of the same PCC are finished, on ANY machine in ANY area, so the dates move when work is reordered, split or moved. */
+      var VIEW = 'gantt',
+        ZH = 24,
+        PXH = 40,
+        FQ = '',
+        SVS = {},
+        GP = {},
+        GPLAN = null,
+        LH = 96,
+        LASTG = '',
+        PB = {},
+        HE = false,
+        DENS = 'L';
+      function isG() {
+        return VIEW === 'gantt' || VIEW === 'all';
+      }
+      try {
+        HE = localStorage.getItem('schHE') === '1';
+        DENS = localStorage.getItem('schDens') || 'L';
+      } catch (e) {}
+      if (['L', 'M', 'S'].indexOf(DENS) < 0) DENS = 'L';
+      try {
+        VIEW = localStorage.getItem('schView') || 'gantt';
+        ZH = +localStorage.getItem('schZ') || 24;
+      } catch (e) {}
+      if ([12, 24, 72, 168, 336].indexOf(ZH) < 0) ZH = 24;
+      function fitPx() {
+        var g = $('gt'),
+          w = (g && g.clientWidth) || window.innerWidth - 20;
+        return Math.max(2, (w - 132 - 4) / ZH);
+      }
+      function drRead(w) {
+        var d = { moves: {}, lists: {}, splits: {}, unsplit: {} };
+        try {
+          var x = JSON.parse(localStorage.getItem(drKey(w)) || 'null');
+          if (x && x.moves && x.lists) {
+            d = x;
+            d.splits = d.splits || {};
+            d.unsplit = d.unsplit || {};
+          }
+        } catch (e) {}
+        return d;
+      }
+      function buildFor(w) {
+        var s1 = SV,
+          s2 = DR;
+        SV = SVS[w];
+        DR = drRead(w);
+        var o;
+        try {
+          o = build();
+        } finally {
+          SV = s1;
+          DR = s2;
+        }
+        return o;
+      }
+      function norm(ts) {
+        return calNorm(ts);
+      }
+      function planAll() {
+        var now = SVS[WC].now,
+          lanes = [],
+          cnt = {},
+          sc = {},
+          opEnd = {},
+          recs = {},
+          res = {},
+          B = {};
+        /* flow rule: an operation on a DIFFERENT machine than the operation before it may start as soon as the first part of that earlier operation is finished, so one machine feeds the other
+    (it cannot finish before the last part has left the earlier operation and been machined itself). On the SAME machine the earlier operation must be finished completely first. */
+        ['Mill', 'Lathe', 'Wire'].forEach(function (w) {
+          if (!SVS[w]) return;
+          B[w] = w === WC ? D : buildFor(w);
+          B[w].machines.concat([B[w].unassigned]).forEach(function (c) {
+            var l = { w: w, c: c, id: w + '|' + (c.key || c.name), free: now, pend: c.items.slice() };
+            lanes.push(l);
+            c.items.forEach(function (it) {
+              cnt[it.key] = (cnt[it.key] || 0) + 1;
+            });
+          });
+        });
+        PB = B;
+        function ppt(it) {
+          return Math.max(0, (it.h || it.remH || 0) / Math.max(1, it.qty || 1));
+        }
+        function runE(it, s, fe, lv) {
+          var e = calAdd(s, Math.max(it.remH || 0, 0), lv);
+          if (fe > 0) e = Math.max(e, calAdd(fe, ppt(it), lv));
+          return e;
+        }
+        function put(l, it, s, pr, pk, fe) {
+          var lv = 0,
+            e = runE(it, s, fe, 0),
+            due = it.dueDate ? +new Date(it.dueDate + 'T17:00:00') : 0;
+          if (CATCH && due && e > due) {
+            var e1 = runE(it, s, fe, 1);
+            if (e1 <= due) {
+              lv = 1;
+              e = e1;
+            } else {
+              var e2 = runE(it, s, fe, 2);
+              if (e2 <= due) {
+                lv = 2;
+                e = e2;
+              } else if (e1 < e) {
+                lv = 1;
+                e = e1;
+              }
+            }
+          } /* weekends only when the job would otherwise be late; Sunday only as a last resort */
+          l.free = e;
+          opEnd[it.key] = Math.max(opEnd[it.key] || 0, e);
+          sc[it.key] = (sc[it.key] || 0) + 1;
+          (recs[it.key] = recs[it.key] || []).push({ lane: l.id, s: s, e: e, p: ppt(it) });
+          res[l.id + '#' + it.key] = {
+            s: s,
+            e: e,
+            pr: pr,
+            pk: pk,
+            fl: pk && fe > 0 && pr < fe ? 1 : 0,
+            cu: lv
+          };
+        }
+        for (;;) {
+          var best = null;
+          lanes.forEach(function (l) {
+            for (var i = 0; i < l.pend.length; i++) {
+              var it = l.pend[i],
+                ok = true,
+                pr = 0,
+                pk = '',
+                fe = 0;
+              (it.after || []).forEach(function (p) {
+                var k = it.pcc + '|' + p;
+                if (cnt[k]) {
+                  if (sc[k] !== cnt[k]) ok = false;
+                  else {
+                    var R = recs[k] || [],
+                      strict = 0,
+                      last = 0;
+                    R.forEach(function (r) {
+                      if (r.e > last) last = r.e;
+                      if (r.lane === l.id && r.e > strict) strict = r.e;
+                    });
+                    var fs = 1e18;
+                    R.forEach(function (r) {
+                      if (r.lane !== l.id) {
+                        var f = calAdd(r.s, r.p);
+                        if (f < fs) fs = f;
+                      }
+                    });
+                    var c = Math.max(strict, fs < 1e18 ? fs : 0);
+                    if (c > pr) {
+                      pr = c;
+                      pk = k;
+                    }
+                    if (last > fe) fe = last;
+                  }
+                }
+              });
+              if (!ok) continue;
+              var s = norm(Math.max(l.free, pr, now));
+              if (!best || s < best.s) best = { l: l, i: i, it: it, s: s, pr: pr, pk: pk, fe: fe };
+              break;
+            }
+          });
+          if (!best) break;
+          best.l.pend.splice(best.i, 1);
+          put(best.l, best.it, best.s, best.pr, best.pk, best.fe);
+        }
+        lanes.forEach(function (l) {
+          l.pend.forEach(function (it) {
+            put(l, it, norm(Math.max(l.free, now)), 0, '', 0);
+          });
+        }); /* anything blocked in a loop is placed after its machine's queue */
+        return res;
+      }
+      var DAYN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      function ymd(d) {
+        return (
+          d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2)
+        );
+      }
+      function hh2(ms) {
+        var d = new Date(ms);
+        return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+      }
+      function gdraw(force) {
+        var gt = $('gt');
+        if (!gt || !SVS[WC] || !D) return;
+        var now = SVS[WC].now,
+          P = planAll();
+        GPLAN = P;
+        var AL = VIEW === 'all',
+          LS = [],
+          maxE = now,
+          CP = DENS === 'S',
+          MD = DENS === 'M';
+        LH = CP ? 44 : MD ? 66 : 96;
+        if (AL) {
+          ['Mill', 'Lathe', 'Wire'].forEach(function (w) {
+            if (!ALS[w]) return;
+            var b = w === WC ? D : PB[w];
+            if (!b) return;
+            var first = true;
+            b.machines.concat([b.unassigned]).forEach(function (c) {
+              var un = c === b.unassigned;
+              if (un && !c.items.length) return;
+              if (HE && !c.items.length) return;
+              LS.push({ c: c, w: w, un: un, first: first });
+              first = false;
+            });
+          });
+        } else
+          D.machines.concat([D.unassigned]).forEach(function (c) {
+            LS.push({ c: c, w: WC, un: c === D.unassigned });
+          });
+        LS.forEach(function (ln) {
+          ln.c.items.forEach(function (it) {
+            var r = P[ln.w + '|' + (ln.c.key || ln.c.name) + '#' + it.key];
+            if (r && r.e > maxE) maxE = r.e;
+          });
+        });
+        var sig = JSON.stringify([
+          AL,
+          ALS,
+          HE,
+          DENS,
+          P,
+          LS.map(function (ln) {
+            return ln.c.items.map(function (x) {
+              return [x.key, x.status, x.pct, x.planned, x.locked, x.remH, x.wait, x.poc, x.stalled];
+            });
+          }),
+          ZH,
+          Math.round(fitPx() * 10),
+          FQ,
+          Math.floor(now / 60000)
+        ]);
+        if (!force && sig === LASTG && gt.firstChild) return;
+        LASTG = sig;
+        PXH = fitPx();
+        var sl = gt.scrollLeft,
+          st = gt.scrollTop;
+        var days = [],
+          idx = {},
+          t = new Date(CATCH ? now : calNorm(now));
+        t.setHours(0, 0, 0, 0);
+        var endT = new Date(CATCH ? maxE : calNorm(maxE));
+        (endT.setDate(endT.getDate() + 2), (off = 0));
+        var off = 0;
+        while ((t <= endT || days.length < 6) && days.length < 130) {
+          var m0 = new Date(t);
+          m0.setHours(0, 0, 0, 0);
+          var w = CATCH ? [m0.getTime(), m0.getTime() + 864e5] : calWin(t),
+            info = calDay(t);
+          if (w) {
+            var len = (w[1] - w[0]) / 36e5;
+            idx[ymd(t)] = days.length;
+            days.push({ d: new Date(t), s: w[0], len: len, off: off, k: info.k, nm: info.name });
+            off += len;
+          }
+          t.setDate(t.getDate() + 1);
+        }
+        var W = Math.round(off * PXH);
+        function xOf(ts) {
+          var q = CATCH ? ts : calNorm(ts),
+            k = ymd(new Date(q)),
+            i = idx[k];
+          if (i == null) return W;
+          var dd = days[i];
+          return Math.round((dd.off + Math.max(0, Math.min(dd.len, (q - dd.s) / 36e5))) * PXH);
+        }
+        var step = 0;
+        [1, 2, 3, 6, 12].forEach(function (s) {
+          if (!step && s * PXH >= 46) step = s;
+        });
+        var hd =
+            '<div class="ghd"><div class="gcorner">' +
+            esc(AL ? 'All' : WC === 'Wire' ? 'Wire EDM' : WC) +
+            '<br>Starts Mon-Fri 13:00<br>Weekend = if needed</div><div class="gax" style="width:' +
+            W +
+            'px">',
+          gd = '',
+          gw = '',
+          gh = '';
+        var tdk = ymd(new Date(now));
+        days.forEach(function (dd, i) {
+          var x = Math.round(dd.off * PXH),
+            w2 = Math.round(dd.len * PXH),
+            d = dd.d,
+            td = ymd(d) === tdk;
+          gd +=
+            '<div class="gd' +
+            (td ? ' td' : '') +
+            (dd.k !== 'work' ? ' cu' : '') +
+            '" title="' +
+            esc(
+              dd.k === 'work'
+                ? ''
+                : dd.nm + ' - nothing starts here. Used only when a job would otherwise be late'
+            ) +
+            '" style="left:' +
+            x +
+            'px;width:' +
+            w2 +
+            'px">' +
+            (w2 >= 110
+              ? DAYN[d.getDay()] +
+                ' ' +
+                d.getDate() +
+                ' ' +
+                d.toLocaleDateString([], { month: 'short' }) +
+                (dd.k === 'holiday'
+                  ? ' ' + dd.nm
+                  : dd.k === 'weekend'
+                    ? d.getDay() === 0
+                      ? ' only if a must'
+                      : ' catch-up'
+                    : '')
+              : w2 >= 60
+                ? DAYN[d.getDay()] + ' ' + d.getDate()
+                : d.getDate()) +
+            '</div>';
+          if (d.getDay() === 1 || i === 0) {
+            var nx = i + 1;
+            while (nx < days.length && days[nx].d.getDay() !== 1) nx++;
+            var wx = Math.round(((nx < days.length ? days[nx].off : off) - dd.off) * PXH);
+            gw +=
+              '<div class="gw" style="left:' +
+              x +
+              'px;width:' +
+              wx +
+              'px">Week of ' +
+              d.getDate() +
+              ' ' +
+              d.toLocaleDateString([], { month: 'short' }) +
+              '</div>';
+          }
+          if (step) {
+            var mid = new Date(d);
+            mid.setHours(0, 0, 0, 0);
+            var sh = (dd.s - mid.getTime()) / 36e5;
+            for (var c2 = Math.ceil(sh / step - 1e-9) * step; c2 < sh + dd.len - 1e-9; c2 += step) {
+              gh +=
+                '<div class="gh" style="left:' +
+                (x + Math.round((c2 - sh) * PXH)) +
+                'px;width:' +
+                Math.round(step * PXH) +
+                'px">' +
+                ('0' + (c2 % 24)).slice(-2) +
+                ':00</div>';
+            }
+          }
+        });
+        hd += gw + gd + gh + '</div></div>';
+        var grid = '<div class="ggrid" style="width:' + W + 'px">';
+        days.forEach(function (dd, i) {
+          grid +=
+            '<div class="' +
+            (dd.d.getDay() === 1 ? 'mo' : '') +
+            (dd.k !== 'work' ? ' cu' : '') +
+            '" style="width:' +
+            Math.round(dd.len * PXH) +
+            'px;left:' +
+            Math.round(dd.off * PXH) +
+            'px"></div>';
+          if (ymd(dd.d) === tdk)
+            grid +=
+              '<div class="td" style="left:' +
+              Math.round(dd.off * PXH) +
+              'px;width:' +
+              Math.round(dd.len * PXH) +
+              'px"></div>';
+        });
+        grid += '</div>';
+        GP = {};
+        var body = '';
+        LS.forEach(function (ln, li) {
+          var c = ln.c,
+            un = ln.un,
+            ck = c.key || c.name,
+            lend = now,
+            id0 = ln.w + '|',
+            pal = (SVS[ln.w] || SVS[WC]).pal || [];
+          var bars = '';
+          c.items.forEach(function (it, ii) {
+            var r = P[id0 + ck + '#' + it.key];
+            if (!r) return;
+            if (r.e > lend) lend = r.e;
+            var xs = xOf(r.s),
+              xe = xOf(r.e),
+              w = Math.max(6, xe - xs),
+              due = it.dueDate ? new Date(it.dueDate + 'T17:00:00') : null,
+              late = due && r.e > due,
+              soon = !late && due && due - now < 2 * 864e5;
+            var cls =
+              'gbar' +
+              (r.cu ? ' cu' + r.cu : '') +
+              (it.stalled && it.status !== 'shared' ? ' stl' : '') +
+              (it.conf === '' && it.status !== 'running' && !un ? ' qt ' : '') +
+              (it.status === 'running'
+                ? ' run'
+                : it.status === 'shared'
+                  ? ' shr'
+                  : it.status === 'waiting'
+                    ? ' wt'
+                    : '') +
+              (late ? ' late' : soon ? ' soon' : '') +
+              (it.planned ? ' pl' : '');
+            var hl =
+              FQ &&
+              (it.pcc.toLowerCase().indexOf(FQ) > -1 ||
+                String(it.part || '')
+                  .toLowerCase()
+                  .indexOf(FQ) > -1 ||
+                String(it.pn || '')
+                  .toLowerCase()
+                  .indexOf(FQ) > -1 ||
+                String(it.po || '')
+                  .toLowerCase()
+                  .indexOf(FQ) > -1);
+            if (FQ && !hl) cls += ' dim';
+            else if (hl) cls += ' hl';
+            var tip =
+              (it.stalled && it.status !== 'shared'
+                ? 'TIMER NOT RUNNING - no progress, everything behind it on this machine is waiting&#10;'
+                : '') +
+              (r.cu
+                ? r.cu === 2
+                  ? 'Runs into Sunday/holiday to meet the due date&#10;'
+                  : 'Runs into the weekend to meet the due date&#10;'
+                : '') +
+              it.pcc +
+              ' · PO ' +
+              esc(it.po || '-') +
+              ' · Op ' +
+              it.rn +
+              ' ' +
+              esc(it.name || '') +
+              '&#10;' +
+              esc(it.pn || '') +
+              ' ' +
+              esc(it.part || '') +
+              ' · qty ' +
+              it.qty +
+              '&#10;Starts ' +
+              fmt(new Date(r.s)) +
+              '&#10;Ends ' +
+              fmt(new Date(r.e)) +
+              ' (' +
+              it.remH +
+              ' h' +
+              (it.status === 'shared' ? ', ' + it.pct + '% split' : '') +
+              ')' +
+              (it.dueDate ? '&#10;Due ' + it.dueDate + (late ? ' · WILL BE LATE' : '') : '') +
+              (r.pk && r.pr >= r.s - 1
+                ? r.fl
+                  ? '&#10;Fed by OP' +
+                    r.pk.split('|')[1] +
+                    ' on another machine: starts when its first part is done (' +
+                    fmt(new Date(r.pr)) +
+                    ')'
+                  : '&#10;Waits for OP' + r.pk.split('|')[1] + ' to finish (' + fmt(new Date(r.pr)) + ')'
+                : '') +
+              (it.status === 'running'
+                ? '&#10;Running now'
+                : it.conf === 'prog'
+                  ? '&#10;Machine confirmed by programming'
+                  : it.rp
+                    ? '&#10;Moved by management after programming (programmed for ' +
+                      esc(it.rp.from || '?') +
+                      '): the programmer must re-post the program'
+                    : it.conf === 'sched'
+                      ? '&#10;Machine set on the scheduler'
+                      : !un
+                        ? '&#10;Machine as quoted: not confirmed by programming yet'
+                        : '');
+            var pc = pal[it.poc] || '#5d7394',
+              po = String(it.po || ''),
+              poS = po.replace(/^PO[\s\-:]*/i, '').slice(0, 14);
+            var st =
+              (it.status === 'running' ? '<span class="st r">RUNNING</span>' : '') +
+              (it.status === 'shared'
+                ? '<span class="st s">' + (it.planned ? 'split ' : '') + (it.pct || '') + '%</span>'
+                : '') +
+              (it.status === 'waiting' ? '<span class="st w">waits Op ' + it.wait + '</span>' : '') +
+              (late
+                ? '<span class="st l">LATE</span>'
+                : soon
+                  ? '<span class="st d">DUE ' + (it.dueDate || '').slice(5) + '</span>'
+                  : '');
+            var inner,
+              sp = esc(it.pcc) + ' · Op ' + it.rn,
+              tm =
+                DAYN[new Date(r.s).getDay()] +
+                ' ' +
+                hh2(r.s) +
+                ' - ' +
+                DAYN[new Date(r.e).getDay()] +
+                ' ' +
+                hh2(r.e);
+            var pot = poS ? '<span class="pot" style="background:' + pc + '">PO ' + esc(poS) + '</span>' : '';
+            if (CP) {
+              inner =
+                w >= 190
+                  ? '<div class="ci"><div class="l1"><b>' +
+                    esc(it.pcc) +
+                    '</b> &middot; Op ' +
+                    it.rn +
+                    ' &middot; ' +
+                    esc(it.name || '') +
+                    (w >= 300 ? ' &middot; ' + it.remH + ' h' : '') +
+                    '</div></div>'
+                  : w >= 100
+                    ? '<div class="ci"><div class="l1"><b>' +
+                      esc(it.pcc) +
+                      '</b> &middot; Op ' +
+                      it.rn +
+                      '</div></div>'
+                    : w >= 44
+                      ? '<div class="ci"><div class="l1">Op ' + it.rn + '</div></div>'
+                      : '';
+            } else if (MD) {
+              inner =
+                w >= 120
+                  ? '<div class="ci"><div class="l1"><b>' +
+                    esc(it.pcc) +
+                    '</b>' +
+                    (w >= 210 ? pot : '') +
+                    (it.status === 'running'
+                      ? '<span class="st r">RUN</span>'
+                      : late
+                        ? '<span class="st l">LATE</span>'
+                        : '') +
+                    '</div><div class="l2">Op ' +
+                    it.rn +
+                    ' &middot; ' +
+                    esc(it.name || it.pn || '') +
+                    (w >= 260 ? ' &middot; ' + it.remH + ' h' : '') +
+                    '</div></div>'
+                  : w >= 50
+                    ? '<div class="ci"><div class="l1"><b>' +
+                      esc(it.pcc) +
+                      '</b></div><div class="l2">Op ' +
+                      it.rn +
+                      '</div></div>'
+                    : '';
+            } else if (w >= 230)
+              inner =
+                (w >= 330 ? thumb(it.pcc) : '') +
+                '<div class="ci"><div class="l1"><b>' +
+                esc(it.pcc) +
+                '</b>' +
+                pot +
+                '</div><div class="l2"><b>' +
+                esc(it.pn || '') +
+                '</b> ' +
+                esc(it.part || '') +
+                '</div><div class="l2">Op ' +
+                it.rn +
+                ' &middot; ' +
+                esc(it.name || '') +
+                '</div><div class="l3">' +
+                st +
+                'qty ' +
+                it.qty +
+                ' &middot; ' +
+                it.remH +
+                ' h &middot; ' +
+                tm +
+                '</div></div>';
+            else if (w >= 150)
+              inner =
+                '<div class="ci"><div class="l1"><b>' +
+                esc(it.pcc) +
+                '</b>' +
+                pot +
+                '</div><div class="l2"><b>' +
+                esc(it.pn || '') +
+                '</b> ' +
+                esc(it.part || '') +
+                '</div><div class="l2">Op ' +
+                it.rn +
+                ' &middot; ' +
+                esc(it.name || '') +
+                '</div><div class="l3">' +
+                st +
+                it.remH +
+                ' h &middot; ' +
+                hh2(r.s) +
+                '-' +
+                hh2(r.e) +
+                '</div></div>';
+            else if (w >= 92)
+              inner =
+                '<div class="ci"><div class="l1"><b>' +
+                esc(it.pcc) +
+                '</b></div><div class="l2">Op ' +
+                it.rn +
+                ' &middot; ' +
+                esc(it.name || it.pn || '') +
+                '</div><div class="l3">' +
+                st +
+                it.remH +
+                ' h</div></div>';
+            else if (w >= 58)
+              inner =
+                '<div class="ci"><div class="l1"><b>' +
+                esc(it.pcc) +
+                '</b></div><div class="l2">Op ' +
+                it.rn +
+                '</div><div class="l3">' +
+                (late
+                  ? '<span class="st l">LATE</span>'
+                  : it.status === 'running'
+                    ? '<span class="st r">RUN</span>'
+                    : it.remH + ' h') +
+                '</div></div>';
+            else if (w >= 22) inner = '<span class="vt2">' + sp + ' &middot; ' + it.remH + ' h</span>';
+            else inner = '';
+            var hue = 0,
+              hs = String(it.pcc);
+            for (var hi = 0; hi < hs.length; hi++) hue = (hue * 31 + hs.charCodeAt(hi)) % 360;
+            bars +=
+              '<div class="' +
+              cls +
+              (CP ? ' cp' : MD ? ' md' : w < 64 ? ' gv' : '') +
+              '" style="--pc:' +
+              pc +
+              ';left:' +
+              xs +
+              'px;width:' +
+              w +
+              'px" data-k="' +
+              esc(it.key) +
+              '" data-pcc="' +
+              esc(it.pcc) +
+              '"' +
+              (it.status === 'shared' ? ' data-sh="1"' : '') +
+              ' title="' +
+              tip +
+              '">' +
+              inner +
+              '</div>';
+            (GP[it.pcc] = GP[it.pcc] || []).push({ rn: it.rn, li: li, xs: xs, xe: xe, due: due });
+          });
+          body +=
+            '<div class="glane' +
+            (un ? ' un' : '') +
+            (AL ? ' al dc-' + ln.w + (ln.first ? ' first' : '') : '') +
+            (li % 2 ? ' alt' : '') +
+            (CP ? ' sm' : '') +
+            '" style="height:' +
+            LH +
+            'px" data-c="' +
+            (un ? '' : esc(c.name)) +
+            '" data-uk="' +
+            (un ? '1' : '0') +
+            '" data-w="' +
+            ln.w +
+            '" data-li="' +
+            li +
+            '"><div class="glab">' +
+            '<em>' +
+            esc((c.grp || (AL ? (ln.w === 'Wire' ? 'WIRE' : ln.w) : '')).toUpperCase()) +
+            '</em>' +
+            '<b>' +
+            esc(c.name) +
+            '</b><span>' +
+            (un
+              ? 'not on a machine yet'
+              : c.items.length
+                ? c.items.length +
+                  ' op' +
+                  (c.items.length > 1 ? 's' : '') +
+                  ' · free ' +
+                  fmt(new Date(calNorm(lend)))
+                : 'nothing planned') +
+            '</span></div><div class="gcv" style="width:' +
+            W +
+            'px">' +
+            bars +
+            '</div></div>';
+        });
+        var seenP = {},
+          lg = '<span>PO colours (tap one to show only that PO):</span>';
+        LS.forEach(function (ln) {
+          ln.c.items.forEach(function (it) {
+            if (it.po && !seenP[it.po]) {
+              seenP[it.po] = 1;
+              lg +=
+                '<span class="lg' +
+                (FQ && FQ === String(it.po).toLowerCase() ? ' on' : '') +
+                '" data-po="' +
+                esc(it.po) +
+                '" onclick="gPo(this.getAttribute(\'data-po\'))"><i style="background:' +
+                (((SVS[ln.w] || SVS[WC]).pal || [])[it.poc] || '#5d7394') +
+                '"></i>' +
+                esc(it.po) +
+                '</span>';
+            }
+          });
+        });
+        var lgel = $('gleg');
+        if (lgel) lgel.innerHTML = lg + '<span style="margin-left:auto">Green card = running now</span>';
+        var nowx = 132 + xOf(now);
+        gt.innerHTML =
+          '<div class="gin" style="width:' +
+          (132 + W) +
+          'px">' +
+          hd +
+          grid +
+          '<div class="gnow" style="left:' +
+          nowx +
+          'px" title="Now"></div><svg class="gsv" id="gsv" width="' +
+          W +
+          '" height="' +
+          LS.length * LH +
+          '"></svg>' +
+          body +
+          '</div>';
+        gt.scrollLeft = sl;
+        gt.scrollTop = st;
+        gt._days = days.map(function (dd) {
+          return 132 + Math.round(dd.off * PXH) - 132;
+        });
+        gt._xOf = xOf;
+        gt._nowx = xOf(now);
+        if (!gt._init) {
+          gt._init = 1;
+          gt.scrollLeft = Math.max(0, gt._nowx - 30);
+        }
+      }
+      function ghl(pcc) {
+        var gt = $('gt'),
+          sv = $('gsv');
+        if (!sv) return;
+        [].forEach.call(gt.querySelectorAll('.gbar'), function (b) {
+          if (b.getAttribute('data-pcc') !== pcc) b.classList.add('dim');
+          else b.classList.remove('dim');
+        });
+        var L = (GP[pcc] || []).slice().sort(function (a, b) {
+            return a.rn - b.rn;
+          }),
+          h = '',
+          G = [],
+          i;
+        L.forEach(function (x) {
+          if (!G.length || G[G.length - 1][0].rn !== x.rn) G.push([x]);
+          else G[G.length - 1].push(x);
+        });
+        for (i = 0; i < G.length - 1; i++)
+          G[i].forEach(function (A) {
+            G[i + 1].forEach(function (Bq) {
+              var y1 = A.li * LH + LH / 2,
+                y2 = Bq.li * LH + LH / 2,
+                xa = A.xe,
+                xb = Bq.xs,
+                mx = Math.max(xa + 6, Math.min(xb, xa + 14));
+              h +=
+                '<path d="M' +
+                xa +
+                ' ' +
+                y1 +
+                ' L' +
+                mx +
+                ' ' +
+                y1 +
+                ' L' +
+                mx +
+                ' ' +
+                y2 +
+                ' L' +
+                Math.max(xb, mx) +
+                ' ' +
+                y2 +
+                '" fill="none" stroke="#ffd166" stroke-width="2"/><circle cx="' +
+                Math.max(xb, mx) +
+                '" cy="' +
+                y2 +
+                '" r="3" fill="#ffd166"/>';
+            });
+          });
+        sv.innerHTML = h;
+        var old = gt.querySelector('.gdue');
+        if (old) old.parentNode.removeChild(old);
+        var due = L.length && L[0].due;
+        if (due && gt._xOf) {
+          var x = 132 + gt._xOf(due.getTime()),
+            dv = document.createElement('div');
+          dv.className = 'gdue';
+          dv.style.left = x + 'px';
+          dv.innerHTML =
+            '<span>' +
+            esc(pcc) +
+            ' due ' +
+            due.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) +
+            '</span>';
+          gt.querySelector('.gin').appendChild(dv);
+        }
+      }
+      function gclX() {
+        var gt = $('gt');
+        if (!gt) return;
+        [].forEach.call(gt.querySelectorAll('.gbar'), function (b) {
+          if (!FQ || b.className.indexOf('hl') > -1) b.classList.remove('dim');
+        });
+        var sv = $('gsv');
+        if (sv) sv.innerHTML = '';
+        var o = gt.querySelector('.gdue');
+        if (o) o.parentNode.removeChild(o);
+      }
+      document.addEventListener('mouseover', function (e) {
+        if (drag || !isG() || STICK) return;
+        var b = e.target.closest && e.target.closest('.gbar');
+        if (b) ghl(b.getAttribute('data-pcc'));
+      });
+      document.addEventListener('mouseout', function (e) {
+        if (drag || !isG() || STICK) return;
+        var b = e.target.closest && e.target.closest('.gbar');
+        if (b) gcl();
+      });
+      function gMove(ev) {
+        var d = drag,
+          lanes = document.querySelectorAll('.glane'),
+          hit = null,
+          i;
+        for (i = 0; i < lanes.length; i++) {
+          var r = lanes[i].getBoundingClientRect();
+          lanes[i].classList.remove('over');
+          if (
+            ev.clientY >= r.top &&
+            ev.clientY <= r.bottom &&
+            (VIEW !== 'all' || lanes[i].getAttribute('data-w') === WC)
+          )
+            hit = lanes[i];
+        }
+        if (!hit) {
+          if (d.ph.parentNode) d.ph.parentNode.removeChild(d.ph);
+          d.to = null;
+          return;
+        }
+        hit.classList.add('over');
+        var cv = hit.querySelector('.gcv'),
+          cr = cv.getBoundingClientRect(),
+          bs = [].slice.call(cv.querySelectorAll('.gbar')).filter(function (x) {
+            return x !== d.el;
+          }),
+          idx = bs.length;
+        for (i = 0; i < bs.length; i++) {
+          var q = bs[i].getBoundingClientRect();
+          if (ev.clientX < q.left + q.width / 2) {
+            idx = i;
+            break;
+          }
+        }
+        var tn = hit.getAttribute('data-c'),
+          tc =
+            hit.getAttribute('data-uk') === '1'
+              ? D.unassigned
+              : D.machines.filter(function (m) {
+                  return m.name === tn;
+                })[0],
+          nl = 0;
+        if (!tc) return;
+        tc.items.forEach(function (x) {
+          if (x.locked && x.key !== d.k) nl++;
+        });
+        if (idx < nl) idx = nl;
+        var px =
+          idx < bs.length
+            ? bs[idx].getBoundingClientRect().left - cr.left - 3
+            : bs.length
+              ? bs[bs.length - 1].getBoundingClientRect().right - cr.left + 2
+              : 2;
+        d.ph.className = 'gph';
+        d.ph.style.left = Math.max(0, px) + 'px';
+        cv.appendChild(d.ph);
+        d.to = tc;
+        d.idx = idx;
+      }
+      function vctl() {
+        $('vwb').innerHTML =
+          '<button class="dc' +
+          (VIEW === 'gantt' ? ' on' : '') +
+          '" onclick="setView(\'gantt\')">Gantt</button><button class="dc' +
+          (VIEW === 'cards' ? ' on' : '') +
+          '" onclick="setView(\'cards\')">Cards</button>';
+        $('zmb').innerHTML = isG()
+          ? [
+              ['12 h', 12],
+              ['24 h', 24],
+              ['3 days', 72],
+              ['Week', 168],
+              ['2 weeks', 336]
+            ]
+              .map(function (z) {
+                return (
+                  '<button class="dc' +
+                  (ZH === z[1] ? ' on' : '') +
+                  '" onclick="setZ(' +
+                  z[1] +
+                  ')">' +
+                  z[0] +
+                  '</button>'
+                );
+              })
+              .join('') +
+            '<button class="dc" onclick="gPage(-1)">&#9664; Day</button><button class="dc" onclick="gToday()">Now</button><button class="dc" onclick="gPage(1)">Day &#9654;</button>' +
+            '<span class="sep"></span>' +
+            [
+              ['Large', 'L'],
+              ['Medium', 'M'],
+              ['Small', 'S']
+            ]
+              .map(function (z) {
+                return (
+                  '<button class="dc' +
+                  (DENS === z[1] ? ' on' : '') +
+                  '" onclick="setDens(\'' +
+                  z[1] +
+                  '\')">' +
+                  z[0] +
+                  '</button>'
+                );
+              })
+              .join('') +
+            (VIEW === 'all'
+              ? '<button class="dc' +
+                (HE ? ' on' : '') +
+                '" onclick="HE=!HE;try{localStorage.setItem(\'schHE\',HE?1:0)}catch(e){}vctl();gdraw(true)">' +
+                (HE ? 'Empty machines hidden' : 'Hide empty machines') +
+                '</button>'
+              : '') +
+            '<button class="dc" id="hq" onclick="toggleHint()" title="How this works">?</button>'
+          : '';
+        if (!isG())
+          $('zmb').innerHTML =
+            '<span class="mu" style="margin-right:6px">Show work starting in:</span>' +
+            [
+              ['All', 0],
+              ['Today', 24],
+              ['3 days', 72],
+              ['Week', 168],
+              ['2 weeks', 336],
+              ['4 weeks', 672]
+            ]
+              .map(function (z) {
+                return (
+                  '<button class="dc' +
+                  (CZ === z[1] ? ' on' : '') +
+                  '" onclick="setCZ(' +
+                  z[1] +
+                  ')">' +
+                  z[0] +
+                  '</button>'
+                );
+              })
+              .join('');
+        $('gdet').style.display = isG() ? '' : 'none';
+        $('gleg').style.display = isG() ? 'flex' : 'none';
+        $('fq').style.display = '';
+        $('bd').style.display = isG() ? 'none' : '';
+        $('gt').style.display = isG() ? '' : 'none';
+        var h = $('hnt');
+        if (h)
+          h.innerHTML =
+            VIEW === 'all'
+              ? 'Every area and machine on one calendar; tap Mill, Lathe or Wire to show or hide an area. Point at or tap a bar: the whole route of that PCC lights up and the yellow line follows it from machine to machine (a machine fed by the one before it starts when the first part is done). Click a bar to keep its route lit; double-click it for the PCC overview (batches can be split there). Hold and drag a bar to move or reorder work inside its own area.'
+              : VIEW === 'gantt'
+                ? 'Cards sit on the calendar (week starts Mon 06:30, Tue-Thu 24 h, Fri to 13:00): an operation starts when its machine is free and the earlier operations of its PCC are done. Point at or tap a card and its details appear in the strip above. Each PCC has its own colour on the top edge of its card. Click a card to keep its route lit. Double-click for the PCC overview, or hold and drag to reorder or move machine. Green running · purple split · red edge late · amber due within 2 days.'
+                : 'Priority runs left to right: the first card is worked first. Click a card to light up the route of that PCC; double-click it for the overview, or press and hold and drag it along its machine or onto another machine. Green edge = running (locked) · amber = due within 2 days · red = will finish late.';
+      }
+      function setDens(d) {
+        DENS = d;
+        try {
+          localStorage.setItem('schDens', d);
+        } catch (e) {}
+        vctl();
+        if (D) gdraw(true);
+      }
+      function toggleHint() {
+        var h = document.querySelector('.hint');
+        if (h) h.classList.toggle('show');
+      }
+      function setView(v) {
+        VIEW = v;
+        STICK = '';
+        try {
+          localStorage.setItem('schView', v);
+        } catch (e) {}
+        vctl();
+        dcs();
+        status();
+        LASTG = '';
+        if (D) draw(true);
+      }
+      function setZ(z) {
+        var g = $('gt'),
+          c = g ? (g.scrollLeft + g.clientWidth / 2 - 132) / PXH : 0;
+        ZH = z;
+        try {
+          localStorage.setItem('schZ', z);
+        } catch (e) {}
+        vctl();
+        if (D) {
+          gdraw(true);
+          if (g) g.scrollLeft = Math.max(0, c * PXH + 132 - g.clientWidth / 2);
+        }
+      }
+      function gPo(po) {
+        var f = String(po).toLowerCase();
+        FQ = FQ === f ? '' : f;
+        $('fq').value = FQ ? po : '';
+        if (D) draw(true);
+      }
+      function gToday() {
+        var g = $('gt');
+        if (g) g.scrollLeft = Math.max(0, (g._nowx || 0) - 30);
+      }
+      function gPage(dir) {
+        var g = $('gt');
+        if (!g || !g._days) return;
+        var L = g._days,
+          x = g.scrollLeft + 2,
+          i = 0;
+        for (var k = 0; k < L.length; k++) if (L[k] <= x + 4) i = k;
+        if (dir > 0) i = Math.min(L.length - 1, i + 1);
+        else if (L[i] >= x - 4) i = Math.max(0, i - 1);
+        g.scrollLeft = L[i];
+      }
+      document.addEventListener('mouseover', function (e) {
+        var b = e.target.closest && e.target.closest('.gbar');
+        if (!b || !isG()) return;
+        var t = (b.getAttribute('title') || '').split('\n'),
+          el = $('gdet');
+        if (!el || !t[0]) return;
+        el.innerHTML = '<b>' + esc(t[0]) + '</b><br>' + t.slice(1).map(esc).join(' &nbsp;·&nbsp; ');
+      });
+      document.addEventListener(
+        'touchstart',
+        function (e) {
+          var b = e.target.closest && e.target.closest('.gbar');
+          if (!b || !isG()) return;
+          var t = (b.getAttribute('title') || '').split('\n'),
+            el = $('gdet');
+          if (el && t[0])
+            el.innerHTML = '<b>' + esc(t[0]) + '</b><br>' + t.slice(1).map(esc).join(' &nbsp;·&nbsp; ');
+        },
+        { passive: true }
+      );
+
+      /* ---- PCC overview ---- */
+      var OV = null,
+        OVP = 50,
+        OVM = '';
+      function openOv(key) {
+        var p = key.split('|');
+        OV = { pcc: p[0], rn: +p[1], d: null };
+        OVM = '';
+        OVS = false;
+        OVP = 50;
+        $('ov').style.display = 'flex';
+        $('ovb').innerHTML = '<div class="empty" style="padding:30px">Loading ' + esc(p[0]) + ' …</div>';
+        fetch('/api/pcc?pcc=' + encodeURIComponent(p[0]), { credentials: 'same-origin' })
+          .then(function (r) {
+            return r.json();
+          })
+          .then(function (j) {
+            if (!OV) return;
+            if (!j.ok) {
+              $('ovb').innerHTML =
+                '<div class="bx bad">' +
+                esc(j.err || 'Could not load') +
+                '</div><button class="dc" onclick="closeOv()">Close</button>';
+              return;
+            }
+            OV.d = j;
+            ovDraw();
+          })
+          .catch(function () {
+            $('ovb').innerHTML =
+              '<div class="bx bad">Server not reachable.</div><button class="dc" onclick="closeOv()">Close</button>';
+          });
+      }
+      function closeOv() {
+        OV = null;
+        OVS = false;
+        $('ov').style.display = 'none';
+      }
+      function ovFocus(n) {
+        OV.rn = n;
+        OVM = '';
+        ovDraw();
+      }
+      function ovCtx(w, fn) {
+        if (!w || w === WC || !SVS[w]) return fn();
+        var sv = { WC: WC, SV: SV, DR: DR, D: D };
+        WC = w;
+        SV = SVS[w];
+        DR = drRead(w);
+        D = build();
+        try {
+          return fn();
+        } finally {
+          WC = sv.WC;
+          SV = sv.SV;
+          DR = sv.DR;
+          D = sv.D;
+        }
+      }
+      function ovWc() {
+        var o =
+          OV &&
+          OV.d &&
+          OV.d.ops.filter(function (x) {
+            return x.n === OV.rn;
+          })[0];
+        return o && o.wc;
+      }
+      function ovItem(rn) {
+        var r = null;
+        D.machines.concat([D.unassigned]).forEach(function (c) {
+          c.items.forEach(function (x) {
+            if (x.pcc === OV.pcc && x.rn === rn && x.status !== 'shared') r = { it: x, col: c };
+          });
+        });
+        return r;
+      }
+      var OVS = false;
+      function ovDraw() {
+        var d = OV.d,
+          ops = d.ops,
+          tot = 0,
+          cum = 0;
+        ops.forEach(function (o) {
+          tot += Math.max(o.h, 0.1);
+        });
+        var fo =
+          ops.filter(function (o) {
+            return o.n === OV.rn;
+          })[0] || ops[0];
+        OV.rn = fo.n;
+        var pc = encodeURIComponent(d.pcc);
+        var h =
+          '<div class="ovw"><button class="dc on ovx" onclick="closeOv()">Close</button><div class="ovl"><div class="ovth" onclick="openView(OV.pcc)"><i>No drawing yet</i><img src="/files/drawings/' +
+          pc +
+          '/p1.jpg" alt="" onload="this.parentNode.className=\'ovth ok\'" onerror="this.style.display=\'none\'"><span class="ovz">Open drawing</span></div>' +
+          '<h2>' +
+          esc(d.pcc) +
+          '</h2><div class="ovp">' +
+          esc(d.part || '') +
+          '</div>' +
+          '<div class="ovk"><span>Part</span><b>' +
+          esc(d.pn || '-') +
+          (d.rev ? ' rev ' + esc(d.rev) : '') +
+          '</b><span>PO</span><b>' +
+          esc(d.po || '-') +
+          '</b><span>Customer</span><b>' +
+          esc(d.cust || '-') +
+          '</b><span>Quantity</span><b>' +
+          d.qty +
+          '</b><span>Due</span><b>' +
+          esc(d.due || '-') +
+          '</b></div>' +
+          '</div><div class="ovr">';
+        h += ovCtx(fo.wc, function () {
+          return ovBlock(fo);
+        });
+        h +=
+          '<table class="ovt"><tr><th>Op</th><th>Operation</th><th>Machine</th><th>Hrs</th><th>Status</th><th style="width:26%"></th></tr>';
+        ops.forEach(function (o) {
+          var cls = o.done ? 'd' : o.running ? 'r' : '',
+            mcn = o.mc || (o.floor ? 'no machine yet' : o.wc),
+            w = (Math.max(o.h, 0.1) / tot) * 100,
+            l = (cum / tot) * 100;
+          cum += Math.max(o.h, 0.1);
+          var chip = o.done
+            ? '<span class="sc ok">Done</span>'
+            : o.running
+              ? '<span class="sc go">Running · ' + esc(o.owners.join(', ')) + '</span>'
+              : !o.floor
+                ? '<span class="sc mu">Other area</span>'
+                : o.prog === 'active'
+                  ? '<span class="sc wa">Programming…</span>'
+                  : o.prog != null && o.prog !== 'done'
+                    ? '<span class="sc wa">Needs programming</span>'
+                    : '<span class="sc">Waiting</span>';
+          var made = o.made
+            ? ' <span class="mu2">' + o.made + ' made' + (o.scr ? ', ' + o.scr + ' scrap' : '') + '</span>'
+            : '';
+          h +=
+            '<tr class="' +
+            (o.n === OV.rn ? 'fo' : '') +
+            '" onclick="ovFocus(' +
+            o.n +
+            ')"><td><b>' +
+            o.n +
+            '</b></td><td>' +
+            esc(o.name) +
+            '</td><td>' +
+            esc(mcn) +
+            (o.helpers.length ? ' <span class="mu2">+ ' + esc(o.helpers.join(', ')) + '</span>' : '') +
+            '</td><td>' +
+            o.h +
+            '</td><td>' +
+            chip +
+            made +
+            '</td><td><div class="gb"><i class="' +
+            cls +
+            (o.n === OV.rn ? ' f' : '') +
+            '" style="left:' +
+            l +
+            '%;width:' +
+            w +
+            '%"></i></div></td></tr>';
+        });
+        h +=
+          '</table>' +
+          ovCtx(fo.wc, function () {
+            return ovSplit(fo);
+          }) +
+          '</div></div>';
+        $('ovb').innerHTML = h;
+      }
+      function ovBlock(o) {
+        var it = ovItem(o.n),
+          L = [],
+          ops = OV.d.ops;
+        if (o.done) return '<div class="bx ok"><b>OP ' + o.n + ' is finished.</b></div>';
+        if (o.running)
+          return (
+            '<div class="bx ok"><b>OP ' + o.n + ' is running</b> on ' + esc(o.owners.join(', ')) + '.</div>'
+          );
+        ops.forEach(function (p) {
+          if (p.n < o.n && !p.done)
+            L.push('OP ' + p.n + ' ' + esc(p.name) + ' not finished' + (p.running ? ' (running)' : ''));
+        });
+        if (o.floor && o.prog !== 'done')
+          L.push(esc(o.wc) + ' programming ' + (o.prog === 'active' ? 'in progress' : 'not done'));
+        if (it && it.it.startH > 0)
+          L.push(it.it.startH + ' h of work ahead on ' + esc(it.col.name || 'its machine'));
+        if (it && (!it.col.name || it.col === D.unassigned)) L.push('not on a machine yet: drag it onto one');
+        if (!L.length)
+          return (
+            '<div class="bx ok"><b>OP ' +
+            o.n +
+            ' is ready to start</b> on ' +
+            esc(it ? it.col.name : o.mc) +
+            '.</div>'
+          );
+        return '<div class="bx bad"><b>OP ' + o.n + ' is held up:</b> ' + L.join(' · ') + '</div>';
+      }
+      function ovSplit(o) {
+        if (o.done || !o.floor || !SVS[o.wc])
+          return (
+            '<div class="mu2" style="margin-top:8px">' +
+            (o.done
+              ? 'This operation is finished, so it cannot be split.'
+              : 'This operation is not on the shop floor, so it cannot be split here.') +
+            '</div>'
+          );
+        var it = ovItem(o.n),
+          main = it && it.it;
+        if (!main) return '';
+        var sp = main.split || [];
+        var cur = sp.length
+          ? '<span class="mu2" style="margin-left:10px">On ' +
+            esc(it.col.name) +
+            ' ' +
+            Math.round(
+              100 -
+                sp.reduce(function (z, q) {
+                  return z + q.pct;
+                }, 0)
+            ) +
+            '%' +
+            sp
+              .map(function (q) {
+                var lk = false;
+                D.machines.forEach(function (c) {
+                  c.items.forEach(function (x) {
+                    if (x.status === 'shared' && x.key === main.key && c.name === q.m) lk = x.locked;
+                  });
+                });
+                return (
+                  ' · ' +
+                  esc(q.m) +
+                  ' ' +
+                  q.pct +
+                  '%' +
+                  (lk
+                    ? ' (working)'
+                    : ' <a href="#" onclick="ovUn(\'' + esc(q.m) + '\');return false">remove</a>')
+                );
+              })
+              .join('') +
+            '</span>'
+          : '';
+        var h =
+          '<div style="margin-top:10px">' +
+          (window.RO
+            ? ''
+            : '<button class="dc' +
+              (OVS ? ' sel' : '') +
+              '" onclick="OVS=!OVS;ovDraw()">Split this batch' +
+              (OVS ? ' ▴' : ' ▾') +
+              '</button>') +
+          cur +
+          '</div>';
+        if (!OVS) return h;
+        var have = [it.col.name].concat(
+            sp.map(function (q) {
+              return q.m;
+            })
+          ),
+          cand = D.machines.filter(function (c) {
+            return have.indexOf(c.name) < 0;
+          });
+        if (!cand.length)
+          return h + '<div class="bx sp">Every machine in this area already has a share.</div>';
+        if (
+          !OVM ||
+          !cand.some(function (c) {
+            return c.name === OVM;
+          })
+        )
+          OVM = cand[0].name;
+        var tc = D.machines.filter(function (c) {
+            return c.name === OVM;
+          })[0],
+          tot0 = sp.reduce(function (z, q) {
+            return z + q.pct / 100;
+          }, 0),
+          fullH = main.remH / Math.max(0.05, 1 - tot0),
+          hh = Math.round(((fullH * OVP) / 100) * 100) / 100,
+          qs = tc.hours,
+          mainEnd = Math.round(fullH * (1 - tot0 - OVP / 100) * 100) / 100,
+          now = D.now;
+        h +=
+          '<div class="bx sp"><div>Send part of the ' +
+          main.qty +
+          ' parts to: ' +
+          cand
+            .map(function (c) {
+              return (
+                '<button class="dc' +
+                (OVM === c.name ? ' sel' : '') +
+                '" onclick="OVM=\'' +
+                esc(c.name) +
+                '\';ovDraw()">' +
+                esc(c.name) +
+                ' <span style="font-weight:400;font-size:12px">' +
+                (c.hours > 0 ? 'free in ' + c.hours + ' h' : 'free now') +
+                '</span></button>'
+              );
+            })
+            .join('') +
+          '</div>' +
+          '<div style="margin-top:4px">Share: ' +
+          [30, 40, 50, 60, 70]
+            .map(function (p) {
+              return (
+                '<button class="dc' +
+                (OVP === p ? ' sel' : '') +
+                '" onclick="OVP=' +
+                p +
+                ';ovDraw()">' +
+                p +
+                '%</button>'
+              );
+            })
+            .join('') +
+          '</div>' +
+          '<div style="margin:8px 0;color:#d6ccff"><b>' +
+          esc(OVM) +
+          '</b> takes about <b>' +
+          Math.round((main.qty * OVP) / 100) +
+          ' parts</b> (' +
+          hh +
+          ' h): starts ≈ ' +
+          fmt(finishAt(qs, now)) +
+          ', done ≈ ' +
+          fmt(finishAt(qs + hh, now)) +
+          '. <b>' +
+          esc(it.col.name) +
+          '</b> keeps the rest, done ≈ ' +
+          fmt(finishAt(main.startH + mainEnd, now)) +
+          '.</div>' +
+          '<button class="dc on" onclick="ovAdd()">Add split to the draft</button><span class="mu2"> Takes effect when you press Update schedule.</span></div>';
+        return h;
+      }
+      function ovAdd() {
+        ovCtx(ovWc(), function () {
+          var it = ovItem(OV.rn);
+          if (!it || !OVM) return;
+          var k = it.it.key + '|' + OVM;
+          delete DR.unsplit[k];
+          DR.splits[k] = OVP;
+          drSave();
+        });
+        D = build();
+        LASTG = '';
+        draw(true);
+        status();
+        dcs();
+        ovDraw();
+      }
+      function ovUn(m) {
+        ovCtx(ovWc(), function () {
+          var it = ovItem(OV.rn);
+          if (!it) return;
+          var k = it.it.key + '|' + m;
+          if (DR.splits[k]) delete DR.splits[k];
+          else DR.unsplit[k] = 1;
+          drSave();
+        });
+        D = build();
+        LASTG = '';
+        draw(true);
+        status();
+        dcs();
+        ovDraw();
+      }
+      /* ---- drawing viewer ---- */
+      var VW = { n: 0, i: 1, pcc: '' };
+      function openView(pcc) {
+        fetch('/api/uploads?pcc=' + encodeURIComponent(pcc), { credentials: 'same-origin' })
+          .then(function (r) {
+            return r.json();
+          })
+          .then(function (u) {
+            var n = (u.drawing && u.drawing.pages) || 0;
+            VW = { n: n, i: 1, pcc: pcc };
+            $('vtt').textContent = pcc + (u.drawing && u.drawing.origName ? ' · ' + u.drawing.origName : '');
+            $('vw').style.display = 'flex';
+            showPg();
+          });
+      }
+      function showPg() {
+        var b = $('vb');
+        if (!VW.n) {
+          b.innerHTML =
+            '<div class="empty" style="padding:60px;font-size:20px">No drawing uploaded for ' +
+            esc(VW.pcc) +
+            ' yet.</div>';
+          $('vpg').textContent = '';
+          return;
+        }
+        $('vpg').textContent = 'page ' + VW.i + ' of ' + VW.n;
+        b.innerHTML =
+          '<img src="/files/drawings/' + encodeURIComponent(VW.pcc) + '/p' + VW.i + '.jpg" alt="">';
+      }
+      function closeV() {
+        $('vw').style.display = 'none';
+      }
+      $('vp').onclick = function () {
+        if (VW.i > 1) {
+          VW.i--;
+          showPg();
+        }
+      };
+      $('vn').onclick = function () {
+        if (VW.i < VW.n) {
+          VW.i++;
+          showPg();
+        }
+      };
+      $('vx').onclick = closeV;
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          if ($('vw').style.display === 'flex') closeV();
+          else closeOv();
+        }
+      });
+      var _gcl = gclX;
+      function gcl() {
+        _gcl();
+        if (STICK && !drag) applyRoute();
+      }
+      var _gd = gdraw;
+      gdraw = function (f) {
+        _gd(f);
+        applyRoute();
+      };
+      var _dr = draw;
+      draw = function (f) {
+        _dr(f);
+        if (!isG()) applyRoute();
+      };
+      vctl();
+      dcs();
+      (function () {
+        var w = 'Mill';
+        try {
+          w = localStorage.getItem('schWc') || 'Mill';
+        } catch (e) {}
+        if (['Mill', 'Lathe', 'Wire'].indexOf(w) < 0) w = 'Mill';
+        pick(w);
+        setInterval(function () {
+          if ($('vw').style.display !== 'flex' && $('ov').style.display !== 'flex') load();
+        }, 5000);
+        window.addEventListener('resize', function () {
+          if (D) draw(true);
+        });
+      })();
+    </script>
+    <script src="/awake.js"></script>
+    <script src="/gear.js"></script>
+  </body>
+</html>

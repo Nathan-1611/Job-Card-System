@@ -1,0 +1,800 @@
+<!doctype html>
+<!-- PAGE: Screen messages to stations.
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Screen messages</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #070b14;
+        color: #e8eef7;
+        font-family: Arial, Helvetica, sans-serif;
+        height: 100%;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        padding: 8px 16px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        flex: none;
+      }
+      .bar h1 {
+        font-size: 20px;
+        margin: 0 16px 0 0;
+      }
+      .mu {
+        color: #8da2bd;
+        font-size: 13px;
+      }
+      .tabs {
+        display: flex;
+        padding: 10px 18px 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        flex: none;
+      }
+      .tab {
+        background: transparent;
+        color: #aebbd0;
+        border: 0;
+        border-bottom: 3px solid transparent;
+        font: inherit;
+        font-weight: 700;
+        font-size: 16px;
+        padding: 8px 16px;
+        cursor: pointer;
+      }
+      .tab.on {
+        color: #fff;
+        border-bottom-color: #3da5ff;
+      }
+      .tab small {
+        color: #8da2bd;
+        font-weight: 400;
+        margin-left: 6px;
+      }
+      .wrap {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 14px 18px;
+        max-width: 1150px;
+      }
+      .card {
+        background: #0d1423;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin-bottom: 14px;
+      }
+      .card h2 {
+        font-size: 16px;
+        margin: 0 0 8px;
+      }
+      label {
+        display: block;
+        font-size: 12px;
+        color: #8da2bd;
+        margin: 8px 0 3px;
+      }
+      input,
+      textarea,
+      select {
+        background: rgba(255, 255, 255, 0.07);
+        border: 2px solid rgba(255, 255, 255, 0.25);
+        color: #e8eef7;
+        border-radius: 8px;
+        padding: 9px 11px;
+        font: inherit;
+        font-size: 16px;
+        outline: none;
+        box-sizing: border-box;
+        color-scheme: dark;
+      }
+      select option {
+        background: #0d1423;
+      }
+      input:focus,
+      textarea:focus,
+      select:focus {
+        border-color: #3da5ff;
+      }
+      textarea {
+        width: 100%;
+        min-height: 84px;
+        resize: vertical;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+      }
+      .row > div {
+        margin-right: 12px;
+      }
+      .b {
+        background: #3da5ff;
+        color: #06101f;
+        border: 0;
+        border-radius: 8px;
+        padding: 10px 18px;
+        font: inherit;
+        font-weight: 700;
+        font-size: 15px;
+        cursor: pointer;
+      }
+      .b.g {
+        background: transparent;
+        color: #fff;
+        border: 2px solid rgba(255, 255, 255, 0.4);
+        padding: 5px 12px;
+        font-size: 13px;
+      }
+      .b.r {
+        background: transparent;
+        color: #ff8f86;
+        border: 2px solid rgba(255, 143, 134, 0.5);
+        padding: 5px 12px;
+        font-size: 13px;
+      }
+      .msg {
+        margin-top: 8px;
+        font-size: 14px;
+        min-height: 18px;
+      }
+      .msg.e {
+        color: #ff8f86;
+      }
+      .msg.o {
+        color: #8fe0b4;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 15px;
+      }
+      th {
+        text-align: left;
+        color: #8da2bd;
+        font-size: 12px;
+        font-weight: 400;
+        padding: 4px 8px;
+      }
+      td {
+        padding: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        vertical-align: middle;
+      }
+      tr.off td.t {
+        opacity: 0.45;
+      }
+      td.act {
+        white-space: nowrap;
+        text-align: right;
+      }
+      td.act .b {
+        margin-left: 6px;
+      }
+      .tag {
+        display: inline-block;
+        border-radius: 10px;
+        padding: 2px 9px;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .tag.on {
+        background: rgba(46, 164, 79, 0.25);
+        color: #8fe0b4;
+      }
+      .tag.off {
+        background: rgba(255, 255, 255, 0.1);
+        color: #aebbd0;
+      }
+      .tag.soon {
+        background: rgba(255, 210, 122, 0.2);
+        color: #ffd27a;
+      }
+      .thumb {
+        width: 84px;
+        height: 54px;
+        object-fit: cover;
+        border-radius: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        display: block;
+      }
+      .prev {
+        background: #03060c;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 10px;
+        min-height: 170px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 16px;
+        margin-top: 10px;
+      }
+      .pl {
+        font-size: 11px;
+        letter-spacing: 0.35em;
+        opacity: 0.8;
+        margin-bottom: 8px;
+      }
+      .hide {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <h1>Screen messages</h1>
+      <span class="mu"
+        >Everything a resting floor screen shows: your notices, jokes, quizzes, facts and motivation. Changes
+        reach the screens within a few minutes.</span
+      >
+    </div>
+    <div class="tabs">
+      <button class="tab on" data-t="comms">Notices<small id="n_comms"></small></button
+      ><button class="tab" data-t="jokes">Jokes and quizzes<small id="n_jokes"></small></button
+      ><button class="tab" data-t="moti">Motivation and facts<small id="n_moti"></small></button>
+    </div>
+    <div class="wrap" id="w"></div>
+    <script>
+      var D = { comms: [], slides: [], today: '' },
+        TAB = 'comms',
+        ED = null,
+        MSG = '',
+        MSGC = 'o';
+      function $(i) {
+        return document.getElementById(i);
+      }
+      function el(t, c, x) {
+        var e = document.createElement(t);
+        if (c) e.className = c;
+        if (x != null) e.textContent = x;
+        return e;
+      }
+      function api(m, u, b, cb, raw) {
+        var x = new XMLHttpRequest();
+        x.open(m, u);
+        if (b && !raw) x.setRequestHeader('Content-Type', 'application/json');
+        x.onload = function () {
+          var j = {};
+          try {
+            j = JSON.parse(x.responseText);
+          } catch (e) {}
+          if (x.status === 401) {
+            location.reload();
+            return;
+          }
+          cb(j);
+        };
+        x.onerror = function () {
+          cb({ ok: false, err: 'Server not reachable' });
+        };
+        x.send(b ? (raw ? b : JSON.stringify(b)) : null);
+      }
+      function load() {
+        api('GET', '/api/saver-admin', null, function (j) {
+          if (j.ok) {
+            D = j;
+            draw();
+          } else {
+            MSG = j.err || 'Could not load';
+            MSGC = 'e';
+            draw();
+          }
+        });
+      }
+      function say(m, c) {
+        MSG = m;
+        MSGC = c || 'o';
+        var e = $('msg');
+        if (e) {
+          e.textContent = m;
+          e.className = 'msg ' + MSGC;
+        }
+      }
+      function slidesOf(tab) {
+        return D.slides.filter(function (x) {
+          return tab === 'jokes' ? x.t === 'j' || x.t === 'q' : x.t === 'n' || x.t === 'f';
+        });
+      }
+      function commState(c) {
+        if (c.on === false) return ['off', 'Switched off'];
+        if (c.from && D.today < c.from) return ['soon', 'Starts ' + c.from];
+        if (c.to && D.today > c.to) return ['off', 'Ended ' + c.to];
+        return ['on', 'Showing now'];
+      }
+      function counts() {
+        var n = D.comms.filter(function (c) {
+          return commState(c)[0] === 'on';
+        }).length;
+        $('n_comms').textContent = ' (' + n + ' showing)';
+        $('n_jokes').textContent =
+          ' (' +
+          slidesOf('jokes').filter(function (x) {
+            return x.on !== false;
+          }).length +
+          ' on)';
+        $('n_moti').textContent =
+          ' (' +
+          slidesOf('moti').filter(function (x) {
+            return x.on !== false;
+          }).length +
+          ' on)';
+      }
+      function draw() {
+        counts();
+        var w = $('w');
+        w.innerHTML = '';
+        var t = document.querySelectorAll('.tab');
+        for (var i = 0; i < t.length; i++)
+          t[i].className = 'tab' + (t[i].getAttribute('data-t') === TAB ? ' on' : '');
+        if (TAB === 'comms') drawComms(w);
+        else drawSlides(w);
+        var m = el('div', 'msg ' + MSGC, MSG);
+        m.id = 'msg';
+        w.appendChild(m);
+      }
+      function post(o, done) {
+        api('POST', '/api/saver-admin', o, function (j) {
+          if (!j.ok) {
+            say(j.err || 'Not saved', 'e');
+            return;
+          }
+          load();
+          if (done) done(j);
+        });
+      }
+
+      /* ---------- notices ---------- */
+      function drawComms(w) {
+        var f = el('div', 'card');
+        f.appendChild(el('h2', '', ED && ED.id ? 'Edit this notice' : 'New notice'));
+        f.appendChild(
+          el(
+            'div',
+            'mu',
+            'A notice is shown on every resting screen, about three times as often as a joke. Use it for toolbox talks, safety alerts, birthdays, shutdown dates, anything the floor should see.'
+          )
+        );
+        var e = ED || { title: '', text: '', img: '', from: '', to: '', on: true };
+        var l1 = el('label', '', 'Heading');
+        f.appendChild(l1);
+        var ti = el('input');
+        ti.id = 'f_title';
+        ti.style.width = '100%';
+        ti.maxLength = 80;
+        ti.value = e.title || '';
+        ti.oninput = prev;
+        f.appendChild(ti);
+        f.appendChild(el('label', '', 'Message (optional)'));
+        var tx = el('textarea');
+        tx.id = 'f_text';
+        tx.maxLength = 600;
+        tx.value = e.text || '';
+        tx.oninput = prev;
+        f.appendChild(tx);
+        f.appendChild(el('label', '', 'Picture (optional: JPG, PNG or WEBP, up to 6 MB)'));
+        var pr = el('div', 'row');
+        var fi = el('input');
+        fi.type = 'file';
+        fi.id = 'f_file';
+        fi.accept = 'image/jpeg,image/png,image/webp';
+        fi.onchange = upl;
+        pr.appendChild(el('div', '')).appendChild(fi);
+        var th = el('div');
+        th.id = 'f_thumb';
+        pr.appendChild(th);
+        f.appendChild(pr);
+        var dr = el('div', 'row');
+        var d1 = el('div');
+        d1.appendChild(el('label', '', 'Show from (optional)'));
+        var a = el('input');
+        a.type = 'date';
+        a.id = 'f_from';
+        a.value = e.from || '';
+        d1.appendChild(a);
+        dr.appendChild(d1);
+        var d2 = el('div');
+        d2.appendChild(el('label', '', 'Show until (optional)'));
+        var b = el('input');
+        b.type = 'date';
+        b.id = 'f_to';
+        b.value = e.to || '';
+        d2.appendChild(b);
+        dr.appendChild(d2);
+        var d3 = el('div');
+        d3.appendChild(el('label', '', 'Switched on'));
+        var s = el('select');
+        s.id = 'f_on';
+        s.innerHTML = '<option value="1">On</option><option value="0">Off</option>';
+        s.value = e.on === false ? '0' : '1';
+        d3.appendChild(s);
+        dr.appendChild(d3);
+        f.appendChild(dr);
+        var pv = el('div', 'prev');
+        pv.id = 'f_prev';
+        f.appendChild(pv);
+        var br = el('div', 'row');
+        br.style.marginTop = '12px';
+        var sv = el('button', 'b', ED && ED.id ? 'Save changes' : 'Add this notice');
+        sv.onclick = saveC;
+        br.appendChild(el('div', '')).appendChild(sv);
+        if (ED) {
+          var cn = el('button', 'b g', 'Cancel');
+          cn.onclick = function () {
+            ED = null;
+            draw();
+          };
+          br.appendChild(el('div', '')).appendChild(cn);
+        }
+        f.appendChild(br);
+        w.appendChild(f);
+        thumb();
+        prev();
+        var c = el('div', 'card');
+        c.appendChild(el('h2', '', 'Notices (' + D.comms.length + ')'));
+        if (!D.comms.length) c.appendChild(el('div', 'mu', 'No notices yet. Add one above.'));
+        else {
+          var tb = el('table');
+          tb.innerHTML = '<tr><th></th><th>Notice</th><th>Dates</th><th>Status</th><th></th></tr>';
+          D.comms.forEach(function (n) {
+            var tr = el('tr', n.on === false ? 'off' : '');
+            var t0 = el('td');
+            if (n.img) {
+              var im = el('img', 'thumb');
+              im.src = '/saver/' + encodeURIComponent(n.img);
+              t0.appendChild(im);
+            }
+            tr.appendChild(t0);
+            var t1 = el('td', 't');
+            var h = el('div', '', n.title || '(no heading)');
+            h.style.fontWeight = '700';
+            t1.appendChild(h);
+            if (n.text) {
+              var sn = el('div', 'mu', n.text.length > 140 ? n.text.slice(0, 140) + '…' : n.text);
+              t1.appendChild(sn);
+            }
+            tr.appendChild(t1);
+            tr.appendChild(
+              el('td', 't', n.from || n.to ? (n.from || '…') + ' to ' + (n.to || '…') : 'Always')
+            );
+            var st = commState(n),
+              t3 = el('td');
+            t3.appendChild(el('span', 'tag ' + st[0], st[1]));
+            tr.appendChild(t3);
+            var t4 = el('td', 'act');
+            [
+              [
+                'Edit',
+                function () {
+                  ED = JSON.parse(JSON.stringify(n));
+                  draw();
+                  window.scrollTo(0, 0);
+                  $('w').scrollTop = 0;
+                },
+                'b g'
+              ],
+              [
+                n.on === false ? 'Switch on' : 'Switch off',
+                function () {
+                  var x = JSON.parse(JSON.stringify(n));
+                  x.on = n.on === false;
+                  post({ op: 'save', list: 'comms', id: n.id, item: x });
+                },
+                'b g'
+              ],
+              [
+                'Remove',
+                function () {
+                  if (confirm('Remove this notice from the screens for good?'))
+                    post({ op: 'remove', list: 'comms', id: n.id }, function () {
+                      say('Removed.');
+                    });
+                },
+                'b r'
+              ]
+            ].forEach(function (z) {
+              var bt = el('button', z[2], z[0]);
+              bt.onclick = z[1];
+              t4.appendChild(bt);
+            });
+            tr.appendChild(t4);
+            tb.appendChild(tr);
+          });
+          c.appendChild(tb);
+        }
+        w.appendChild(c);
+      }
+      function thumb() {
+        var t = $('f_thumb');
+        if (!t) return;
+        t.innerHTML = '';
+        if (ED && ED.img) {
+          var im = el('img', 'thumb');
+          im.src = '/saver/' + encodeURIComponent(ED.img);
+          t.appendChild(im);
+          var rm = el('button', 'b r', 'Remove picture');
+          rm.style.marginTop = '6px';
+          rm.onclick = function () {
+            ED.img = '';
+            thumb();
+            prev();
+          };
+          t.appendChild(rm);
+        }
+      }
+      function ensureED() {
+        if (!ED) ED = { title: '', text: '', img: '', from: '', to: '', on: true };
+      }
+      function upl() {
+        var f = $('f_file').files[0];
+        if (!f) return;
+        if (f.size > 6e6) {
+          say('That picture is over 6 MB.', 'e');
+          return;
+        }
+        ensureED();
+        say('Uploading the picture…', 'o');
+        var x = new XMLHttpRequest();
+        x.open('POST', '/api/saver-img');
+        x.setRequestHeader('Content-Type', f.type || 'application/octet-stream');
+        x.onload = function () {
+          var j = {};
+          try {
+            j = JSON.parse(x.responseText);
+          } catch (e) {}
+          if (x.status === 401) {
+            location.reload();
+            return;
+          }
+          if (j.ok) {
+            ED.title = $('f_title').value;
+            ED.text = $('f_text').value;
+            ED.from = $('f_from').value;
+            ED.to = $('f_to').value;
+            ED.on = $('f_on').value === '1';
+            ED.img = j.name;
+            draw();
+            say('Picture added. Press Save to keep the notice.', 'o');
+          } else say(j.err || 'Upload failed', 'e');
+        };
+        x.onerror = function () {
+          say('Server not reachable', 'e');
+        };
+        x.send(f);
+      }
+      function prev() {
+        var p = $('f_prev');
+        if (!p) return;
+        var ti = $('f_title').value,
+          tx = $('f_text').value;
+        p.innerHTML = '';
+        p.appendChild(el('div', 'pl', 'NOTICE')).style.color = '#ff9f6b';
+        if (ti) {
+          var h = el('div', '', ti);
+          h.style.cssText = 'font-size:26px;font-weight:700;color:#ffd27a';
+          p.appendChild(h);
+        }
+        if (tx) {
+          var t = el('div', '', tx);
+          t.style.cssText = 'font-size:16px;margin-top:8px;color:#dbe5f5;white-space:pre-line';
+          p.appendChild(t);
+        }
+        if (ED && ED.img) {
+          var im = el('img');
+          im.src = '/saver/' + encodeURIComponent(ED.img);
+          im.style.cssText = 'max-width:60%;max-height:160px;margin-top:10px;border-radius:6px';
+          p.appendChild(im);
+        }
+        if (!ti && !tx && !(ED && ED.img))
+          p.appendChild(el('div', 'mu', 'Preview: this is roughly how it looks on a resting screen.'));
+      }
+      function saveC() {
+        ensureED();
+        var it = {
+            title: $('f_title').value,
+            text: $('f_text').value,
+            img: ED.img || '',
+            from: $('f_from').value,
+            to: $('f_to').value,
+            on: $('f_on').value === '1'
+          },
+          id = ED.id || '';
+        post({ op: 'save', list: 'comms', id: id, item: it }, function () {
+          ED = null;
+          draw();
+          say(id ? 'Changes saved.' : 'Notice added. It shows on the screens within a few minutes.');
+        });
+      }
+
+      /* ---------- jokes, quizzes, facts, motivation ---------- */
+      function drawSlides(w) {
+        var jk = TAB === 'jokes',
+          e = ED || { t: jk ? 'j' : 'n', a: '', b: '', on: true };
+        var f = el('div', 'card');
+        f.appendChild(
+          el(
+            'h2',
+            '',
+            ED && ED.id ? 'Edit this line' : jk ? 'Add a joke or quiz' : 'Add motivation or a fact'
+          )
+        );
+        f.appendChild(
+          el(
+            'div',
+            'mu',
+            jk
+              ? 'A joke or quiz shows the first line, then the answer after a few seconds.'
+              : 'Motivation and reminders show a heading and a line. A fact is shown as "Did you know?" style text.'
+          )
+        );
+        var r = el('div', 'row');
+        var d1 = el('div');
+        d1.appendChild(el('label', '', 'Type'));
+        var s = el('select');
+        s.id = 's_t';
+        s.innerHTML = jk
+          ? '<option value="j">Joke</option><option value="q">Quiz</option>'
+          : '<option value="n">Motivation / reminder</option><option value="f">Fact</option>';
+        s.value = e.t;
+        d1.appendChild(s);
+        r.appendChild(d1);
+        var d2 = el('div');
+        d2.appendChild(el('label', '', 'Switched on'));
+        var o = el('select');
+        o.id = 's_on';
+        o.innerHTML = '<option value="1">On</option><option value="0">Off</option>';
+        o.value = e.on === false ? '0' : '1';
+        d2.appendChild(o);
+        r.appendChild(d2);
+        f.appendChild(r);
+        f.appendChild(el('label', '', jk ? 'Joke or question (first line)' : 'Heading'));
+        var a = el('input');
+        a.id = 's_a';
+        a.style.width = '100%';
+        a.maxLength = 200;
+        a.value = e.a || '';
+        f.appendChild(a);
+        f.appendChild(el('label', '', jk ? 'Answer / punch line' : 'Message'));
+        var b = el('textarea');
+        b.id = 's_b';
+        b.maxLength = 400;
+        b.value = e.b || '';
+        f.appendChild(b);
+        var br = el('div', 'row');
+        br.style.marginTop = '12px';
+        var sv = el('button', 'b', ED && ED.id ? 'Save changes' : 'Add');
+        sv.onclick = saveS;
+        br.appendChild(el('div', '')).appendChild(sv);
+        if (ED) {
+          var cn = el('button', 'b g', 'Cancel');
+          cn.onclick = function () {
+            ED = null;
+            draw();
+          };
+          br.appendChild(el('div', '')).appendChild(cn);
+        }
+        f.appendChild(br);
+        w.appendChild(f);
+        var L = slidesOf(TAB),
+          c = el('div', 'card'),
+          hd = el('div', 'row');
+        hd.style.justifyContent = 'space-between';
+        hd.style.alignItems = 'center';
+        hd.appendChild(
+          el('h2', '', (jk ? 'Jokes and quizzes' : 'Motivation and facts') + ' (' + L.length + ')')
+        );
+        var rs = el('button', 'b g', 'Restore all original lines');
+        rs.title = 'Puts back the built-in jokes, quizzes, facts and reminders and removes your own';
+        rs.onclick = function () {
+          if (
+            confirm(
+              'Put back the original built-in lines? This removes every line you added or edited on BOTH tabs.'
+            )
+          )
+            post({ op: 'reset', list: 'slides' }, function () {
+              say('Original lines restored.');
+            });
+        };
+        hd.appendChild(rs);
+        c.appendChild(hd);
+        var tb = el('table');
+        tb.innerHTML = '<tr><th>Type</th><th>Line</th><th>Status</th><th></th></tr>';
+        var nm = { j: 'Joke', q: 'Quiz', f: 'Fact', n: 'Motivation' };
+        L.forEach(function (n) {
+          var tr = el('tr', n.on === false ? 'off' : '');
+          tr.appendChild(el('td', 't', nm[n.t] || n.t));
+          var t1 = el('td', 't');
+          var h = el('div', '', n.a);
+          h.style.fontWeight = '700';
+          t1.appendChild(h);
+          if (n.b) t1.appendChild(el('div', 'mu', n.b));
+          tr.appendChild(t1);
+          var t3 = el('td');
+          t3.appendChild(el('span', 'tag ' + (n.on === false ? 'off' : 'on'), n.on === false ? 'Off' : 'On'));
+          tr.appendChild(t3);
+          var t4 = el('td', 'act');
+          [
+            [
+              'Edit',
+              function () {
+                ED = JSON.parse(JSON.stringify(n));
+                draw();
+                $('w').scrollTop = 0;
+              },
+              'b g'
+            ],
+            [
+              n.on === false ? 'Switch on' : 'Switch off',
+              function () {
+                var x = JSON.parse(JSON.stringify(n));
+                x.on = n.on === false;
+                post({ op: 'save', list: 'slides', id: n.id, item: x });
+              },
+              'b g'
+            ],
+            [
+              'Remove',
+              function () {
+                if (confirm('Remove this line for good?'))
+                  post({ op: 'remove', list: 'slides', id: n.id }, function () {
+                    say('Removed.');
+                  });
+              },
+              'b r'
+            ]
+          ].forEach(function (z) {
+            var bt = el('button', z[2], z[0]);
+            bt.onclick = z[1];
+            t4.appendChild(bt);
+          });
+          tr.appendChild(t4);
+          tb.appendChild(tr);
+        });
+        c.appendChild(tb);
+        w.appendChild(c);
+      }
+      function saveS() {
+        var id = (ED && ED.id) || '';
+        post(
+          {
+            op: 'save',
+            list: 'slides',
+            id: id,
+            item: { t: $('s_t').value, a: $('s_a').value, b: $('s_b').value, on: $('s_on').value === '1' }
+          },
+          function () {
+            ED = null;
+            draw();
+            say(id ? 'Changes saved.' : 'Added.');
+          }
+        );
+      }
+
+      var T = document.querySelectorAll('.tab');
+      for (var i = 0; i < T.length; i++)
+        T[i].onclick = function () {
+          TAB = this.getAttribute('data-t');
+          ED = null;
+          MSG = '';
+          draw();
+        };
+      load();
+    </script>
+    <script src="/calendar.js"></script>
+    <script src="/awake.js"></script>
+    <script src="/gear.js"></script>
+  </body>
+</html>

@@ -1,0 +1,79 @@
+{
+  "_read_me": "Cutting data and machine limits for quoteplan.py. Every number is a STARTING VALUE: tune it to your own tools and machines, then tune 'calibration' per machine group from real timer hours. Carbide tools, flood coolant. Speeds in m/min, feeds in mm/tooth (milling, quoted for a 10 mm tool and scaled by diameter) or mm/rev (drilling, per mm of drill diameter).",
+
+  "materials": {
+    "AL6061":  {"names": "6061|6082|aluminium|aluminum|alu|al ", "density": 2.70, "rPerKg": 95,   "vc": 350, "fz10": 0.08,  "ae": 0.25, "ap": 2.0, "kc": 800,  "vcDrill": 120, "fDrill": 0.022, "vcTap": 25, "vcTurn": 400, "fTurn": 0.25, "apTurn": 3.0, "sawMm2Min": 3500, "threadmill": false},
+    "AL7075":  {"names": "7075|7050|2024",                      "density": 2.81, "rPerKg": 160,  "vc": 330, "fz10": 0.075, "ae": 0.25, "ap": 2.0, "kc": 850,  "vcDrill": 110, "fDrill": 0.022, "vcTap": 25, "vcTurn": 380, "fTurn": 0.25, "apTurn": 3.0, "sawMm2Min": 3000, "threadmill": false},
+    "BRASS":   {"names": "brass|CZ121|bronze",                  "density": 8.50, "rPerKg": 170,  "vc": 220, "fz10": 0.06,  "ae": 0.20, "ap": 1.5, "kc": 900,  "vcDrill": 90,  "fDrill": 0.02,  "vcTap": 20, "vcTurn": 250, "fTurn": 0.2,  "apTurn": 2.5, "sawMm2Min": 2500, "threadmill": false},
+    "POM":     {"names": "acetal|delrin|POM|nylon|PTFE|teflon|UHMW", "density": 1.41, "rPerKg": 130, "vc": 300, "fz10": 0.10, "ae": 0.30, "ap": 2.0, "kc": 300, "vcDrill": 100, "fDrill": 0.03, "vcTap": 20, "vcTurn": 300, "fTurn": 0.25, "apTurn": 3.0, "sawMm2Min": 5000, "threadmill": false},
+    "PEEK":    {"names": "PEEK|PEI|ultem",                      "density": 1.32, "rPerKg": 3500, "vc": 200, "fz10": 0.06,  "ae": 0.20, "ap": 1.5, "kc": 400,  "vcDrill": 80,  "fDrill": 0.02,  "vcTap": 15, "vcTurn": 200, "fTurn": 0.15, "apTurn": 2.0, "sawMm2Min": 3500, "threadmill": false},
+    "MILD":    {"names": "EN8|EN3|1018|1020|1045|mild steel|S355|C45", "density": 7.85, "rPerKg": 32, "vc": 180, "fz10": 0.05, "ae": 0.12, "ap": 2.0, "kc": 2000, "vcDrill": 80, "fDrill": 0.018, "vcTap": 12, "vcTurn": 220, "fTurn": 0.25, "apTurn": 2.5, "sawMm2Min": 900, "threadmill": false},
+    "ALLOY":   {"names": "4140|EN19|4340|EN24|8620|EN36",       "density": 7.85, "rPerKg": 48,   "vc": 140, "fz10": 0.045, "ae": 0.10, "ap": 2.0, "kc": 2300, "vcDrill": 65,  "fDrill": 0.016, "vcTap": 10, "vcTurn": 180, "fTurn": 0.22, "apTurn": 2.0, "sawMm2Min": 700,  "threadmill": false},
+    "TOOLSTEEL": {"names": "P20|D2|H13|O1|1.2738|1.2379|tool steel", "density": 7.80, "rPerKg": 120, "vc": 110, "fz10": 0.04, "ae": 0.10, "ap": 1.5, "kc": 2500, "vcDrill": 50, "fDrill": 0.015, "vcTap": 8, "vcTurn": 150, "fTurn": 0.2, "apTurn": 2.0, "sawMm2Min": 600, "threadmill": true},
+    "SS304":   {"names": "304|316|303|stainless",               "density": 7.95, "rPerKg": 95,   "vc": 110, "fz10": 0.04,  "ae": 0.10, "ap": 1.5, "kc": 2500, "vcDrill": 45,  "fDrill": 0.015, "vcTap": 8,  "vcTurn": 160, "fTurn": 0.2,  "apTurn": 2.0, "sawMm2Min": 500,  "threadmill": true},
+    "SS174":   {"names": "17-4|17 4|630|15-5",                  "density": 7.80, "rPerKg": 170,  "vc": 90,  "fz10": 0.035, "ae": 0.08, "ap": 1.5, "kc": 2700, "vcDrill": 35,  "fDrill": 0.013, "vcTap": 6,  "vcTurn": 130, "fTurn": 0.18, "apTurn": 1.5, "sawMm2Min": 400,  "threadmill": true},
+    "TI64":    {"names": "Ti-6Al-4V|Ti6Al4V|titanium|grade 5|Ti64", "zRough": 5, "density": 4.43, "rPerKg": 900, "vc": 60, "fz10": 0.04, "ae": 0.08, "ap": 1.5, "kc": 2200, "vcDrill": 30, "fDrill": 0.012, "vcTap": 5, "vcTurn": 70, "fTurn": 0.15, "apTurn": 1.5, "sawMm2Min": 300, "threadmill": true},
+    "INCONEL": {"names": "inconel|718|625|nickel alloy",        "zRough": 5, "density": 8.19, "rPerKg": 1500, "vc": 30,  "fz10": 0.03,  "ae": 0.06, "ap": 1.0, "kc": 3300, "vcDrill": 15,  "fDrill": 0.01,  "vcTap": 3,  "vcTurn": 45, "fTurn": 0.12, "apTurn": 1.0, "sawMm2Min": 150,  "threadmill": true}
+  },
+
+  "machines": {
+    "_note": "One entry per machine group. 'codes' are the job-tracker machine codes. Spindle, power and travel are typical for the model: CHECK each against your own machine plate and options (e.g. Robodrill 10 000 vs 24 000 rpm).",
+    "RD3":  {"label": "Robodrill 3-axis",       "codes": ["M05"],             "kind": "mill", "axes": 3, "rpm": 10000, "kW": 11,   "feedMax": 30000, "rapidSec": 1.0, "toolChangeSec": 1.6, "taper": "BT30", "maxTool": 16, "faceMill": 20, "travel": [500, 400, 330], "rate": 758.32,  "probe": true},
+    "RD4":  {"label": "Robodrill 4-axis",       "codes": ["M08", "M10", "M11"], "kind": "mill", "axes": 4, "rpm": 10000, "kW": 11, "feedMax": 30000, "rapidSec": 1.0, "toolChangeSec": 1.6, "taper": "BT30", "maxTool": 16, "faceMill": 20, "travel": [300, 300, 250], "rate": 889.02,  "probe": true},
+    "RD5":  {"label": "Robodrill 5-axis",       "codes": ["M06", "M12"],      "kind": "mill", "axes": 5, "rpm": 10000, "kW": 11,   "feedMax": 30000, "rapidSec": 1.0, "toolChangeSec": 1.6, "taper": "BT30", "maxTool": 12, "faceMill": 16, "travel": [200, 200, 150], "rate": 1028.6,  "probe": true},
+    "TAK":  {"label": "Takumi VC1052",          "codes": ["M07", "M09"],      "kind": "mill", "axes": 3, "rpm": 10000, "kW": 15,   "feedMax": 20000, "rapidSec": 1.6, "toolChangeSec": 6.0, "taper": "BT40", "maxTool": 25, "faceMill": 50, "travel": [1000, 520, 500], "rate": 758.32, "probe": true},
+    "LEAD": {"label": "Leadwell V42",           "codes": ["M13"],             "kind": "mill", "axes": 3, "rpm": 8000,  "kW": 11,   "feedMax": 15000, "rapidSec": 1.8, "toolChangeSec": 7.0, "taper": "BT40", "maxTool": 25, "faceMill": 50, "travel": [1000, 420, 520], "rate": 758.32, "probe": false},
+    "KIT":  {"label": "Kitamura 5-axis",        "codes": ["M14"],             "kind": "mill", "axes": 5, "rpm": 15000, "kW": 18.5, "feedMax": 30000, "rapidSec": 1.2, "toolChangeSec": 4.0, "taper": "BT40", "maxTool": 20, "faceMill": 40, "travel": [350, 350, 300], "rate": 1412.1,  "probe": true},
+    "PUMA": {"label": "Puma 1500SY turn-mill",  "codes": ["L09", "L10"],      "kind": "lathe", "live": true,  "rpm": 6000, "kW": 15, "maxDia": 200, "barMax": 51, "maxLen": 300, "toolChangeSec": 1.5, "rate": 819.54},
+    "CNCL": {"label": "Colchester Tornado CNC lathe", "codes": ["L01", "L02", "L03"], "kind": "lathe", "live": false, "rpm": 4000, "kW": 11, "maxDia": 250, "barMax": 0, "maxLen": 400, "toolChangeSec": 2.0, "rate": 615.79},
+    "GTS":  {"label": "Goodway GTS-150 twin spindle", "codes": ["L11"],       "kind": "lathe", "live": true, "twin": true, "rpm": 6000, "kW": 11, "maxDia": 150, "barMax": 42, "maxLen": 200, "toolChangeSec": 1.0, "rate": 819.54}
+  },
+
+  "tools": {
+    "endmills": [2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25],
+    "drills": "every 0.1 mm from 1.0 to 14.0, then every 0.5 mm to 20.0",
+    "drillMax": 20,
+    "tapDrill": {"M3": [2.5, 0.5], "M4": [3.3, 0.7], "M5": [4.2, 0.8], "M6": [5.0, 1.0], "M8": [6.8, 1.25], "M10": [8.5, 1.5], "M12": [10.2, 1.75], "M14": [12.0, 2.0], "M16": [14.0, 2.0], "M20": [17.5, 2.5]},
+    "threadmillAbove": "M12",
+    "ballFinish": 6,
+    "scallopMm": 0.003
+  },
+
+  "shop": {
+    "stockAllowMm": 2.0,
+    "stockAllowTopMm": 1.5,
+    "plateThick": [3, 4, 5, 6, 8, 10, 12, 15, 16, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100, 120, 150],
+    "barDia": [6, 8, 10, 12, 13, 15, 16, 19, 20, 22, 25, 28, 30, 32, 35, 38, 40, 45, 50, 55, 60, 65, 70, 75, 80, 90, 100, 110, 120, 130, 140, 150, 160, 180, 200],
+    "partOffMm": 3.0,
+    "faceAllowMm": 1.0,
+    "faceApMm": 1.5,
+    "engagement": 0.55,
+    "powerUse": 0.7,
+    "airTime": 1.12,
+    "loadMinPerSetup": 1.0,
+    "probeMinPerSetup": 0.4,
+    "indexSec": 3,
+    "setupBaseMin": {"vice": 20, "4axis": 35, "5axis": 30, "lathe": 30},
+    "setupPerToolMin": 1.5,
+    "proveMin": 10,
+    "proveFracOfCycle": 0.5,
+    "sawHandlingMin": 1.0,
+    "deburrMinPerPart": 1.5,
+    "deburrPerHoleMin": 0.1,
+    "prog": {"baseH": 0.5, "perSetupH": 0.3, "perHoleGroupH": 0.05, "perFreeformCm2H": 0.002, "turnMillExtraH": 0.5}
+  },
+
+  "capabilities": {
+    "_note": "Machines that can do the same job. Their times are averaged, so the quote does not depend on which machine the job lands on. The routing line uses the cheapest machine of the group.",
+    "MILL3": {"label": "Milling 3-axis", "groups": ["RD3", "TAK", "LEAD"]},
+    "MILL4": {"label": "Milling 4-axis", "groups": ["RD4"]},
+    "MILL5": {"label": "Milling 5-axis", "groups": ["RD5", "KIT"]},
+    "TURN":  {"label": "Turning", "groups": ["CNCL"]},
+    "TURNMILL": {"label": "Turn-mill", "groups": ["PUMA", "GTS"]}
+  },
+
+  "calibration": {
+    "_note": "Multiply the computed cycle time per machine group. Set from real timer data: calibration = actual run minutes / planned run minutes over several jobs.",
+    "RD3": 1.0, "RD4": 1.0, "RD5": 1.0, "TAK": 1.0, "LEAD": 1.0, "KIT": 1.0, "PUMA": 1.0, "CNCL": 1.0, "GTS": 1.0
+  }
+}

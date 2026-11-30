@@ -1,0 +1,1550 @@
+<!doctype html>
+<!-- PAGE: QC size entry: measured values per balloon / serial at in-process and final inspection.
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+    <title>QC size entry</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      :root {
+        --bg: #070b14;
+        --card: #101a2c;
+        --ink: #e8eef7;
+        --mu: #8da2bd;
+        --ok: #27d17f;
+        --warn: #ffb020;
+        --bad: #ff5a4f;
+        --acc: #3da5ff;
+        --ln: rgba(255, 255, 255, 0.14);
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: Arial, Helvetica, sans-serif;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        border: 0;
+        border-radius: 12px;
+        background: #1b2a45;
+        padding: 0 14px;
+        cursor: pointer;
+      }
+      button:active {
+        filter: brightness(1.35);
+      }
+      #app {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
+      #top {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+        background: #0b1424;
+        border-bottom: 1px solid var(--ln);
+        min-height: 56px;
+      }
+      #top h1 {
+        font-size: 18px;
+        margin: 0;
+        white-space: nowrap;
+      }
+      #top .sp {
+        flex: 1;
+      }
+      #top button {
+        height: 42px;
+        font-size: 15px;
+      }
+      #chips {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--ln);
+        min-height: 54px;
+        -webkit-overflow-scrolling: touch;
+      }
+      .chip {
+        flex: 0 0 auto;
+        min-width: 50px;
+        height: 38px;
+        border: 2px solid var(--ln);
+        background: transparent;
+        font-weight: 700;
+        font-size: 16px;
+        padding: 0 8px;
+      }
+      .chip.done {
+        border-color: var(--ok);
+        color: var(--ok);
+      }
+      .chip.part {
+        border-color: var(--warn);
+        color: var(--warn);
+      }
+      .chip.bad {
+        border-color: var(--bad);
+        color: var(--bad);
+      }
+      .chip.on {
+        background: var(--acc);
+        border-color: var(--acc);
+        color: #06101f;
+      }
+      #main {
+        flex: 1;
+        display: flex;
+        min-height: 0;
+      }
+      #draw {
+        flex: 0 0 40%;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+      }
+      .crop {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        background: #fff;
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      .crop img {
+        position: absolute;
+        max-width: none;
+      }
+      .ring {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 70px;
+        height: 70px;
+        margin: -35px 0 0 -35px;
+        border: 4px solid #ff3b30;
+        border-radius: 50%;
+        box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.8);
+      }
+      .mini {
+        position: relative;
+        height: 150px;
+        background: #fff;
+        border-radius: 10px;
+        overflow: hidden;
+        text-align: center;
+      }
+      .mini img {
+        height: 100%;
+      }
+      .mini i {
+        position: absolute;
+        width: 14px;
+        height: 14px;
+        margin: -7px 0 0 -7px;
+        border-radius: 50%;
+        background: #ff3b30;
+        border: 2px solid #fff;
+      }
+      #side {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        padding: 10px 12px 10px 4px;
+        min-width: 0;
+      }
+      .dim {
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      .dim .no {
+        font-size: 30px;
+        font-weight: 700;
+        color: var(--warn);
+      }
+      .dim .tx {
+        font-size: 40px;
+        font-weight: 700;
+        line-height: 1.1;
+      }
+      .lim {
+        font-size: 20px;
+        color: var(--mu);
+        margin: 2px 0 8px;
+      }
+      .lim b {
+        color: var(--ink);
+      }
+      #sns {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+        gap: 8px;
+        overflow-y: auto;
+        max-height: 36vh;
+        padding: 2px;
+      }
+      .sn {
+        height: 68px;
+        border: 2px solid var(--ln);
+        background: var(--card);
+        text-align: left;
+        padding: 6px 10px;
+        position: relative;
+      }
+      .sn small {
+        display: block;
+        font-size: 13px;
+        color: var(--mu);
+      }
+      .sn b {
+        font-size: 22px;
+      }
+      .sn.ok {
+        border-color: var(--ok);
+      }
+      .sn.bad {
+        border-color: var(--bad);
+        background: #3a1713;
+      }
+      .sn.on {
+        border-color: var(--acc);
+        box-shadow: 0 0 0 3px rgba(61, 165, 255, 0.35);
+        background: #12304f;
+      }
+      .sn .mk {
+        position: absolute;
+        right: 8px;
+        top: 6px;
+        font-size: 22px;
+      }
+      #pad {
+        display: flex;
+        gap: 10px;
+        margin-top: auto;
+        padding-top: 8px;
+      }
+      #disp {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        gap: 6px;
+      }
+      #val {
+        height: 78px;
+        border: 3px solid var(--acc);
+        border-radius: 14px;
+        background: #0b1424;
+        font-size: 46px;
+        font-weight: 700;
+        text-align: right;
+        padding: 8px 16px;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      #val.empty {
+        color: #4a5d7a;
+        font-size: 26px;
+        padding-top: 22px;
+      }
+      #who {
+        font-size: 26px;
+        font-weight: 700;
+      }
+      #who small {
+        font-size: 15px;
+        color: var(--mu);
+        font-weight: 400;
+      }
+      .keys {
+        display: grid;
+        grid-template-columns: repeat(3, 92px);
+        grid-auto-rows: 66px;
+        gap: 8px;
+      }
+      .keys button {
+        font-size: 30px;
+        font-weight: 700;
+        background: #1b2a45;
+      }
+      .keys .go {
+        grid-column: 1/4;
+        background: var(--ok);
+        color: #04150c;
+        font-size: 26px;
+      }
+      .keys .go.dis {
+        background: #26412f;
+        color: #6b8f78;
+      }
+      .okno {
+        display: flex;
+        gap: 10px;
+        margin-top: auto;
+      }
+      .okno button {
+        flex: 1;
+        height: 96px;
+        font-size: 34px;
+        font-weight: 700;
+      }
+      .okno .y {
+        background: var(--ok);
+        color: #04150c;
+      }
+      .okno .n {
+        background: var(--bad);
+        color: #2a0501;
+      }
+      #modal {
+        position: fixed;
+        left: 0;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(3, 6, 12, 0.82);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 20;
+        padding: 16px;
+      }
+      #modal.on {
+        display: flex;
+      }
+      .mb {
+        background: #14233b;
+        border: 3px solid var(--warn);
+        border-radius: 18px;
+        max-width: 760px;
+        width: 100%;
+        padding: 20px 24px;
+      }
+      .mb.bad {
+        border-color: var(--bad);
+      }
+      .mb h2 {
+        margin: 0 0 8px;
+        font-size: 28px;
+      }
+      .mb p {
+        font-size: 20px;
+        line-height: 1.35;
+        margin: 6px 0;
+      }
+      .mb .row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 14px;
+      }
+      .mb .row button {
+        height: 68px;
+        font-size: 22px;
+        font-weight: 700;
+        flex: 1;
+        min-width: 200px;
+      }
+      .mb .big {
+        font-size: 56px;
+        font-weight: 700;
+        color: var(--warn);
+      }
+      .b-ok {
+        background: var(--ok) !important;
+        color: #04150c;
+      }
+      .b-bad {
+        background: var(--bad) !important;
+        color: #2a0501;
+      }
+      .b-acc {
+        background: var(--acc) !important;
+        color: #06101f;
+      }
+      #toast {
+        position: fixed;
+        left: 50%;
+        bottom: 14px;
+        transform: translateX(-50%);
+        background: #1b2a45;
+        border: 2px solid var(--acc);
+        border-radius: 12px;
+        padding: 12px 20px;
+        font-size: 20px;
+        display: none;
+        z-index: 30;
+      }
+      #toast.bad {
+        border-color: var(--bad);
+      }
+      .sum {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 17px;
+      }
+      .sum td,
+      .sum th {
+        padding: 5px 8px;
+        border-bottom: 1px solid var(--ln);
+        text-align: left;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div id="top">
+        <button id="back" onclick="goBack()">&#9664; QC screen</button>
+        <h1 id="ttl">QC size entry</h1>
+        <span class="sp"></span><span id="prog" style="font-size: 17px"></span
+        ><button id="rep" onclick="repOpen()">Inspection PDF</button>
+      </div>
+      <div id="chips"></div>
+      <div id="main">
+        <div id="draw"></div>
+        <div id="side"></div>
+      </div>
+    </div>
+    <div id="modal"></div>
+    <div id="toast"></div>
+    <script src="/spec.js"></script>
+    <script>
+      (function () {
+        var $ = function (i) {
+          return document.getElementById(i);
+        };
+        function esc(s) {
+          return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+          });
+        }
+        function xhr(m, u, b, cb) {
+          var x = new XMLHttpRequest();
+          x.open(m, u);
+          if (b) x.setRequestHeader('Content-Type', 'application/json');
+          x.onload = function () {
+            var r = null;
+            try {
+              r = JSON.parse(x.responseText);
+            } catch (e) {}
+            cb(r);
+          };
+          x.onerror = function () {
+            cb(null);
+          };
+          x.timeout = 15000;
+          x.ontimeout = x.onerror;
+          x.send(b ? JSON.stringify(b) : null);
+        }
+        var qs = {};
+        location.search
+          .replace('?', '')
+          .split('&')
+          .forEach(function (p) {
+            var k = p.split('=');
+            if (k[0]) qs[k[0]] = decodeURIComponent((k[1] || '').replace(/\+/g, ' '));
+          });
+        var PCC = qs.pcc || '',
+          BY = qs.by || '';
+        try {
+          if (BY) localStorage.setItem('qcby', BY);
+          else BY = localStorage.getItem('qcby') || '';
+        } catch (e) {}
+        var M = null,
+          cur = 0,
+          cs = null,
+          buf = '',
+          pend = null,
+          lastSaved = null,
+          orderBy = null,
+          sampleExtra = 0;
+        function num(s) {
+          return Spec.num(s);
+        }
+        function dec(s) {
+          var m = /\.(\d+)/.exec(String(s));
+          return m ? m[1].length : 0;
+        }
+        function fmt(x, d) {
+          return (+x).toFixed(Math.min(4, Math.max(0, d == null ? 2 : d)));
+        }
+        function limTxt(sp) {
+          return sp.kind === 'num'
+            ? (sp.max
+                ? 'max <b>' + fmt(sp.hi, sp.dec) + '</b>'
+                : '<b>' + fmt(sp.lo, sp.dec) + '</b> to <b>' + fmt(sp.hi, sp.dec) + '</b>') +
+                (sp.src === 'general'
+                  ? ' (general tolerance)'
+                  : sp.src === 'fit'
+                    ? ' (fit ' + esc(sp.fit) + ')'
+                    : '')
+            : 'check by eye or gauge: OK or NOK';
+        }
+        function toast(t, bad) {
+          var e = $('toast');
+          e.textContent = t;
+          e.className = bad ? 'bad' : '';
+          e.style.display = 'block';
+          clearTimeout(toast.h);
+          toast.h = setTimeout(function () {
+            e.style.display = 'none';
+          }, 3200);
+          if (bad && navigator.vibrate) navigator.vibrate(200);
+        }
+        function goBack() {
+          if (history.length > 1) history.back();
+          else location.href = '/';
+        }
+        window.goBack = goBack;
+
+        /* ---------- data ---------- */
+        function load(cb) {
+          xhr('GET', '/api/meas?pcc=' + encodeURIComponent(PCC), null, function (r) {
+            if (!r || !r.ok) {
+              if (!M)
+                $('side').innerHTML =
+                  '<div style="padding:30px;font-size:22px">Could not load this PCC. Check the connection and reload.</div>';
+              return;
+            }
+            var first = !M;
+            M = r;
+            M.items.sort(function (a, b) {
+              return a.no - b.no;
+            });
+            M.byNo = {};
+            M.items.forEach(function (i) {
+              M.byNo[i.no] = i;
+            });
+            var sc = {};
+            (M.scrapped || []).forEach(function (n) {
+              sc[n] = 1;
+            });
+            M.sn = [];
+            if (M.serial)
+              for (var i = 0; i < M.serial.qty; i++) {
+                var n = M.serial.start + i;
+                if (!sc[n]) M.sn.push(n);
+              }
+            if (first) {
+              var j = 0;
+              for (; j < M.items.length; j++) if (!dimDone(M.items[j])) break;
+              cur = j < M.items.length ? j : 0;
+              $('ttl').textContent = 'PCC ' + PCC + ' · size entry';
+            }
+            if (cb) cb(first);
+          });
+        }
+        function slist(it) {
+          /* serials to measure for this dimension: all of them, or the sample */
+          if (M.rec.mode === 'all') return M.sn;
+          var n = Math.min(M.sn.length, M.rec.n + sampleExtra),
+            sc = M.sn.map(function (s) {
+              var r = M.res[s] || {};
+              return { s: s, c: Object.keys(r).length };
+            });
+          sc.sort(function (a, b) {
+            return b.c - a.c || a.s - b.s;
+          });
+          return sc
+            .slice(0, n)
+            .map(function (x) {
+              return x.s;
+            })
+            .sort(function (a, b) {
+              return a - b;
+            });
+        }
+        function val(sn, no) {
+          var r = M.res[sn];
+          return r && r[no] ? r[no] : null;
+        }
+        function dimDone(it) {
+          var l = slist(it);
+          return (
+            l.length > 0 &&
+            l.every(function (s) {
+              return val(s, it.no);
+            })
+          );
+        }
+        function dimBad(it) {
+          return slist(it).some(function (s) {
+            var v = val(s, it.no);
+            return v && v.ok === false;
+          });
+        }
+        function firstOpen(it, from) {
+          var l = slist(it);
+          for (var i = 0; i < l.length; i++) {
+            var s = l[(i + (from || 0)) % l.length];
+            if (!val(s, it.no)) return s;
+          }
+          return null;
+        }
+
+        /* ---------- screens ---------- */
+        function paintChips() {
+          var h = '';
+          M.items.forEach(function (it, i) {
+            var l = slist(it),
+              n = l.filter(function (s) {
+                return val(s, it.no);
+              }).length,
+              c = dimBad(it) ? 'bad' : n === l.length && n ? 'done' : n ? 'part' : '';
+            h +=
+              '<button class="chip ' +
+              c +
+              (i === cur ? ' on' : '') +
+              '" data-i="' +
+              i +
+              '">' +
+              (it.crit ? '&#9733;' : '') +
+              it.no +
+              '</button>';
+          });
+          $('chips').innerHTML = h;
+          var on = $('chips').querySelector('.on');
+          if (on) $('chips').scrollLeft = on.offsetLeft - 120;
+          var tot = 0,
+            dn = 0;
+          M.items.forEach(function (it) {
+            var l = slist(it);
+            tot += l.length;
+            l.forEach(function (s) {
+              if (val(s, it.no)) dn++;
+            });
+          });
+          $('prog').innerHTML = '<b>' + dn + '</b> of ' + tot + ' entered';
+        }
+        var drawKey = '';
+        function paintDraw() {
+          var it = M.items[cur];
+          if (!it) return;
+          var k = it.no + '|' + it.pg;
+          if (k === drawKey) return;
+          drawKey = k;
+          var src = '/files/drawings/' + encodeURIComponent(PCC) + '/p' + it.pg + '.jpg';
+          $('draw').innerHTML =
+            '<div class="crop" id="crop"><img id="cimg" src="' +
+            src +
+            '" alt=""><div class="ring"></div></div><div class="mini"><img src="' +
+            src +
+            '" alt=""><i style="left:' +
+            it.fx * 100 +
+            '%;top:' +
+            it.fy * 100 +
+            '%"></i></div>';
+          var im = $('cimg');
+          function place() {
+            var c = $('crop'),
+              w = c.clientWidth * 2.6,
+              ar = im.naturalHeight / im.naturalWidth,
+              h = w * ar;
+            im.style.width = w + 'px';
+            im.style.left = c.clientWidth / 2 - it.fx * w + 'px';
+            im.style.top = c.clientHeight / 2 - it.fy * h + 'px';
+          }
+          if (im.complete && im.naturalWidth) place();
+          else im.onload = place;
+        }
+        function paintSide() {
+          var it = M.items[cur];
+          if (!it) return;
+          var sp = it.spec,
+            l = slist(it),
+            h = '';
+          h +=
+            '<div class="dim"><span class="no">' +
+            (it.crit ? '&#9733; ' : '') +
+            'Balloon ' +
+            it.no +
+            '</span><span class="tx">' +
+            esc(it.txt) +
+            '</span></div><div class="lim">Allowed: ' +
+            limTxt(sp) +
+            '</div><div id="sns">';
+          l.forEach(function (s) {
+            var v = val(s, it.no),
+              on = cs === s,
+              c = v ? (v.ok === false ? 'bad' : 'ok') : '';
+            h +=
+              '<button class="sn ' +
+              c +
+              (on ? ' on' : '') +
+              '" data-s="' +
+              s +
+              '"><small>SN</small><b>' +
+              s +
+              '</b>' +
+              (v
+                ? '<span class="mk" style="color:' +
+                  (v.ok === false ? 'var(--bad)' : 'var(--ok)') +
+                  '">' +
+                  (v.ok === false ? '&#10007;' : '&#10003;') +
+                  '</span><small style="position:absolute;right:8px;bottom:5px;font-size:16px;color:var(--ink)">' +
+                  (v.v != null ? fmt(v.v, sp.dec) : v.ok ? 'OK' : 'NOK') +
+                  '</small>'
+                : '') +
+              '</button>';
+          });
+          if (M.rec.mode !== 'all' && sampleExtra < M.sn.length - M.rec.n)
+            h +=
+              '<button class="sn" data-more="1" style="border-style:dashed"><small>more</small><b>+ part</b></button>';
+          h += '</div>';
+          if (cs == null) {
+            var done = l.every(function (s) {
+              return val(s, it.no);
+            });
+            h +=
+              '<div style="margin:auto;text-align:center"><div style="font-size:30px;font-weight:700;margin-bottom:10px">' +
+              (done ? 'Balloon ' + it.no + ' is complete' : 'Pick a serial number') +
+              '</div>' +
+              (done ? summ(it, l) : '') +
+              '<button class="b-acc" style="height:78px;font-size:26px;width:60%;margin-top:14px" id="nxt">' +
+              (cur < M.items.length - 1 ? 'Next dimension &#9654;' : 'Finish: review') +
+              '</button></div>';
+          } else if (sp.kind === 'num') {
+            var v0 = val(cs, it.no);
+            h +=
+              '<div id="pad"><div id="disp"><div id="who">Part <span style="color:var(--acc)">SN ' +
+              cs +
+              '</span> <small>' +
+              (v0
+                ? 'already entered: ' +
+                  (v0.v != null ? fmt(v0.v, sp.dec) : v0.ok ? 'OK' : 'NOK') +
+                  ' (typing replaces it)'
+                : 'in your hand now? check the number on the part') +
+              '</small></div><div id="val" class="' +
+              (buf ? '' : 'empty') +
+              '">' +
+              (buf ? esc(buf) : 'type the size you measure') +
+              '</div></div>' +
+              '<div class="keys">' +
+              ['7', '8', '9', '4', '5', '6', '1', '2', '3', '.', '0', '&#9003;']
+                .map(function (k) {
+                  return '<button data-k="' + k + '">' + k + '</button>';
+                })
+                .join('') +
+              '<button class="go ' +
+              (buf ? '' : 'dis') +
+              '" id="go">SAVE &#9654;</button></div></div>';
+          } else
+            h +=
+              '<div style="margin-top:10px;font-size:20px"><b>SN ' +
+              cs +
+              '</b>: does this part meet the drawing?</div><div class="okno"><button class="y" data-ok="1">OK</button><button class="n" data-ok="0">NOK</button></div>';
+          $('side').innerHTML = h;
+        }
+        function summ(it, l) {
+          var xs = [];
+          l.forEach(function (s) {
+            var v = val(s, it.no);
+            if (v && v.v != null) xs.push(v.v);
+          });
+          if (!xs.length) return '';
+          var mn = Math.min.apply(null, xs),
+            mx = Math.max.apply(null, xs),
+            d = it.spec.dec;
+          return (
+            '<div style="font-size:19px;color:var(--mu)">Smallest <b style="color:var(--ink)">' +
+            fmt(mn, d) +
+            '</b> &middot; largest <b style="color:var(--ink)">' +
+            fmt(mx, d) +
+            '</b> &middot; allowed ' +
+            limTxt(it.spec) +
+            '. Tap any serial above to correct a value.</div>'
+          );
+        }
+        function paint() {
+          if (!M) return;
+          paintChips();
+          paintDraw();
+          paintSide();
+        }
+        function selectDim(i, sn) {
+          cur = Math.max(0, Math.min(M.items.length - 1, i));
+          buf = '';
+          var it = M.items[cur];
+          cs = sn != null ? sn : firstOpen(it);
+          paint();
+        }
+
+        /* ---------- the checks ---------- */
+        function round(x, d) {
+          var f = Math.pow(10, Math.min(8, d));
+          return Math.round(x * f) / f;
+        }
+        function swaps(s) {
+          var a = s.split(''),
+            o = {};
+          for (var i = 0; i < a.length - 1; i++) {
+            if (a[i] === '.' || a[i + 1] === '.' || a[i] === a[i + 1]) continue;
+            var b = a.slice(),
+              t = b[i];
+            b[i] = b[i + 1];
+            b[i + 1] = t;
+            o[b.join('')] = 1;
+          }
+          return Object.keys(o);
+        }
+        function problems(s, it, sn) {
+          /* everything that makes a person look twice. Returns a list; the first one is asked first. */
+          var sp = it.spec,
+            x = num(s),
+            P = [];
+          if (isNaN(x)) return [{ k: 'bad', msg: 'That is not a number.' }];
+          var d = Math.max(sp.dec, 2),
+            inT = Spec.check(sp, x),
+            band = Math.max(sp.hi - sp.lo, 0.01),
+            far = Math.abs(x - sp.nom) > Math.max(0.25 * Math.abs(sp.nom), 20 * band);
+          if (!inT) {
+            var fx = [];
+            [10, 100, 0.1, 0.01].forEach(function (k) {
+              var y = round(x * k, d + 2);
+              if (Spec.check(sp, y))
+                fx.push({
+                  y: y,
+                  why:
+                    k > 1
+                      ? 'decimal point one or two places too far left'
+                      : 'decimal point one or two places too far right'
+                });
+            });
+            [25.4, 1 / 25.4].forEach(function (k) {
+              var y = round(x * k, d + 1);
+              if (
+                Spec.check(sp, y) &&
+                !fx.some(function (f) {
+                  return f.y === y;
+                })
+              )
+                fx.push({ y: y, why: k > 1 ? 'it looks like inches' : 'it looks like mm read as inches' });
+            });
+            swaps(s).forEach(function (t) {
+              var y = num(t);
+              if (
+                Spec.check(sp, y) &&
+                !fx.some(function (f) {
+                  return f.y === y;
+                })
+              )
+                fx.push({ y: y, s: t, why: 'two digits swapped' });
+            });
+            if (fx.length) P.push({ k: 'fix', fx: fx });
+            if (far) {
+              var o = M.items.filter(function (b) {
+                return b.no !== it.no && b.spec.kind === 'num' && Spec.check(b.spec, x);
+              });
+              if (o.length) P.push({ k: 'wrong', other: o[0] });
+            } else if (
+              Math.abs(x - sp.nom) > 2 * band &&
+              M.items.some(function (b) {
+                return b.no !== it.no && b.spec.kind === 'num' && Spec.check(b.spec, x);
+              })
+            )
+              P.push({
+                k: 'wrong',
+                other: M.items.filter(function (b) {
+                  return b.no !== it.no && b.spec.kind === 'num' && Spec.check(b.spec, x);
+                })[0]
+              });
+            if (
+              far &&
+              !P.some(function (p) {
+                return p.k === 'wrong' || p.k === 'fix';
+              })
+            )
+              P.push({ k: 'far' });
+          }
+          /* the same number again and again: copied instead of measured? (only for sizes read to 0.01 or finer) */
+          var l = slist(it),
+            same = 0;
+          if (sp.dec >= 2) {
+            for (var i = l.indexOf(sn) - 1; i >= 0; i--) {
+              var v = val(l[i], it.no);
+              if (v && v.v != null && Math.abs(v.v - x) < 1e-9) same++;
+              else break;
+            }
+            if (same >= 4 && !M['dup' + it.no]) P.push({ k: 'dup', n: same + 1 });
+          }
+          /* the same number was already typed for another size on this very part */
+          var r = M.res[sn] || {};
+          Object.keys(r).forEach(function (no) {
+            if (
+              +no === it.no ||
+              P.some(function (p) {
+                return p.k === 'same';
+              })
+            )
+              return;
+            var o = M.byNo[no],
+              v = r[no];
+            if (
+              o &&
+              v &&
+              v.v != null &&
+              Math.abs(v.v - x) < 1e-9 &&
+              o.spec.kind === 'num' &&
+              Math.abs(o.spec.nom - sp.nom) > Math.max(0.05 * sp.nom, band)
+            )
+              P.push({ k: 'same', other: o });
+          });
+          /* no decimals for a close tolerance */
+          if (sp.dec >= 2 && band < 0.1 && s.indexOf('.') < 0 && inT) P.push({ k: 'prec' });
+          return P;
+        }
+        function afterChecks(s, it, sn, flags) {
+          var x = num(s),
+            sp = it.spec;
+          if (
+            Spec.check(sp, x) === false &&
+            !(pend && pend.again && pend.it === it && pend.sn === sn && Math.abs(pend.x - x) < 1e-9)
+          ) {
+            /* out of tolerance: measure again and type it again. Same number twice = it is real. */
+            pend = { s: s, x: x, it: it, sn: sn, again: true, flags: flags };
+            var dv =
+              x > sp.hi
+                ? '+' + fmt(x - sp.hi, sp.dec + 1) + ' over the upper limit'
+                : '-' + fmt(sp.lo - x, sp.dec + 1) + ' under the lower limit';
+            return ask({
+              bad: 1,
+              h: 'Out of tolerance',
+              p:
+                '<div class="big">' +
+                esc(s) +
+                '</div><p>Balloon ' +
+                it.no +
+                ' on SN ' +
+                sn +
+                ': ' +
+                dv +
+                ' (' +
+                limTxt(sp) +
+                ').</p><p><b>Measure it once more</b>, then type the new reading. If it still reads the same, the part is recorded as a fail.</p>',
+              b: [
+                {
+                  t: 'Measure again',
+                  c: 'b-acc',
+                  f: function () {
+                    buf = '';
+                    pend.again = true;
+                    paint();
+                  }
+                },
+                {
+                  t: 'I typed the wrong thing',
+                  f: function () {
+                    buf = '';
+                    pend = null;
+                    paint();
+                  }
+                }
+              ]
+            });
+          }
+          pend = null;
+          send(
+            s,
+            it,
+            sn,
+            flags,
+            (flags || []).some(function (f) {
+              return /^(far-confirmed|wrongdim-ignored|kept-)/.test(f);
+            })
+          );
+        }
+        function runChecks(s, it, sn, flags, P) {
+          if (!P.length) return afterChecks(s, it, sn, flags);
+          var p = P[0],
+            rest = P.slice(1),
+            next = function (f) {
+              runChecks(s, it, sn, (flags || []).concat(f ? [f] : []), rest);
+            };
+          if (p.k === 'bad') {
+            toast(p.msg, true);
+            return;
+          }
+          if (p.k === 'fix') {
+            var b = p.fx.map(function (f) {
+              return {
+                t: 'Yes: ' + fmt(f.y, it.spec.dec) + ' (' + f.why + ')',
+                c: 'b-ok',
+                f: function () {
+                  buf = String(f.s || f.y);
+                  paint();
+                  toast('Changed to ' + buf + '. Check it, then save.');
+                }
+              };
+            });
+            b.push({
+              t: 'No, ' + s + ' is what I measured',
+              f: function () {
+                next('kept-' + s);
+              }
+            });
+            return ask({
+              h: 'Did you mean one of these?',
+              p:
+                '<p>You typed <b style="font-size:30px">' +
+                esc(s) +
+                '</b> but the drawing allows ' +
+                limTxt(it.spec) +
+                '. Typing slips look like this:</p>',
+              b: b
+            });
+          }
+          if (p.k === 'wrong')
+            return ask({
+              h: 'Right dimension?',
+              p:
+                '<p><b style="font-size:30px">' +
+                esc(s) +
+                '</b> does not fit balloon ' +
+                it.no +
+                ' (' +
+                esc(it.txt) +
+                ') but it fits <b>balloon ' +
+                p.other.no +
+                '</b> (' +
+                esc(p.other.txt) +
+                ').</p><p>Are you measuring the right feature?</p>',
+              b: [
+                {
+                  t: 'Go to balloon ' + p.other.no,
+                  c: 'b-ok',
+                  f: function () {
+                    var i = M.items.indexOf(p.other);
+                    selectDim(i, sn);
+                    buf = s;
+                    paint();
+                  }
+                },
+                {
+                  t: 'No, it is balloon ' + it.no,
+                  f: function () {
+                    next('wrongdim-ignored');
+                  }
+                },
+                { t: 'Cancel', f: function () {} }
+              ]
+            });
+          if (p.k === 'far')
+            return ask({
+              h: 'Far from the drawing size',
+              p:
+                '<p><b style="font-size:30px">' +
+                esc(s) +
+                '</b> against a drawing size of <b>' +
+                fmt(it.spec.nom, it.spec.dec) +
+                '</b>. Check the part, the gauge and the balloon number.</p>',
+              b: [
+                {
+                  t: 'Type it again',
+                  c: 'b-acc',
+                  f: function () {
+                    buf = '';
+                    paint();
+                  }
+                },
+                {
+                  t: 'It is correct',
+                  f: function () {
+                    next('far-confirmed');
+                  }
+                }
+              ]
+            });
+          if (p.k === 'dup')
+            return ask({
+              h: p.n + ' the same in a row',
+              p:
+                '<p>The last ' +
+                p.n +
+                ' parts all read <b>' +
+                esc(s) +
+                '</b>. Real parts are rarely identical to ' +
+                it.spec.dec +
+                ' decimals. Is each one measured, not copied?</p>',
+              b: [
+                {
+                  t: 'Each one is measured',
+                  c: 'b-ok',
+                  f: function () {
+                    M['dup' + it.no] = 1;
+                    next('repeat-confirmed');
+                  }
+                },
+                {
+                  t: 'Let me re-measure',
+                  f: function () {
+                    buf = '';
+                    paint();
+                  }
+                }
+              ]
+            });
+          if (p.k === 'same')
+            return ask({
+              h: 'Same number as balloon ' + p.other.no,
+              p:
+                '<p>On SN ' +
+                sn +
+                ' you also typed <b>' +
+                esc(s) +
+                '</b> for balloon ' +
+                p.other.no +
+                ' (' +
+                esc(p.other.txt) +
+                '). Two different sizes with exactly the same reading?</p>',
+              b: [
+                {
+                  t: 'Yes, both read ' + esc(s),
+                  f: function () {
+                    next('same-confirmed');
+                  }
+                },
+                {
+                  t: 'Let me check',
+                  c: 'b-acc',
+                  f: function () {
+                    buf = '';
+                    paint();
+                  }
+                }
+              ]
+            });
+          if (p.k === 'prec')
+            return ask({
+              h: 'Add the decimals',
+              p:
+                '<p>This size is held to ' +
+                limTxt(it.spec) +
+                '. Type the reading with its decimals, for example <b>' +
+                fmt(num(s), it.spec.dec) +
+                '</b>.</p>',
+              b: [
+                {
+                  t: 'Record as ' + fmt(num(s), it.spec.dec),
+                  c: 'b-ok',
+                  f: function () {
+                    next('prec-padded');
+                  }
+                },
+                {
+                  t: 'Type it again',
+                  f: function () {
+                    buf = '';
+                    paint();
+                  }
+                }
+              ]
+            });
+          next();
+        }
+        function ask(o) {
+          var m = $('modal');
+          m.innerHTML =
+            '<div class="mb' +
+            (o.bad ? ' bad' : '') +
+            '"><h2>' +
+            o.h +
+            '</h2>' +
+            o.p +
+            '<div class="row">' +
+            o.b
+              .map(function (b, i) {
+                return '<button class="' + (b.c || '') + '" data-b="' + i + '">' + b.t + '</button>';
+              })
+              .join('') +
+            '</div></div>';
+          m.className = 'on';
+          m.onclick = function (e) {
+            var t = e.target;
+            while (t && t !== m && !t.getAttribute('data-b')) t = t.parentNode;
+            if (!t || t === m) return;
+            var f = o.b[+t.getAttribute('data-b')].f;
+            m.className = '';
+            m.innerHTML = '';
+            f && f();
+          };
+        }
+
+        /* ---------- saving ---------- */
+        var busy = false;
+        function send(s, it, sn, flags, confirm, ok) {
+          if (busy) return;
+          busy = true;
+          var body = { pcc: PCC, sn: sn, no: it.no, by: BY, src: 'entry', flags: flags || [] };
+          if (ok === true || ok === false) body.ok = ok;
+          else body.val = s;
+          if (confirm) body.confirm = true;
+          xhr('POST', '/api/meas?pcc=' + encodeURIComponent(PCC), body, function (r) {
+            busy = false;
+            if (!r) {
+              toast('Not saved: no connection. Your value is still on screen.', true);
+              return;
+            }
+            if (r.needConfirm) {
+              return ask({
+                h: 'Server check: far from the drawing size',
+                p: '<p>' + esc(r.err) + '</p>',
+                b: [
+                  {
+                    t: 'Confirm: this is the reading',
+                    f: function () {
+                      send(s, it, sn, (flags || []).concat('server-confirmed'), true, ok);
+                    }
+                  },
+                  {
+                    t: 'Type it again',
+                    c: 'b-acc',
+                    f: function () {
+                      buf = '';
+                      paint();
+                    }
+                  }
+                ]
+              });
+            }
+            if (!r.ok) {
+              toast(r.err || 'Not saved', true);
+              return;
+            }
+            var rr = (M.res[sn] = M.res[sn] || {});
+            rr[it.no] = { v: r.val, ok: r.pass, by: BY, t: Date.now() };
+            buf = '';
+            pend = null;
+            if (r.pass === false) {
+              toast(
+                'SN ' +
+                  sn +
+                  ' is OUT of tolerance on balloon ' +
+                  it.no +
+                  '. It cannot be accepted: scrap it or raise an Action Request on the QC screen.',
+                true
+              );
+            }
+            var l = slist(it),
+              nx = null,
+              i0 = l.indexOf(sn);
+            for (var i = 1; i <= l.length; i++) {
+              var c = l[(i0 + i) % l.length];
+              if (!val(c, it.no)) {
+                nx = c;
+                break;
+              }
+            }
+            cs = nx;
+            paint();
+            if (r.pass === false) return;
+            if (nx != null) {
+              toast('Saved. Next part: SN ' + nx);
+            } else {
+              toast('Balloon ' + it.no + ' complete on all parts');
+            }
+          });
+        }
+        function commit() {
+          var it = M.items[cur];
+          if (!it || cs == null || !buf) return;
+          if (buf.charAt(buf.length - 1) === '.') buf = buf.slice(0, -1);
+          if (!buf) return;
+          if (buf.charAt(0) === '.') buf = '0' + buf;
+          if (pend && pend.again && pend.it === it && pend.sn === cs && Math.abs(pend.x - num(buf)) < 1e-9)
+            return afterChecks(
+              buf,
+              it,
+              cs,
+              (pend.flags || []).concat('oot-remeasured')
+            ); /* second identical reading after a re-measure: it is real, no more questions */
+          runChecks(buf, it, cs, [], problems(buf, it, cs));
+        }
+
+        /* ---------- events ---------- */
+        document.addEventListener('click', function (e) {
+          var t = e.target;
+          while (
+            t &&
+            t !== document &&
+            !(
+              t.getAttribute &&
+              (t.getAttribute('data-k') ||
+                t.getAttribute('data-s') ||
+                t.getAttribute('data-i') ||
+                t.getAttribute('data-ok') ||
+                t.getAttribute('data-more') ||
+                t.id === 'go' ||
+                t.id === 'nxt')
+            )
+          )
+            t = t.parentNode;
+          if (!t || t === document || !M) return;
+          var it = M.items[cur],
+            k = t.getAttribute('data-k');
+          if (k != null) {
+            if (k === '⌫' || k === '&#9003;') buf = buf.slice(0, -1);
+            else if (k === '.') {
+              if (buf.indexOf('.') < 0) buf = (buf || '0') + '.';
+            } else if (buf.length < 9) buf += k;
+            pend = pend && pend.again ? pend : null;
+            paintSide();
+            return;
+          }
+          if (t.id === 'go') {
+            commit();
+            return;
+          }
+          if (t.id === 'nxt') {
+            if (cur < M.items.length - 1) selectDim(cur + 1);
+            else finish();
+            return;
+          }
+          if (t.getAttribute('data-s')) {
+            cs = +t.getAttribute('data-s');
+            buf = '';
+            paintSide();
+            return;
+          }
+          if (t.getAttribute('data-more')) {
+            sampleExtra++;
+            paint();
+            return;
+          }
+          if (t.getAttribute('data-i')) {
+            selectDim(+t.getAttribute('data-i'));
+            return;
+          }
+          if (t.getAttribute('data-ok')) {
+            var okv = t.getAttribute('data-ok') === '1';
+            if (!okv)
+              return ask({
+                bad: 1,
+                h: 'Mark NOK?',
+                p:
+                  '<p>Balloon ' +
+                  it.no +
+                  ' (' +
+                  esc(it.txt) +
+                  ') on <b>SN ' +
+                  cs +
+                  '</b> fails. This part cannot be accepted.</p>',
+                b: [
+                  {
+                    t: 'Yes, NOK',
+                    c: 'b-bad',
+                    f: function () {
+                      send(null, it, cs, ['manual'], false, false);
+                    }
+                  },
+                  { t: 'Cancel', f: function () {} }
+                ]
+              });
+            send(null, it, cs, ['manual'], false, true);
+          }
+        });
+        document.addEventListener('keydown', function (e) {
+          if ($('modal').className === 'on' || !M) return;
+          var k = e.key;
+          if (/^[0-9]$/.test(k) && buf.length < 9) buf += k;
+          else if ((k === '.' || k === ',') && buf.indexOf('.') < 0) buf = (buf || '0') + '.';
+          else if (k === 'Backspace') buf = buf.slice(0, -1);
+          else if (k === 'Enter') {
+            commit();
+            return;
+          } else return;
+          e.preventDefault();
+          paintSide();
+        });
+        function finish() {
+          var bad = [],
+            miss = 0,
+            tot = 0;
+          M.items.forEach(function (it) {
+            slist(it).forEach(function (s) {
+              tot++;
+              var v = val(s, it.no);
+              if (!v) miss++;
+              else if (v.ok === false) bad.push([s, it]);
+            });
+          });
+          var h =
+            '<h2>' +
+            (bad.length ? 'Out of tolerance' : miss ? 'Not finished' : 'All sizes entered') +
+            '</h2><p>' +
+            (tot - miss) +
+            ' of ' +
+            tot +
+            ' entered.</p>';
+          if (bad.length)
+            h +=
+              '<p style="color:var(--bad)">' +
+              bad
+                .slice(0, 8)
+                .map(function (b) {
+                  return 'SN ' + b[0] + ' balloon ' + b[1].no;
+                })
+                .join(', ') +
+              (bad.length > 8 ? ' ...' : '') +
+              ' failed. Scrap those parts or raise an Action Request on the QC screen.</p>';
+          if (miss) h += '<p>Tap the amber or empty numbers above to finish them.</p>';
+          ask({
+            bad: bad.length,
+            h: 'Review',
+            p: h,
+            b: [
+              { t: 'Inspection PDF', c: 'b-acc', f: repOpen },
+              { t: 'Back to QC screen', c: 'b-ok', f: goBack }
+            ]
+          });
+        }
+
+        /* ---------- inspection PDF ---------- */
+        function repOpen() {
+          xhr('GET', '/api/report3d?pcc=' + encodeURIComponent(PCC), null, function (r) {
+            if (!r || !r.ok) {
+              toast('Could not reach the server', true);
+              return;
+            }
+            var msg = '',
+              busy = r.running || r.queued,
+              okb = r.tool && r.model && r.drawing;
+            if (!r.tool)
+              msg =
+                "<p style='color:var(--bad)'>The 3D PDF tool is not ready on the server: " +
+                esc(r.toolErr) +
+                '</p>';
+            else if (busy)
+              msg =
+                '<p><b>' +
+                (r.running ? 'Building the 3D PDF...' : 'Waiting in the queue...') +
+                '</b> a few minutes. This page can be closed: it builds by itself.</p>';
+            else if (r.state === 'error')
+              msg =
+                "<p style='color:var(--bad)'><b>The last build failed:</b> " +
+                esc(r.err) +
+                '</p><p>It tries again by itself. ' +
+                (r.built ? 'The previous PDF is still available.' : '') +
+                '</p>';
+            else if (!r.model)
+              msg =
+                '<p>No STEP model is on file for this part and revision, so the 3D PDF cannot be built.</p>';
+            else if (!r.drawing) msg = '<p>No customer drawing PDF is on file for this PCC.</p>';
+            else if (r.err && !r.built) msg = '<p>' + esc(r.err) + '.</p>';
+            else if (r.built)
+              msg =
+                '<p>' +
+                (r.verdict ? '<b>' + esc(r.verdict) + '</b>, ' : '') +
+                'built ' +
+                new Date(r.built).toLocaleString() +
+                (r.stale
+                  ? '. <b style="color:var(--warn)">Sizes changed since: it rebuilds by itself, or press Build.</b>'
+                  : '. Up to date.') +
+                '</p>';
+            else
+              msg = '<p>Not built yet. It is built automatically when the final inspection is accepted.</p>';
+            if (r.warnings && r.warnings.length)
+              msg +=
+                "<p style='color:var(--warn);font-size:16px'>" + r.warnings.map(esc).join('<br>') + '</p>';
+            var b = [];
+            if (okb && !busy && r.tool)
+              b.push({
+                t: r.built && !r.stale ? 'Build again' : 'Build now',
+                c: 'b-acc',
+                f: function () {
+                  xhr('POST', '/api/report3d?pcc=' + encodeURIComponent(PCC), {}, function (x) {
+                    if (!x || !x.ok) toast((x && x.err) || 'Could not start', true);
+                    else {
+                      toast('Build queued');
+                      setTimeout(repOpen, 2500);
+                    }
+                  });
+                }
+              });
+            if (busy)
+              b.push({
+                t: 'Refresh',
+                f: function () {
+                  setTimeout(repOpen, 200);
+                }
+              });
+            if (r.built)
+              b.push({
+                t: 'Open the PDF',
+                c: 'b-ok',
+                f: function () {
+                  window.open('/api/report3d?pcc=' + encodeURIComponent(PCC) + '&get=1', '_blank');
+                }
+              });
+            b.push({
+              t: 'Marked-up drawing report',
+              f: function () {
+                window.open('/qcreport?pcc=' + encodeURIComponent(PCC), '_blank');
+              }
+            });
+            b.push({ t: 'Close', f: function () {} });
+            ask({
+              h: 'Inspection report',
+              p:
+                msg +
+                "<p style='color:var(--mu);font-size:16px'>Opens in Adobe Acrobat Reader with the part rotatable and every measured size on it.</p>",
+              b: b
+            });
+          });
+        }
+        window.repOpen = repOpen;
+
+        if (!PCC) {
+          document.body.innerHTML =
+            '<div style="padding:30px;font-size:22px">Open this page from the QC screen (a PCC is needed).</div>';
+        } else {
+          function start() {
+            load(function (first) {
+              if (first) {
+                if (!M.items.length || !M.serial) {
+                  $('side').innerHTML =
+                    '<div style="padding:30px;font-size:22px">' +
+                    (!M.serial
+                      ? 'Serial numbers are not set for this PCC.'
+                      : 'No ballooned drawing with readable dimensions is on file for this part.') +
+                    '</div>';
+                  $('chips').innerHTML = '';
+                  return;
+                }
+                selectDim(cur);
+              } else if (!buf && $('modal').className !== 'on') paint();
+            });
+          }
+          if (!BY) {
+            BY = prompt('Your name (for the record)') || '';
+            try {
+              localStorage.setItem('qcby', BY);
+            } catch (e) {}
+          }
+          start();
+          setInterval(function () {
+            if (!buf && !busy && $('modal').className !== 'on') start();
+          }, 9000);
+        }
+      })();
+    </script>
+  </body>
+</html>

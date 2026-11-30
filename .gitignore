@@ -1,0 +1,37 @@
+# ---- RUNTIME DATA: never commit. Shop data, customer data and rates live only on the server. ----
+*.jsonl
+*.jsonl.meta
+catalog.db
+catalog.db-*
+devices.json
+stations.json
+machines-ref.json
+rates.json
+cam-factors.json
+machine-names.json
+thresholds.json
+saver-content.json
+materials-extra.json
+pricebook.jsonl
+backups/
+archive/
+uploads/
+vault/
+models/
+videos/
+saver/
+plan-sheet/
+demo/
+_old-data/
+_delivered/
+*.before-fresh-*.jsonl
+
+# ---- helpers / tooling ----
+step3d/venv/
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+*.log
+*.tmp
+.env

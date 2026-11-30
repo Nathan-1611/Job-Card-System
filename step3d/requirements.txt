@@ -1,0 +1,9 @@
+# Python packages for the job tracker helper programs (3D PDF pipeline, CAM quote planner, part assistant).
+# Install with INSTALL-HELPERS.bat (Windows) or ./install-helpers.sh (Linux / Mac). Python 3.10 to 3.12 is needed (cadquery-ocp has no wheel for newer versions yet).
+cadquery-ocp
+numpy
+pymeshlab
+reportlab
+pypdf
+pdfplumber
+pillow

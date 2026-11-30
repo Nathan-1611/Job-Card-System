@@ -1,0 +1,1056 @@
+<!doctype html>
+<!-- PAGE: Production plan view.
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Production plan</title>
+    <style>
+      /* Wall display for a 100-inch 4K TV (3840 x 2160). Everything is sized in rem, and 1 rem = 1/120 of the screen width, so it looks the same on any screen. */
+      html {
+        font-size: calc(100vw / 120);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #070b14;
+        color: #e8eef7;
+        font-family: Roboto, 'Segoe UI', Arial, sans-serif;
+        overflow: hidden;
+        height: 100vh;
+      }
+      body:before {
+        content: '';
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        background:
+          radial-gradient(ellipse at 20% 0, #12213d 0, transparent 55%),
+          radial-gradient(ellipse at 100% 100%, #0e1a30 0, transparent 50%);
+        z-index: -1;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        height: 7.2rem;
+        padding: 0 2.4rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(7, 11, 20, 0.85);
+      }
+      .top img {
+        height: 3.6rem;
+        margin-right: 1.6rem;
+        filter: brightness(1.1);
+      }
+      .top h1 {
+        font-size: 2.6rem;
+        margin: 0;
+        font-weight: 300;
+        letter-spacing: 0.04em;
+      }
+      .top h1 b {
+        font-weight: 700;
+      }
+      .sp {
+        flex: 1;
+      }
+      .kp {
+        display: flex;
+        align-items: center;
+        margin-left: 2.6rem;
+      }
+      .kp .n {
+        font-size: 3.2rem;
+        font-weight: 700;
+        line-height: 1;
+        margin-right: 0.7rem;
+      }
+      .kp .l {
+        font-size: 1.1rem;
+        color: #8fa3bf;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        line-height: 1.25;
+      }
+      .clock {
+        margin-left: 3rem;
+        text-align: right;
+      }
+      .clock b {
+        display: block;
+        font-size: 3rem;
+        font-weight: 300;
+        letter-spacing: 0.04em;
+      }
+      .clock span {
+        font-size: 1.15rem;
+        color: #8fa3bf;
+      }
+      .hdr,
+      .row {
+        display: grid;
+        grid-template-columns: 3rem 7rem 21rem 5.5rem 9rem 1fr 22rem 8rem;
+        align-items: center;
+        column-gap: 1.4rem;
+        padding: 0 2.4rem;
+      }
+      .hdr {
+        height: 3rem;
+        font-size: 1.05rem;
+        color: #8fa3bf;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        height: 3.4rem;
+        padding: 0 2.4rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      .bl {
+        font-size: 1rem;
+        color: #8fa3bf;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        margin-right: 0.9rem;
+      }
+      .pl {
+        font: inherit;
+        font-size: 1.15rem;
+        color: #9fb3cf;
+        background: transparent;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 99px;
+        padding: 0.25rem 1rem;
+        margin-right: 0.5rem;
+        cursor: pointer;
+      }
+      .pl.on {
+        background: #3da5ff;
+        border-color: #3da5ff;
+        color: #06101f;
+        font-weight: 700;
+      }
+      .row.off {
+        opacity: 0.55;
+      }
+      .nt {
+        color: #ffb020;
+        font-weight: 700;
+      }
+      .wrap {
+        position: absolute;
+        top: 13.6rem;
+        bottom: 6.6rem;
+        left: 0;
+        right: 0;
+        overflow: hidden;
+      }
+      .po {
+        display: flex;
+        align-items: baseline;
+        padding: 0.7rem 2.4rem 0.5rem;
+        margin-top: 0.8rem;
+        border-left: 0.5rem solid var(--pc, #3da5ff);
+      }
+      .po b {
+        color: var(--pc, #e8eef7);
+      }
+      .po b {
+        font-size: 1.7rem;
+        letter-spacing: 0.03em;
+      }
+      .po span {
+        font-size: 1.25rem;
+        color: #9fb3cf;
+        margin-left: 1.4rem;
+      }
+      .row {
+        min-height: 7.4rem;
+        padding-top: 0.5rem;
+        padding-bottom: 0.5rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        position: relative;
+      }
+      .row.bad {
+        background: linear-gradient(90deg, rgba(255, 90, 79, 0.14), transparent 55%);
+      }
+      .row:before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 0.5rem;
+        background: var(--pc, transparent);
+      }
+      .pt {
+        display: inline-block;
+        padding: 0 0.6rem;
+        border-radius: 0.4rem;
+        color: #0a0f1a;
+        font-weight: 700;
+        margin: 0 0.3rem 0 0.4rem;
+      }
+      .pr {
+        font-size: 1.9rem;
+        font-weight: 700;
+        color: #5d718d;
+        text-align: center;
+      }
+      .th {
+        width: 7rem;
+        height: 5rem;
+        border-radius: 0.5rem;
+        background: #1a2438;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #4c5e78;
+        font-size: 0.9rem;
+      }
+      .th img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        background: #fff;
+      }
+      .pn {
+        font-size: 1.6rem;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .ds {
+        font-size: 1.2rem;
+        color: #9fb3cf;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-top: 0.15rem;
+      }
+      .pc {
+        font-size: 1.15rem;
+        color: #6f86a6;
+        margin-top: 0.1rem;
+      }
+      .q {
+        font-size: 2rem;
+        font-weight: 500;
+        text-align: center;
+      }
+      .q small {
+        display: block;
+        font-size: 0.95rem;
+        color: #6f86a6;
+      }
+      .du {
+        font-size: 1.5rem;
+        text-align: center;
+        line-height: 1.2;
+      }
+      .du small {
+        display: block;
+        font-size: 1rem;
+        color: #6f86a6;
+      }
+      .du.late {
+        color: #ff7b70;
+        font-weight: 700;
+      }
+      .st {
+        display: flex;
+        flex-wrap: wrap;
+        align-content: center;
+      }
+      .chip {
+        margin: 0.18rem 0.35rem 0.18rem 0;
+        padding: 0.3rem 0.7rem;
+        border-radius: 0.5rem;
+        font-size: 1.1rem;
+        font-weight: 500;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: #6f86a6;
+        white-space: nowrap;
+      }
+      .chip i {
+        font-style: normal;
+        opacity: 0.7;
+        margin-left: 0.3rem;
+      }
+      .chip.d {
+        background: rgba(39, 209, 127, 0.16);
+        border-color: rgba(39, 209, 127, 0.5);
+        color: #6ff0b0;
+      }
+      .chip.a {
+        background: rgba(61, 165, 255, 0.22);
+        border-color: #3da5ff;
+        color: #fff;
+        box-shadow: 0 0 1.2rem rgba(61, 165, 255, 0.45);
+        animation: pu 2.2s ease-in-out infinite;
+      }
+      @keyframes pu {
+        50% {
+          box-shadow: 0 0 0.2rem rgba(61, 165, 255, 0.2);
+        }
+      }
+      .loc {
+        font-size: 1.2rem;
+        color: #c3d1e6;
+        line-height: 1.3;
+      }
+      .loc em {
+        display: block;
+        font-style: normal;
+        margin-top: 0.2rem;
+        font-size: 1.05rem;
+      }
+      .ok {
+        color: #27d17f;
+      }
+      .warn {
+        color: #ffb020;
+      }
+      .bad {
+        color: #ff7b70;
+      }
+      .done {
+        color: #3da5ff;
+      }
+      .dial {
+        display: flex;
+        justify-content: center;
+      }
+      .dial svg {
+        width: 5.8rem;
+        height: 5.8rem;
+      }
+      .ft {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 6.6rem;
+        flex-wrap: wrap;
+        align-content: center;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        padding: 0 2.4rem;
+        font-size: 1rem;
+        color: #6f86a6;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(7, 11, 20, 0.9);
+      }
+      .ft span {
+        margin-right: 2rem;
+      }
+      .ft .sp {
+        flex: 1;
+      }
+      .dot {
+        display: inline-block;
+        width: 0.8rem;
+        height: 0.8rem;
+        border-radius: 50%;
+        margin-right: 0.4rem;
+        vertical-align: middle;
+      }
+      .empty {
+        padding: 10rem;
+        text-align: center;
+        font-size: 2.4rem;
+        color: #6f86a6;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <img src="/logo.png" alt="" />
+      <h1><b>Production</b> plan</h1>
+      <div class="sp"></div>
+      <div class="kp">
+        <div class="n" id="k1">0</div>
+        <div class="l">PCCs<br />on the floor</div>
+      </div>
+      <div class="kp">
+        <div class="n" id="k2" style="color: #3da5ff">0</div>
+        <div class="l">Machining<br />now</div>
+      </div>
+      <div class="kp">
+        <div class="n" id="k3" style="color: #ffb020">0</div>
+        <div class="l">At<br />risk</div>
+      </div>
+      <div class="kp">
+        <div class="n" id="k4" style="color: #ff7b70">0</div>
+        <div class="l">Late</div>
+      </div>
+      <div class="kp" id="kg"></div>
+      <div class="clock"><b id="ck">--:--</b><span id="cd"></span></div>
+    </div>
+    <div class="bar" id="bar"></div>
+    <div class="hdr">
+      <span>#</span><span></span><span>Part</span><span style="text-align: center">Qty</span
+      ><span style="text-align: center">Due</span><span>Process</span><span>Where it is now</span
+      ><span style="text-align: center">Complete</span>
+    </div>
+    <div class="wrap"><div id="list"></div></div>
+    <div class="ft">
+      <span><i class="dot" style="background: #27d17f"></i>on track</span
+      ><span><i class="dot" style="background: #ffb020"></i>at risk</span
+      ><span><i class="dot" style="background: #ff5a4f"></i>late</span
+      ><span><i class="dot" style="background: #3da5ff"></i>complete</span
+      ><span id="shn" style="color: #8fa3bf; flex: 0 0 100%; margin: 0 0 0.3rem; font-size: 1.1rem"></span>
+      <div class="sp"></div>
+      <span id="upd">Loading…</span>
+    </div>
+    <script src="/calendar.js"></script>
+    <script>
+      /* Same numbers as the Management / Monitor stations: the dial is the share of all the planned hours of a PCC that are done, worked out from the live events of every machine
+   (parts counted, timers, operations completed, QC released). Nothing is typed in by hand. */
+      var JOBS = [],
+        MON = null,
+        DOWN = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 },
+        POST_STEPS = [
+          ['Deburring', 1, 'preReady'],
+          ['QC before finishing', 0.5, 'preRel'],
+          ['Finishing', 1, 'finReady'],
+          ['QC finals', 0.5, 'finRel']
+        ];
+      var pal = { ok: '#27d17f', warn: '#ffb020', bad: '#ff5a4f', done: '#3da5ff' },
+        THB = {};
+      function now() {
+        return Date.now();
+      }
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      function dueAt(j) {
+        if (j.dueDate) {
+          var p = j.dueDate.split('-');
+          return new Date(+p[0], +p[1] - 1, +p[2], 17, 0, 0).getTime();
+        }
+        var d = new Date(now()),
+          w = DOWN[String(j.due).slice(0, 3).toLowerCase()];
+        if (w == null) return null;
+        d.setDate(d.getDate() + ((w - d.getDay() + 7) % 7));
+        d.setHours(17, 0, 0, 0);
+        return d.getTime();
+      }
+      function finishAt(rem) {
+        var t = now();
+        return rem <= 0 ? t : calAdd(calNorm(t), rem);
+      }
+      function pcProg(j) {
+        var M = (MON && MON.p[j.no]) || { ops: {}, post: {} },
+          ops = M.ops,
+          po = M.post,
+          tot = 0,
+          rem = 0,
+          loc = '',
+          flag = '',
+          opsDone = true,
+          pph = 0;
+        j.route.forEach(function (r) {
+          var o = ops[r.n];
+          tot += r.h;
+          var f = 0;
+          if (r.done || (o && o.done)) f = 1;
+          else {
+            opsDone = false;
+            if (o && o.started) f = Math.min(0.95, ((o.cnt || 0) + 1) / (o.qty || j.qty));
+          }
+          var rh = r.h * (1 - f);
+          if (o && o.started && !o.done && o.pph > 0) {
+            var rp = Math.max(0, (o.qty || j.qty) - (o.cnt || 0) - Math.max(1, o.fa || 0) - (o.scr || 0));
+            rh = rp / o.pph;
+            pph += o.pph;
+          }
+          rem += rh;
+        });
+        var machDone = opsDone || !!po.req;
+        POST_STEPS.forEach(function (s) {
+          tot += s[1];
+          if (po[s[2]]) return;
+          rem += s[1];
+        });
+        if (!machDone) {
+          var cur = j.route.filter(function (r) {
+            var o = ops[r.n];
+            return !r.done && o && o.started && !o.done;
+          })[0];
+          if (cur) {
+            var o = ops[cur.n];
+            loc =
+              'OP' +
+              cur.n +
+              ' ' +
+              cur.name +
+              ' · ' +
+              Math.min((o.cnt || 0) + 1, o.qty || j.qty) +
+              ' of ' +
+              (o.qty || j.qty) +
+              ' parts';
+          } else {
+            var nx = j.route.filter(function (r) {
+              return !r.done && !(ops[r.n] && ops[r.n].done);
+            })[0];
+            loc = nx ? 'Waiting for OP' + nx.n + ' ' + nx.name + ' (' + nx.wc + ')' : 'Waiting';
+          }
+        } else {
+          var s = POST_STEPS.filter(function (x) {
+            return !po[x[2]];
+          })[0];
+          loc = s ? s[0] : 'Ready for packing';
+        }
+        var done = machDone && !!po.finRel;
+        if (done) rem = 0;
+        return {
+          tot: tot,
+          rem: rem,
+          pct: tot ? Math.round((1 - rem / tot) * 100) : 0,
+          loc: loc,
+          done: done,
+          pph: pph,
+          run: j.route.some(function (r) {
+            var o = ops[r.n];
+            return o && o.started && !o.done && !r.done;
+          })
+        };
+      }
+      function risk(j, p) {
+        if (p.done) return { c: 'done', t: 'Complete' };
+        var due = dueAt(j);
+        if (!due) return { c: 'ok', t: 'On track' };
+        var sl = (due - finishAt(p.rem)) / 36e5;
+        if (sl < 0) {
+          var d = Math.max(1, Math.ceil(-sl / 24));
+          return { c: 'bad', t: 'Late by about ' + d + (d > 1 ? ' days' : ' day') };
+        }
+        if (sl < 24) return { c: 'warn', t: 'At risk' };
+        return { c: 'ok', t: 'On track' };
+      }
+      function stages(j) {
+        var M = (MON && MON.p[j.no]) || { ops: {}, post: {} },
+          ops = M.ops,
+          po = M.post,
+          out = [],
+          opsDone = true;
+        j.route.forEach(function (r) {
+          var o = ops[r.n],
+            dn = r.done || (o && o.done);
+          if (!dn) opsDone = false;
+          out.push({
+            t: r.wc === 'Programming' ? 'Prog' : r.wc,
+            s: 'OP' + r.n,
+            c: dn ? 'd' : o && o.started ? 'a' : 'w',
+            m: o && o.started && !dn ? o.station : ''
+          });
+        });
+        var md = opsDone || !!po.req,
+          first = true;
+        POST_STEPS.forEach(function (s) {
+          var dn = !!po[s[2]];
+          out.push({
+            t:
+              s[0] === 'QC before finishing'
+                ? 'QC'
+                : s[0] === 'QC finals'
+                  ? 'Final QC'
+                  : s[0] === 'Deburring'
+                    ? 'Deburr'
+                    : 'Finish',
+            s: '',
+            c: dn ? 'd' : md && first ? 'a' : 'w',
+            m: ''
+          });
+          if (!dn) first = false;
+        });
+        return out;
+      }
+      function gauge(p, c) {
+        var r = 46,
+          cc = 2 * Math.PI * r;
+        return (
+          '<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="' +
+          r +
+          '" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="11"/><circle cx="60" cy="60" r="' +
+          r +
+          '" fill="none" stroke="' +
+          c +
+          '" stroke-width="11" stroke-linecap="round" stroke-dasharray="' +
+          ((cc * p) / 100).toFixed(1) +
+          ' ' +
+          cc.toFixed(1) +
+          '" transform="rotate(-90 60 60)" style="transition:stroke-dasharray .8s"/><text x="60" y="68" text-anchor="middle" fill="#fff" font-size="30" font-weight="700" font-family="Roboto,Arial,sans-serif">' +
+          p +
+          '%</text></svg>'
+        );
+      }
+      /* drawing thumbnail: the same pictures the Monitor stations use (t.jpg, else page 1) */
+      function thumb(no) {
+        if (THB[no] === 1) return '<div class="th">No drawing</div>';
+        return (
+          '<div class="th"><img alt="" src="/files/drawings/' +
+          encodeURIComponent(no) +
+          '/' +
+          (THB[no] === 'p' ? 'p1' : 't') +
+          '.jpg" data-p="' +
+          esc(no) +
+          '" onerror="thErr(this)"></div>'
+        );
+      }
+      function thErr(i) {
+        var n = i.getAttribute('data-p');
+        if (!i.getAttribute('data-f') && THB[n] !== 'p') {
+          i.setAttribute('data-f', '1');
+          THB[n] = 'p';
+          i.src = '/files/drawings/' + encodeURIComponent(n) + '/p1.jpg';
+        } else {
+          THB[n] = 1;
+          i.parentNode.innerHTML = 'No drawing';
+        }
+      }
+      function dueTxt(j) {
+        var t = dueAt(j);
+        return t
+          ? new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
+          : esc(j.due || '');
+      }
+
+      var PCOL = {},
+        SH = null,
+        ST = { sort: 'sheet', rng: 'all' };
+      try {
+        var q = JSON.parse(localStorage.getItem('planSt') || '{}');
+        if (q.sort) ST.sort = q.sort;
+        if (q.rng) ST.rng = q.rng;
+      } catch (e) {}
+      location.search
+        .replace('?', '')
+        .split('&')
+        .forEach(function (p) {
+          var k = p.split('=');
+          if (k[0] === 'sort' && /^(sheet|due)$/.test(k[1])) ST.sort = k[1];
+          if (k[0] === 'show' && /^(all|late|week|14|month)$/.test(k[1])) ST.rng = k[1];
+        });
+      function setSt(k, v) {
+        ST[k] = v;
+        try {
+          localStorage.setItem('planSt', JSON.stringify(ST));
+        } catch (e) {}
+        SC.y = 0;
+        draw();
+      }
+      var dg = function (s) {
+        return String(s || '').replace(/\D/g, '');
+      };
+      function inRange(t) {
+        if (ST.rng === 'all') return true;
+        var n = new Date(now()),
+          e = new Date(n);
+        e.setHours(23, 59, 59, 999);
+        if (ST.rng === 'late') return !!t && t < now();
+        if (!t) return false;
+        if (ST.rng === 'week') {
+          var dw = (n.getDay() + 6) % 7;
+          e.setDate(n.getDate() + 6 - dw);
+          return t <= e.getTime();
+        }
+        if (ST.rng === '14') {
+          e.setDate(n.getDate() + 14);
+          return t <= e.getTime();
+        }
+        if (ST.rng === 'month') {
+          e = new Date(n.getFullYear(), n.getMonth() + 1, 0, 23, 59, 59);
+          return t <= e.getTime();
+        }
+        return true;
+      }
+      function bar() {
+        var P = function (k, v, l) {
+          return (
+            '<button class="pl' +
+            (ST[k] === v ? ' on' : '') +
+            '" onclick="setSt(\'' +
+            k +
+            "','" +
+            v +
+            '\')">' +
+            l +
+            '</button>'
+          );
+        };
+        document.getElementById('bar').innerHTML =
+          '<span class="bl">Order</span>' +
+          P('sort', 'sheet', 'Planning sheet') +
+          P('sort', 'due', 'Due date') +
+          '<span class="bl" style="margin-left:2.4rem">Due</span>' +
+          P('rng', 'all', 'All') +
+          P('rng', 'late', 'Overdue') +
+          P('rng', 'week', 'This week') +
+          P('rng', '14', 'Next 14 days') +
+          P('rng', 'month', 'This month');
+      }
+      function pcol(po) {
+        return PCOL[po] || '';
+      }
+      function row(x, showPo) {
+        var j = x.j,
+          p = x.p,
+          r = x.r,
+          sh = x.sh,
+          late = r && r.c === 'bad';
+        if (!j)
+          return (
+            '<div class="row off" style="--pc:' +
+            (pcol(x.po) || 'transparent') +
+            '"><div class="pr">' +
+            x.n +
+            '</div><div class="th">Not on the floor</div><div><div class="pn">' +
+            esc(sh.pn) +
+            (sh.rev ? ' <span style="color:#6f86a6;font-weight:400">rev ' + esc(sh.rev) + '</span>' : '') +
+            '</div><div class="ds">' +
+            esc(sh.desc) +
+            '</div><div class="pc">PCC ' +
+            esc(sh.pcc) +
+            '</div></div><div class="q">' +
+            esc(sh.qty) +
+            '<small>parts</small></div><div class="du">' +
+            (sh.due ? dueTxt({ dueDate: sh.due }) : '') +
+            '</div><div class="st"><span class="chip">Waiting to be released to the floor</span></div><div class="loc">' +
+            esc(sh.note || '') +
+            '</div><div class="dial"></div></div>'
+          );
+        var st = stages(j);
+        return (
+          '<div class="row' +
+          (late ? ' bad' : '') +
+          (p.run ? ' run' : '') +
+          '" style="--pc:' +
+          (pcol(x.po) || 'transparent') +
+          '"><div class="pr">' +
+          x.n +
+          '</div>' +
+          thumb(j.no) +
+          '<div><div class="pn">' +
+          esc(j.pn) +
+          (j.rev && j.rev !== '-'
+            ? ' <span style="color:#6f86a6;font-weight:400">rev ' + esc(j.rev) + '</span>'
+            : '') +
+          '</div><div class="ds">' +
+          esc(j.part) +
+          '</div><div class="pc">PCC ' +
+          esc(j.no) +
+          (showPo
+            ? '<span class="pt" style="background:' +
+              (pcol(x.po) || '#3da5ff') +
+              '">' +
+              esc(x.po || 'No PO') +
+              '</span>' +
+              esc(x.cust || '')
+            : '') +
+          '</div></div>' +
+          '<div class="q">' +
+          esc(j.qty) +
+          '<small>parts</small></div><div class="du' +
+          (late ? ' late' : '') +
+          '">' +
+          dueTxt(j) +
+          '</div>' +
+          '<div class="st">' +
+          st
+            .map(function (s) {
+              return (
+                '<span class="chip ' +
+                s.c +
+                '">' +
+                esc(s.t) +
+                (s.s ? '<i>' + s.s + '</i>' : '') +
+                (s.m ? '<i>· ' + esc(s.m) + '</i>' : '') +
+                '</span>'
+              );
+            })
+            .join('') +
+          '</div>' +
+          '<div class="loc">' +
+          esc(p.loc) +
+          '<em class="' +
+          r.c +
+          '">' +
+          esc(r.t) +
+          (p.pph > 0 ? ' · ' + Math.round(p.pph * 10) / 10 + ' parts/h' : '') +
+          '</em>' +
+          (sh && sh.note ? '<em class="nt">' + esc(sh.note) + '</em>' : '') +
+          '</div>' +
+          '<div class="dial">' +
+          gauge(p.pct, pal[r.c]) +
+          '</div></div>'
+        );
+      }
+      function draw() {
+        var byP = {};
+        if (SH && SH.rows)
+          SH.rows.forEach(function (r) {
+            byP[dg(r.pcc)] = r;
+          });
+        var used = {},
+          R = [];
+        JOBS.forEach(function (j0) {
+          var sh = byP[dg(j0.no)],
+            j = j0;
+          if (sh && sh.due) {
+            j = Object.assign({}, j0, { dueDate: sh.due });
+          } /* a date typed into the sheet wins */
+          var p = pcProg(j);
+          if (p.done || !j.route || !j.route.length) return;
+          if (sh) used[sh.idx] = 1;
+          R.push({
+            j: j,
+            p: p,
+            r: risk(j, p),
+            sh: sh,
+            t: dueAt(j),
+            po: (sh && sh.po) || j.po,
+            cust: (sh && sh.cust) || j.cust,
+            ord: sh ? sh.idx : 1e6
+          });
+        });
+        if (SH && SH.rows && ST.sort === 'sheet' && ST.rng === 'all')
+          SH.rows.forEach(function (sh) {
+            if (!used[sh.idx])
+              R.push({
+                j: null,
+                sh: sh,
+                t: sh.due ? new Date(sh.due + 'T17:00:00').getTime() : null,
+                po: sh.po,
+                cust: sh.cust,
+                ord: sh.idx
+              });
+          });
+        var NF = R.length;
+        R = R.filter(function (x) {
+          return inRange(x.t);
+        });
+        var useSheet = ST.sort === 'sheet' && SH && SH.rows && SH.rows.length;
+        R.sort(function (a, b) {
+          if (useSheet && a.ord !== b.ord) return a.ord - b.ord;
+          return (a.t || 9e15) - (b.t || 9e15);
+        });
+        var h = '',
+          tot = 0,
+          rem = 0,
+          nn = 0,
+          lastK = null,
+          fl = R.filter(function (x) {
+            return x.j;
+          });
+        fl.forEach(function (x) {
+          tot += x.p.tot;
+          rem += x.p.rem;
+        });
+        R.forEach(function (x) {
+          x.n = ++nn;
+          if (useSheet) {
+            var k = (x.cust || '') + '|' + (x.po || '');
+            if (k !== lastK) {
+              lastK = k;
+              var c = R.filter(function (y) {
+                return (y.cust || '') + '|' + (y.po || '') === k;
+              }).length;
+              h +=
+                '<div class="po" style="--pc:' +
+                (pcol(x.po) || '#3da5ff') +
+                ';background:linear-gradient(90deg,' +
+                (pcol(x.po) || '#3da5ff') +
+                '33,transparent 70%)"><b>' +
+                esc(x.po || 'No PO') +
+                '</b><span>' +
+                esc(x.cust || '') +
+                ' · ' +
+                c +
+                ' PCC' +
+                (c > 1 ? 's' : '') +
+                '</span></div>';
+            }
+          }
+          h += row(x, !useSheet);
+        });
+        var L = document.getElementById('list');
+        L.innerHTML =
+          h ||
+          '<div class="empty">' + (NF ? 'Nothing due in this range' : 'No orders on the floor') + '</div>';
+        var cnt = function (f) {
+          return fl.filter(f).length;
+        };
+        k1.textContent = fl.length;
+        k2.textContent = cnt(function (x) {
+          return x.p.run;
+        });
+        k3.textContent = cnt(function (x) {
+          return x.r.c === 'warn';
+        });
+        k4.textContent = cnt(function (x) {
+          return x.r.c === 'bad';
+        });
+        var all = tot ? Math.round((1 - rem / tot) * 100) : 0;
+        document.getElementById('kg').innerHTML =
+          '<div style="width:5.6rem;height:5.6rem;margin-right:.8rem">' +
+          gauge(all, '#3da5ff') +
+          '</div><div class="l">Whole<br>floor</div>';
+        document.getElementById('kg').getElementsByTagName('svg')[0].style.cssText = 'width:100%;height:100%';
+        bar();
+        shNote();
+        scrollSet();
+      }
+      function shNote() {
+        var e = document.getElementById('shn');
+        if (!e) return;
+        e.textContent =
+          SH && SH.file
+            ? 'Order follows the planning sheet ' +
+              SH.file +
+              ' (saved ' +
+              new Date(SH.t).toLocaleString([], {
+                day: 'numeric',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit'
+              }) +
+              '). Due dates are updated by hand in the sheet: the sheet is read again every 2 hours (the Scheduler handles the day-to-day shuffling). A new copy in the plan-sheet folder is picked up at the next read.'
+            : SH && SH.err
+              ? SH.err
+              : 'No planning sheet loaded: ordered by due date. Drop the planning sheet (.xlsx) in the plan-sheet folder to follow its order.';
+      }
+      /* more PCCs than fit on the screen: the list scrolls slowly by itself, pauses at the top and bottom */
+      var SC = { y: 0, dir: 1, pause: 0 };
+      function scrollSet() {
+        var w = document.querySelector('.wrap'),
+          l = document.getElementById('list');
+        SC.max = Math.max(0, l.offsetHeight - w.clientHeight);
+        if (SC.y > SC.max) SC.y = SC.max;
+        l.style.transform = 'translateY(' + -SC.y + 'px)';
+      }
+      setInterval(function () {
+        if (SC.max <= 0) {
+          return;
+        }
+        if (SC.pause > 0) {
+          SC.pause--;
+          return;
+        }
+        SC.y += SC.dir * 1.2;
+        if (SC.y >= SC.max) {
+          SC.y = SC.max;
+          SC.dir = -1;
+          SC.pause = 250;
+        } else if (SC.y <= 0) {
+          SC.y = 0;
+          SC.dir = 1;
+          SC.pause = 250;
+        }
+        document.getElementById('list').style.transform = 'translateY(' + -SC.y + 'px)';
+      }, 30);
+      function get(u, cb) {
+        var x = new XMLHttpRequest();
+        x.open('GET', u);
+        x.onload = function () {
+          var r = null;
+          try {
+            r = JSON.parse(x.responseText);
+          } catch (e) {}
+          cb(r);
+        };
+        x.onerror = function () {
+          cb(null);
+        };
+        x.send();
+      }
+      var OKN = 0;
+      var SHT = 0,
+        SHF = location.search.indexOf('refresh=1') > -1 ? '&refresh=1' : '';
+      function loadCol(cb) {
+        var set = {},
+          L = [];
+        JOBS.forEach(function (j) {
+          if (j.po) set[j.po] = 1;
+        });
+        if (SH && SH.rows)
+          SH.rows.forEach(function (r) {
+            if (r.po) set[r.po] = 1;
+          });
+        Object.keys(set).forEach(function (p) {
+          if (!PCOL[p]) L.push(p);
+        });
+        if (!L.length) return cb();
+        get('/api/pocolours?po=' + encodeURIComponent(L.join('|')), function (r) {
+          if (r && r.c)
+            Object.keys(r.c).forEach(function (k) {
+              PCOL[k] = r.c[k];
+            });
+          cb();
+        });
+      }
+      function load() {
+        get('/api/jobs', function (a) {
+          get('/api/monitor', function (b) {
+            var needSh = !SH || now() - SHT > 30 * 60000;
+            var go = function (c) {
+              if (c) {
+                SH = c;
+                SHT = now();
+              }
+              if (a && b && a.length !== undefined) {
+                JOBS = a;
+                MON = b;
+                OKN = now();
+                loadCol(draw);
+              }
+              document.getElementById('upd').textContent = OKN
+                ? 'Live · updated ' +
+                  new Date(OKN).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit'
+                  }) +
+                  (now() - OKN > 60000 ? ' · connection lost' : '')
+                : 'Connecting…';
+            };
+            if (needSh) get('/api/plansheet?x=1' + SHF, go);
+            else go(null);
+          });
+        });
+      }
+      function tick() {
+        var d = new Date();
+        ck.textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        cd.textContent = d.toLocaleDateString([], {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        });
+      }
+      setInterval(tick, 1000);
+      tick();
+      load();
+      setInterval(load, 10000);
+      setInterval(function () {
+        THB = {};
+      }, 300000);
+      window.onresize = scrollSet;
+    </script>
+  </body>
+</html>

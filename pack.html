@@ -1,0 +1,1073 @@
+<!doctype html>
+<!-- PAGE: Job pack: everything printed or shown for a PCC (drawing, route, notes).
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Job pack</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        background: #3a4252;
+        font-family: Arial, Helvetica, sans-serif;
+        color: #000;
+      }
+      .tb {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        background: #0d1423;
+        color: #e8eef7;
+        padding: 8px 14px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        border-bottom: 1px solid #2a3b57;
+      }
+      .tb button {
+        background: #3da5ff;
+        color: #06101f;
+        border: 0;
+        border-radius: 8px;
+        padding: 8px 16px;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .tb button.g {
+        background: transparent;
+        color: #fff;
+        border: 2px solid rgba(255, 255, 255, 0.4);
+      }
+      .tb .m {
+        color: #8da2bd;
+        font-size: 13px;
+      }
+      .tb .ok {
+        color: #8fe0b4;
+      }
+      .tb label {
+        font-size: 13px;
+        color: #cfdced;
+      }
+      .tb select {
+        background: #16213a;
+        color: #fff;
+        border: 1px solid #5d7394;
+        border-radius: 6px;
+        padding: 5px;
+        font: inherit;
+      }
+      .sheet {
+        width: 794px;
+        height: 1123px;
+        margin: 14px auto;
+        background: #fff;
+        position: relative;
+        overflow: hidden;
+        page-break-after: always;
+        break-after: page;
+      }
+      .sheet.last {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      /* the cover is laid out on the scan's own grid (898 x 1250) and scaled to A4 */
+      .cv {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 898px;
+        height: 1250px;
+        transform: scale(0.884);
+        transform-origin: 0 0;
+        font-size: 16px;
+      }
+      .cv .a {
+        position: absolute;
+        white-space: nowrap;
+        line-height: 1;
+      }
+      .cv .big {
+        font-size: 22px;
+      }
+      .cv .h {
+        font-size: 25px;
+        text-decoration: underline;
+      }
+      .cv .b {
+        font-weight: 700;
+      }
+      .cv .ln {
+        position: absolute;
+        border-bottom: 1.5px solid #000;
+        height: 0;
+      }
+      .cv .rect {
+        position: absolute;
+        border: 1.5px solid #000;
+      }
+      .cv input.f {
+        position: absolute;
+        border: 0;
+        background: transparent;
+        font: inherit;
+        font-size: 16px;
+        font-weight: 700;
+        padding: 0;
+        margin: 0;
+        outline: none;
+        color: #000;
+        height: 22px;
+      }
+      .cv .bx {
+        position: absolute;
+        width: 44px;
+        height: 27px;
+        border: 1.5px solid #000;
+        cursor: pointer;
+        text-align: center;
+        font-size: 24px;
+        line-height: 25px;
+        font-weight: 700;
+      }
+      .cv .yn {
+        position: absolute;
+        white-space: nowrap;
+        line-height: 1;
+        cursor: pointer;
+      }
+      .cv .yn u {
+        cursor: pointer;
+        padding: 1px 4px;
+        text-decoration: none;
+        border-radius: 50%;
+      }
+      .cv .yn u.on {
+        outline: 2px solid #000;
+        outline-offset: 1px;
+        font-weight: 700;
+      }
+      .cv .op {
+        position: absolute;
+        width: 70px;
+        border: 1.5px solid #000;
+        text-align: center;
+      }
+      .cv .op div {
+        height: 27px;
+        line-height: 26px;
+        font-size: 15px;
+      }
+      .cv .op div + div {
+        border-top: 1.5px solid #000;
+        font-weight: 700;
+        font-size: 13px;
+        overflow: hidden;
+      }
+      .cv .tick {
+        display: none;
+      }
+      @media screen {
+        .cv input.f:hover,
+        .cv input.f:focus {
+          background: #fff8c8;
+        }
+        .cv .bx:hover {
+          background: #fff8c8;
+        }
+      }
+      .pg {
+        position: absolute;
+        left: 44px;
+        right: 44px;
+        top: 36px;
+        bottom: 36px;
+        font-size: 13px;
+      }
+      .pg h1 {
+        font-size: 24px;
+        margin: 0 0 4px;
+      }
+      .pg h2 {
+        font-size: 15px;
+        margin: 14px 0 4px;
+      }
+      .pg table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      .pg th,
+      .pg td {
+        border: 1px solid #000;
+        padding: 5px 6px;
+        font-size: 12.5px;
+        text-align: left;
+        vertical-align: top;
+      }
+      .pg th {
+        background: #e9edf3;
+      }
+      .hd {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        border-bottom: 2px solid #000;
+        padding-bottom: 6px;
+        margin-bottom: 8px;
+      }
+      .hd img {
+        height: 54px;
+      }
+      .hd .co {
+        font-size: 12px;
+        line-height: 1.35;
+        text-align: right;
+      }
+      .kv {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 0;
+        border: 1px solid #000;
+        margin: 8px 0;
+      }
+      .kv div {
+        border: 1px solid #000;
+        padding: 4px 6px;
+        font-size: 12.5px;
+        min-height: 36px;
+      }
+      .kv span {
+        display: block;
+        font-size: 10px;
+        color: #444;
+      }
+      .bxs {
+        display: inline-block;
+        width: 15px;
+        height: 15px;
+        border: 1.5px solid #000;
+        vertical-align: -3px;
+        margin-right: 6px;
+      }
+      .tall td {
+        height: 30px;
+      }
+      .note {
+        font-size: 11px;
+        color: #555;
+        margin-top: 8px;
+      }
+      .scr {
+        color: #9a6b00;
+        background: #fff4d6;
+        border: 1px solid #e6c76a;
+        padding: 6px 10px;
+        border-radius: 6px;
+        font-size: 12px;
+        margin-bottom: 8px;
+      }
+      .htp .ln2 {
+        border-bottom: 1px solid #000;
+        display: inline-block;
+        min-width: 90px;
+      }
+      @page {
+        size: A4;
+        margin: 0;
+      }
+      @media print {
+        html,
+        body {
+          background: #fff;
+        }
+        .tb,
+        .scr {
+          display: none !important;
+        }
+        .sheet {
+          margin: 0;
+          box-shadow: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="tb">
+      <b>Job pack</b><span class="m" id="info">Loading…</span><span style="flex: 1"></span
+      ><span class="ok" id="sv"></span><button class="g" id="save">Save changes</button
+      ><button id="print">Print the full pack</button>
+    </div>
+    <div id="out"></div>
+    <script>
+      function $(i) {
+        return document.getElementById(i);
+      }
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      var DATA = null,
+        V = {}; /* V[pcc] = every value shown on that PCC's cover */
+      var FIN = [
+        ['machine', 'Machine Lines'],
+        ['scotch', 'Scotchbrite'],
+        ['polish', 'Polish'],
+        ['bead', 'Bead Blast'],
+        ['anoStd', 'Anodize Standard'],
+        ['anoInorg', 'Anodize Inorganic'],
+        ['surtec', 'Surtec-650'],
+        ['electro', 'Electropolish'],
+        ['cerakote', 'Cerakote'],
+        ['passiv', 'Passivation'],
+        ['poly', 'Polyurethane']
+      ];
+      function dmy(s) {
+        if (!s) return '';
+        var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s);
+        return m ? m[3] + '/' + m[2] + '/' + m[1].slice(2) : s;
+      }
+      function init(p) {
+        var j = p.job,
+          pr = p.pre,
+          sv = p.saved || {},
+          v = {};
+        v.mat = pr.material;
+        v.dims = '';
+        v.mid = '';
+        v.cert = '';
+        v.batch = '';
+        v.ht = pr.htReq ? 'x' : '';
+        v.htd = pr.htDetails;
+        v.fin = {};
+        Object.keys(pr.fin || {}).forEach(function (k) {
+          v.fin[k] = 'x';
+        });
+        v.jig = '';
+        v.jigMfg = '';
+        v.jigNo = '';
+        v.comments = '';
+        v.done = '';
+        v.stockc = '';
+        v.stockq = '';
+        v.serial = '';
+        v.goal = pr.goal;
+        v.ship = pr.ship;
+        v.qo = j.qty;
+        v.qs = pr.scheduled;
+        v.qr = pr.release;
+        v.sur = pr.surplus;
+        v.htIds = (pr.htIds || []).slice();
+        v.patN = pr.patrol && pr.patrol.n ? String(pr.patrol.n) : '';
+        v.patH = pr.patrol && pr.patrol.h ? String(pr.patrol.h) : '';
+        Object.keys(sv).forEach(function (k) {
+          v[k] = sv[k];
+        });
+        if (!v.fin) v.fin = {};
+        return v;
+      }
+      /* ---------- the routing cover, redrawn on the layout of the scanned sheet ---------- */
+      function cover(p) {
+        var j = p.job,
+          v = V[p.no],
+          k = p.no,
+          h = '';
+        function A(x, y, t, c, st) {
+          return (
+            '<div class="a ' +
+            (c || '') +
+            '" style="left:' +
+            x +
+            'px;top:' +
+            y +
+            'px;' +
+            (st || '') +
+            '">' +
+            t +
+            '</div>'
+          );
+        }
+        function L(x, y, w) {
+          return '<div class="ln" style="left:' + x + 'px;top:' + y + 'px;width:' + w + 'px"></div>';
+        }
+        function R(x, y, w, hh) {
+          return (
+            '<div class="rect" style="left:' +
+            x +
+            'px;top:' +
+            y +
+            'px;width:' +
+            w +
+            'px;height:' +
+            hh +
+            'px"></div>'
+          );
+        }
+        function F(key, x, y, w, sz) {
+          return (
+            '<input class="f" data-pc="' +
+            esc(k) +
+            '" data-k="' +
+            key +
+            '" value="' +
+            esc(v[key]) +
+            '" style="left:' +
+            x +
+            'px;top:' +
+            y +
+            'px;width:' +
+            w +
+            'px' +
+            (sz ? ';font-size:' + sz + 'px' : '') +
+            '">'
+          );
+        }
+        function B(key, x, y, sub) {
+          var on = sub ? v.fin[sub] : v[key];
+          return (
+            '<div class="bx" data-pc="' +
+            esc(k) +
+            '" data-k="' +
+            key +
+            '"' +
+            (sub ? ' data-s="' + sub + '"' : '') +
+            ' style="left:' +
+            x +
+            'px;top:' +
+            y +
+            'px">' +
+            (on ? 'X' : '') +
+            '</div>'
+          );
+        }
+        function YN(key, x, y, sz) {
+          return (
+            '<div class="yn" style="left:' +
+            x +
+            'px;top:' +
+            y +
+            'px;font-size:' +
+            (sz || 19) +
+            'px"><u data-pc="' +
+            esc(k) +
+            '" data-k="' +
+            key +
+            '" data-y="YES"' +
+            (v[key] === 'YES' ? ' class="on"' : '') +
+            '>YES</u> / <u data-pc="' +
+            esc(k) +
+            '" data-k="' +
+            key +
+            '" data-y="NO"' +
+            (v[key] === 'NO' ? ' class="on"' : '') +
+            '>NO</u></div>'
+          );
+        }
+        h += '<div class="cv">';
+        h += A(
+          140,
+          52,
+          'Ti-TaMED<br><span style="display:block;margin-top:5px">54 Auckland Street</span><span style="display:block;margin-top:5px">Paarden Eiland</span><span style="display:block;margin-top:5px">Cape Town, WC&nbsp; 7405</span><span style="display:block;margin-top:5px">South Africa</span>',
+          'b',
+          'font-size:13px;text-align:center;width:150px;line-height:1.15'
+        );
+        h +=
+          '<div style="position:absolute;left:395px;top:35px;width:183px;height:98px;border:2.5px solid #333;border-radius:9px;box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 5.5px #999"></div>' +
+          A(395, 53, 'Routing<br>Cover', 'b', 'width:183px;text-align:center;font-size:30px;line-height:1.1');
+        h += '<img src="/logo.png" style="position:absolute;left:620px;top:10px;width:245px" alt="">';
+        h += A(245, 158, 'Shop Order Number: PCC ' + esc(j.no), 'b h', 'font-size:26px') + L(40, 180, 858);
+        h += A(245, 191, 'Customer Name and Purchase Order number:', 'h', 'font-size:23px;font-weight:400');
+        h +=
+          A(75, 229, esc(j.cust || ''), 'b', 'font-size:18px') +
+          A(535, 226, 'PO Number:', '', 'font-size:25px') +
+          A(672, 222, esc(j.po || ''), 'b', 'font-size:15px') +
+          L(40, 268, 858);
+        h +=
+          A(52, 283, 'Drawing Number:', '', 'font-size:22px') +
+          A(
+            238,
+            285,
+            esc((j.pn || '') + (j.rev && j.rev !== '-' ? '-' + j.rev : '')),
+            'b',
+            'font-size:16px'
+          ) +
+          A(551, 283, 'Rev:', '', 'font-size:22px') +
+          A(612, 283, '<u>' + esc(j.rev && j.rev !== '-' ? j.rev : '') + '</u>', 'b', 'font-size:20px');
+        h +=
+          A(55, 320, 'Description:', '', 'font-size:22px') +
+          A(193, 322, esc(j.part || ''), 'b', 'font-size:17px');
+        h +=
+          A(52, 352, 'Serial numbers:', '', 'font-size:21px') +
+          R(205, 349, 113, 25) +
+          F('serial', 208, 351, 106, 14) +
+          A(328, 352, 'Verify sign:', '', 'font-size:21px') +
+          L(430, 372, 85);
+        h +=
+          A(52, 384, 'Quantity Ordered :', '', 'font-size:21px') +
+          F('qo', 262, 386, 70, 17) +
+          A(52, 413, 'Scheduled Quantity:', '', 'font-size:21px') +
+          F('qs', 262, 415, 70, 17) +
+          A(52, 445, 'Release Quantity :', '', 'font-size:21px') +
+          F('qr', 262, 447, 70, 17) +
+          A(140, 473, 'Surplus :', '', 'font-size:21px') +
+          F('sur', 262, 476, 70, 17);
+        h +=
+          R(532, 352, 278, 136) +
+          A(532, 358, 'Quality Control - AR / CA / PA', 'b', 'width:278px;text-align:center;font-size:15px') +
+          R(532, 380, 278, 108);
+        [
+          ['Quantity Affected:', 380],
+          ['Action Request no:', 407],
+          ['Corrective Action no:', 434],
+          ['Preventative Action no:', 461]
+        ].forEach(function (r) {
+          h +=
+            A(532, r[1] + 6, r[0], '', 'width:196px;text-align:right;font-size:15px') +
+            R(532, r[1], 278, 27) +
+            R(732, r[1], 78, 27);
+        });
+        h +=
+          A(590, 498, 'Quality Disposition:', 'b', 'font-size:15px') +
+          A(543, 523, 'Scrap:', '', 'font-size:19px') +
+          R(611, 517, 35, 27) +
+          A(677, 521, 'Rework:', '', 'font-size:19px') +
+          R(759, 517, 36, 27) +
+          A(497, 548, 'Concession:', '', 'font-size:19px') +
+          R(611, 545, 35, 27) +
+          A(677, 548, 'RMA:', '', 'font-size:19px') +
+          R(759, 545, 36, 27);
+        h += A(48, 503, 'Material:', '', 'font-size:18px') + F('mat', 118, 500, 300, 15) + L(118, 522, 172);
+        h +=
+          A(47, 533, 'Material Dimensions:', '', 'font-size:18px') +
+          F('dims', 216, 530, 170, 15) +
+          L(216, 552, 172);
+        h +=
+          A(48, 563, 'Material mid:', '', 'font-size:18px') + F('mid', 150, 560, 170, 15) + L(150, 582, 174);
+        h +=
+          A(41, 593, 'Material Cert added:', '', 'font-size:18px') +
+          '<div class="yn" style="left:226px;top:593px;font-size:18px"><u data-pc="' +
+          esc(k) +
+          '" data-k="cert" data-y="YES"' +
+          (v.cert === 'YES' ? ' class="on"' : '') +
+          '>YES</u> &nbsp;<u data-pc="' +
+          esc(k) +
+          '" data-k="cert" data-y="NO"' +
+          (v.cert === 'NO' ? ' class="on"' : '') +
+          '>NO</u></div>';
+        h +=
+          A(45, 620, 'Batch Number:', '', 'font-size:18px') +
+          F('batch', 166, 618, 170, 15) +
+          L(166, 638, 172);
+        h +=
+          A(429, 586, 'Heat Treatment required', '', 'font-size:19px') +
+          '<div class="bx" data-pc="' +
+          esc(k) +
+          '" data-k="ht" style="left:707px;top:584px;width:43px">' +
+          (v.ht ? 'X' : '') +
+          '</div>' +
+          A(429, 618, 'Heat Treatment Details', '', 'font-size:19px') +
+          R(707, 615, 136, 26) +
+          '<textarea class="f" data-pc="' +
+          esc(k) +
+          '" data-k="htd" style="position:absolute;left:709px;top:616px;width:132px;height:24px;border:0;background:transparent;font:700 8.5px/10px Arial;resize:none;outline:none;padding:0;overflow:hidden">' +
+          esc(v.htd) +
+          '</textarea>';
+        h += A(47, 646, 'Finish Requirements:', 'h', 'font-size:25px');
+        FIN.forEach(function (f, i) {
+          var y = 689 + i * 29.8;
+          h += A(42, y - 9, f[1], '', 'font-size:18px') + B('fin', 241, y - 18, f[0]);
+        });
+        h +=
+          A(429, 656, 'Jig / Fixture Required:', '', 'font-size:18px') +
+          YN('jig', 628, 656, 18) +
+          A(474, 684, 'To Manufacture:', '', 'font-size:18px') +
+          YN('jigMfg', 620, 684, 18) +
+          A(477, 714, 'In Stock- JIG no:', '', 'font-size:18px') +
+          F('jigNo', 612, 712, 180, 15) +
+          L(612, 732, 182);
+        h +=
+          A(402, 741, 'Special comments / Instructions', 'h', 'font-size:24px;font-weight:400') +
+          R(303, 758, 567, 77);
+        h +=
+          '<textarea class="f" data-pc="' +
+          esc(k) +
+          '" data-k="comments" style="position:absolute;left:306px;top:761px;width:561px;height:71px;border:0;background:transparent;font:700 14px Arial;resize:none;outline:none;padding:0">' +
+          esc(v.comments) +
+          '</textarea>';
+        /* operation boxes: OP10..OP200, filled with the machine each operation of this PCC is planned on */
+        var ops = {};
+        (j.route || []).forEach(function (r) {
+          ops[r.n] = r;
+        });
+        var cx = [390, 486, 581, 676, 771];
+        for (var n = 0; n < 20; n++) {
+          var num = (n + 1) * 10,
+            r = ops[num],
+            x = cx[n % 5],
+            y = [862, 936, 1010, 1083][Math.floor(n / 5)];
+          h +=
+            '<div class="op" style="left:' +
+            x +
+            'px;top:' +
+            y +
+            'px"><div>OP' +
+            num +
+            '</div><div title="' +
+            (r ? esc(r.name || '') : '') +
+            '">' +
+            (r ? esc(r.mc || r.wc) : '') +
+            '</div></div>';
+        }
+        h +=
+          A(37, 1030, 'Done before:', '', 'font-size:18px') +
+          '<div class="yn" style="left:152px;top:1030px;font-size:18px"><u data-pc="' +
+          esc(k) +
+          '" data-k="done" data-y="YES"' +
+          (v.done === 'YES' ? ' class="on"' : '') +
+          '>YES</u> &nbsp;<u data-pc="' +
+          esc(k) +
+          '" data-k="done" data-y="NO"' +
+          (v.done === 'NO' ? ' class="on"' : '') +
+          '>NO</u></div>';
+        h +=
+          A(37, 1063, 'Stock Components:', '', 'font-size:18px') +
+          YN('stockc', 206, 1063, 18) +
+          A(37, 1094, 'Available stock qty:', '', 'font-size:18px') +
+          R(210, 1090, 95, 27) +
+          F('stockq', 214, 1093, 86, 16);
+        h +=
+          A(70, 1166, 'Manufacturing Goal Date:', '', 'font-size:17px') +
+          F('goal', 272, 1163, 100, 13) +
+          A(472, 1163, 'Shipping Requested Date:', '', 'font-size:17px') +
+          F('ship', 675, 1160, 100, 13);
+        h +=
+          A(73, 1210, 'Sign off:', '', 'font-size:25px') +
+          L(160, 1233, 235) +
+          A(402, 1210, 'Completion Date:', '', 'font-size:25px') +
+          L(590, 1233, 205);
+        return h + '</div>';
+      }
+      /* ---------- first-off and patrol sheets: your own template, if one has been put in packtpl/, otherwise a starting layout ---------- */
+      function fill(t, p) {
+        var j = p.job;
+        return t.replace(/\{\{(\w+)\}\}/g, function (m, k) {
+          var o = {
+            pcc: j.no,
+            pn: j.pn,
+            rev: j.rev,
+            part: j.part,
+            qty: j.qty,
+            po: j.po,
+            cust: j.cust,
+            due: dmy(j.dueDate),
+            patrol: (V[p.no] || {}).patN || '',
+            patrolh: (V[p.no] || {}).patH || '',
+            crit: (p.crit || [])
+              .map(function (x) {
+                return x.no;
+              })
+              .join(', ')
+          };
+          return esc(o[k] == null ? '' : o[k]);
+        });
+      }
+      function hdr(title, p) {
+        var j = p.job;
+        return (
+          '<div class="hd"><div><h1 style="margin:0">' +
+          title +
+          '</h1><div style="font-size:12px;margin-top:3px">PCC <b>' +
+          esc(j.no) +
+          '</b> &middot; Job pack</div></div><div class="co"><img src="/logo.png" alt=""><br>Ti-TaMED, 54 Auckland Street, Paarden Eiland, Cape Town 7405</div></div>' +
+          '<div class="kv"><div><span>Customer</span>' +
+          esc(j.cust || '') +
+          '</div><div><span>Purchase order</span>' +
+          esc(j.po || '') +
+          '</div><div><span>Part number / rev</span>' +
+          esc(j.pn || '') +
+          (j.rev && j.rev !== '-' ? ' rev ' + esc(j.rev) : '') +
+          '</div><div><span>Quantity</span>' +
+          esc(j.qty) +
+          '</div><div style="grid-column:span 2"><span>Description</span>' +
+          esc(j.part || '') +
+          '</div><div><span>Due</span>' +
+          esc(dmy(j.dueDate)) +
+          '</div><div><span>Material</span>' +
+          esc(V[p.no].mat || '') +
+          '</div></div>'
+        );
+      }
+      function opsRows(p, cols) {
+        var r = (p.job.route || []).filter(function (x) {
+            return x.wc !== 'Heat treat';
+          }),
+          h = '';
+        r.forEach(function (x) {
+          h +=
+            '<tr><td><b>OP' +
+            x.n +
+            '</b></td><td>' +
+            esc(x.name || '') +
+            '</td><td>' +
+            esc(x.mc || x.wc) +
+            '</td>' +
+            cols +
+            '</tr>';
+        });
+        return h;
+      }
+      function critTbl(p) {
+        var c = p.crit || [];
+        if (!c.length) return '';
+        return (
+          '<h2>Critical dimensions (ballooned drawing)</h2><table><tr><th style="width:52px">Balloon</th><th style="width:44px">Op</th><th>Dimension</th><th style="width:90px">Measured</th><th style="width:50px">OK</th></tr>' +
+          c
+            .map(function (x) {
+              return (
+                '<tr class="tall"><td><b>' +
+                x.no +
+                '</b></td><td>' +
+                (x.op ? 'OP' + esc(x.op) : '') +
+                '</td><td>' +
+                esc(x.txt) +
+                '</td><td></td><td></td></tr>'
+              );
+            })
+            .join('') +
+          '</table>'
+        );
+      }
+      function firstOff(p) {
+        if (DATA.tpl.firstoff) return '<div class="pg">' + fill(DATA.tpl.firstoff, p) + '</div>';
+        var chk = [
+          'Current drawing and revision at the machine',
+          'Instruments in calibration and verified',
+          'All critical (CTQ) dimensions measured and in tolerance',
+          'All other drawing dimensions measured (ballooned drawing)',
+          'Holes, threads (go / no-go) and positions checked',
+          'Geometric tolerances checked from the correct datums',
+          'Surface finish and visual: edges, radii, burrs, marks',
+          'Measured values recorded and attached'
+        ];
+        return (
+          '<div class="pg"><div class="scr">Starting layout for First Off Documentation. When your own template is uploaded it replaces this page (nothing else changes).</div>' +
+          hdr('First Off Documentation', p) +
+          '<h2>Release of the first part, per operation</h2><table><tr><th style="width:52px">Op</th><th>Operation</th><th style="width:60px">Machine</th><th style="width:70px">Operator</th><th style="width:70px">Date</th><th style="width:72px">QC sign</th><th style="width:64px">Pass / Fail</th></tr>' +
+          opsRows(p, '<td></td><td></td><td></td><td></td>') +
+          '</table>' +
+          critTbl(p) +
+          '<h2>First-off checks (QC)</h2><table><tr><th>Check</th><th style="width:60px">OK</th><th style="width:60px">N/A</th></tr>' +
+          chk
+            .map(function (c) {
+              return '<tr class="tall"><td>' + esc(c) + '</td><td></td><td></td></tr>';
+            })
+            .join('') +
+          '</table>' +
+          '<h2>Result</h2><div style="border:1px solid #000;padding:10px;min-height:70px"><span class="bxs"></span>Part conforms: the batch may run &nbsp;&nbsp;&nbsp; <span class="bxs"></span>Part does not conform: stop and raise an Action Request<div style="margin-top:22px">QC signature: ______________________ &nbsp;&nbsp; Date: ______________</div></div></div>'
+        );
+      }
+      function patrol(p) {
+        if (DATA.tpl.patrol) return '<div class="pg">' + fill(DATA.tpl.patrol, p) + '</div>';
+        var pn = +(V[p.no] || {}).patN || 0,
+          nr = pn > 0 ? Math.min(40, Math.max(8, Math.ceil((+p.job.qty || 0) / pn) + 2)) : 16,
+          rows = '';
+        for (var i = 0; i < nr; i++)
+          rows += '<tr class="tall"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
+        return (
+          '<div class="pg"><div class="scr">Starting layout for Patrol Documentation. When your own template is uploaded it replaces this page.</div>' +
+          hdr('Patrol Documentation', p) +
+          '<div style="margin:6px 0">Patrol interval: every ' +
+          '<input data-pc="' +
+          esc(p.no) +
+          '" data-k="patN" value="' +
+          esc((V[p.no] || {}).patN || '') +
+          '" style="width:70px;font:700 14px Arial;border:0;border-bottom:1px solid #000;text-align:center">' +
+          ' parts / ' +
+          '<input data-pc="' +
+          esc(p.no) +
+          '" data-k="patH" value="' +
+          esc((V[p.no] || {}).patH || '') +
+          '" style="width:70px;font:700 14px Arial;border:0;border-bottom:1px solid #000;text-align:center">' +
+          ' hours &nbsp;&nbsp; Critical dimensions to check (balloon nos.): ' +
+          ((p.crit || []).length
+            ? '<b>' +
+              (p.crit || [])
+                .map(function (x) {
+                  return x.no;
+                })
+                .join(', ') +
+              '</b>'
+            : '______________________________') +
+          '</div><table><tr><th style="width:70px">Date</th><th style="width:54px">Time</th><th style="width:54px">Op</th><th style="width:70px">Part / serial no.</th><th>Dimensions measured (balloon no. = value)</th><th style="width:64px">OK / NOK</th><th style="width:64px">Initials</th></tr>' +
+          rows +
+          '</table><div class="note">NOK: stop the machine, tag the parts and raise an Action Request.</div></div>'
+        );
+      }
+      /* ---------- heat treatment requirements: the procedure sheet with its record table (same layout as the shop's SIMERA 038514 sheets) ---------- */
+      function htSheet(p, id) {
+        var pr = DATA.ht.filter(function (x) {
+          return x.id === id;
+        })[0];
+        if (!pr) return '';
+        var j = p.job,
+          k = p.no;
+        var holdTxt = pr.holdByThickness
+          ? 'as per part thickness'
+          : pr.holdH + ' hour' + (pr.holdH === 1 ? '' : 's');
+        return (
+          '<div class="pg htp"><div style="font-size:12px;line-height:1.5;text-align:right">54 Auckland Street,<br>Paarden Eiland,<br>SOUTH AFRICA, 7405<br>+27 21 510 8382<br>info@titamed.co.za<br>www.titamed.co.za</div><div style="border-bottom:2px solid #000;margin:6px 0 14px"></div>' +
+          '<div style="font-size:17px;font-weight:700">OVEN No: ' +
+          esc(pr.oven) +
+          '</div><div style="font-size:17px;margin:8px 0 4px"><b>' +
+          (pr.pattern ? 'PATTERN ' + esc(pr.pattern) + ': ' : '') +
+          esc(pr.family.toUpperCase()) +
+          '</b> &mdash; ' +
+          esc(pr.label) +
+          '</div>' +
+          '<div style="font-size:15px;line-height:1.55;margin:8px 0 14px">-Temperature ramps up to ' +
+          pr.tempC +
+          ' &deg;C, at a rate of (&lt;' +
+          pr.rampCph +
+          ' &deg;C/hour)<br>-Temperature stays at ' +
+          pr.tempC +
+          ' &deg;C (+- ' +
+          (pr.tol || 5) +
+          ' &deg;C) for the duration of ' +
+          esc(holdTxt) +
+          '<br>-' +
+          esc(pr.cool) +
+          '<br>-End' +
+          ((pr.notes || []).length
+            ? '<div style="font-size:13px;margin-top:6px"><b>Notes:</b> ' +
+              pr.notes.map(esc).join(' &middot; ') +
+              '</div>'
+            : '') +
+          '</div>' +
+          '<div style="font-size:14px;margin-bottom:6px"><b>Record Table:</b> &nbsp; Client: <b>' +
+          esc(j.cust || '') +
+          '</b> &nbsp; PO: <b>' +
+          esc(j.po || '') +
+          '</b> &nbsp; PCC: <b>' +
+          esc(j.no) +
+          '</b> &nbsp; Part: <b>' +
+          esc(j.pn || '') +
+          (j.rev && j.rev !== '-' ? ' rev ' + esc(j.rev) : '') +
+          '</b> &nbsp; Qty: <b>' +
+          esc(j.qty) +
+          '</b></div>' +
+          '<table><tr><th>Part number</th><th>Serial Numbers (register the numbers in each batch load)</th><th style="width:54px">Qty</th><th style="width:70px">Name</th><th style="width:70px">Date</th><th style="width:60px">Time Start</th><th style="width:60px">Time End</th></tr>' +
+          '<tr class="tall"><td>' +
+          esc(j.pn || '') +
+          '</td><td></td><td>' +
+          esc(j.qty) +
+          '</td><td></td><td></td><td></td><td></td></tr>' +
+          '<tr class="tall"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>'.repeat(9) +
+          '</table>' +
+          '<div style="margin-top:22px;font-size:13px">Furnace chart / recorder printout attached: <span class="bxs" style="margin-left:6px"></span> &nbsp;&nbsp; Hardness checked (if specified): <span class="bxs" style="margin-left:6px"></span></div><div style="position:absolute;bottom:0;left:0;right:0;text-align:center;font-size:12px">' +
+          esc(pr.doc) +
+          '</div></div>'
+        );
+      }
+      function build() {
+        var o = '',
+          tot = 0;
+        DATA.packs.forEach(function (p) {
+          if (p.err) return;
+          var pages = [];
+          pages.push(cover(p));
+          pages.push(firstOff(p));
+          pages.push(patrol(p));
+          var v = V[p.no];
+          (v.htIds || []).forEach(function (id) {
+            var s = htSheet(p, id);
+            if (s) pages.push(s);
+          });
+          pages.forEach(function (pg) {
+            tot++;
+            o += '<div class="sheet">' + pg + '</div>';
+          });
+        });
+        $('out').innerHTML = o;
+        var ss = document.querySelectorAll('.sheet');
+        if (ss.length) ss[ss.length - 1].className += ' last';
+        var er = DATA.packs
+          .filter(function (p) {
+            return p.err;
+          })
+          .map(function (p) {
+            return p.err;
+          })
+          .join(' ');
+        $('info').textContent =
+          DATA.packs
+            .filter(function (p) {
+              return !p.err;
+            })
+            .map(function (p) {
+              return 'PCC ' + p.no;
+            })
+            .join(', ') +
+          ' · ' +
+          tot +
+          ' page' +
+          (tot === 1 ? '' : 's') +
+          (er ? ' · ' + er : '') +
+          ' · click a field to change it, click a box to tick it';
+      }
+      function tools() {
+        var s = DATA.packs.filter(function (p) {
+          return (
+            (!p.err &&
+              p.job.route &&
+              p.job.route.some(function (r) {
+                return r.wc === 'Heat treat';
+              })) ||
+            (V[p.no] && V[p.no].htIds.length)
+          );
+        });
+        if (!s.length) return;
+        var h = '';
+        s.forEach(function (p) {
+          var v = V[p.no];
+          h +=
+            '<label>PCC ' +
+            esc(p.no) +
+            ' heat treatment procedure: <select data-htp="' +
+            esc(p.no) +
+            '"><option value="">none</option>' +
+            DATA.ht
+              .map(function (x) {
+                return (
+                  '<option value="' +
+                  esc(x.id) +
+                  '"' +
+                  (v.htIds.indexOf(x.id) > -1 ? ' selected' : '') +
+                  '>' +
+                  esc(x.family) +
+                  ' · ' +
+                  esc(x.label) +
+                  '</option>'
+                );
+              })
+              .join('') +
+            '</select></label> ';
+        });
+        var d = document.createElement('div');
+        d.className = 'tb';
+        d.id = 'htb';
+        d.style.top = '46px';
+        d.innerHTML = h;
+        document.body.insertBefore(d, $('out'));
+      }
+      function ping(t) {
+        $('sv').textContent = t;
+        setTimeout(function () {
+          $('sv').textContent = '';
+        }, 2500);
+      }
+      document.addEventListener('input', function (e) {
+        var t = e.target,
+          pc = t.getAttribute && t.getAttribute('data-pc'),
+          k = t.getAttribute && t.getAttribute('data-k');
+        if (!pc || !k) return;
+        V[pc][k] = t.value;
+        if (k === 'mat' || k === 'htd') V[pc]._d = 1;
+      });
+      document.addEventListener('click', function (e) {
+        var t = e.target,
+          pc = t.getAttribute && t.getAttribute('data-pc'),
+          k = t.getAttribute && t.getAttribute('data-k');
+        if (!pc || !k) return;
+        var v = V[pc];
+        if (t.className.indexOf('bx') > -1) {
+          if (t.getAttribute('data-s')) {
+            var s = t.getAttribute('data-s');
+            v.fin[s] = v.fin[s] ? '' : 'x';
+            t.textContent = v.fin[s] ? 'X' : '';
+          } else {
+            v[k] = v[k] ? '' : 'x';
+            t.textContent = v[k] ? 'X' : '';
+          }
+        } else if (t.getAttribute('data-y')) {
+          var y = t.getAttribute('data-y');
+          v[k] = v[k] === y ? '' : y;
+          [].forEach.call(t.parentNode.querySelectorAll('u'), function (u) {
+            u.className = u.getAttribute('data-y') === v[k] ? 'on' : '';
+          });
+        }
+      });
+      document.addEventListener('change', function (e) {
+        var t = e.target,
+          pc = t.getAttribute && t.getAttribute('data-htp');
+        if (!pc) return;
+        var v = V[pc];
+        v.htIds = t.value ? [t.value] : [];
+        if (t.value) {
+          var pr = DATA.ht.filter(function (x) {
+            return x.id === t.value;
+          })[0];
+          if (pr) {
+            v.htd = pr.doc || pr.label;
+            v.ht = 'x';
+          }
+        } else {
+          v.htd = '';
+          v.ht = '';
+        }
+        build();
+      });
+      $('save').onclick = function () {
+        var n = DATA.packs.filter(function (p) {
+            return !p.err;
+          }),
+          c = 0;
+        n.forEach(function (p) {
+          var x = new XMLHttpRequest();
+          x.open('POST', '/api/pack?pcc=' + encodeURIComponent(p.no));
+          x.setRequestHeader('Content-Type', 'application/json');
+          x.onload = function () {
+            if (++c === n.length) ping('Saved');
+          };
+          x.send(JSON.stringify({ data: V[p.no] }));
+        });
+      };
+      $('print').onclick = function () {
+        window.print();
+      };
+      var qs = location.search
+        .replace(/^\?/, '')
+        .split('&')
+        .reduce(function (o, a) {
+          var p = a.split('=');
+          o[p[0]] = decodeURIComponent((p[1] || '').replace(/\+/g, ' '));
+          return o;
+        }, {});
+      fetch('/api/pack?pcc=' + encodeURIComponent(qs.pcc || ''), { credentials: 'same-origin' })
+        .then(function (r) {
+          return r.json();
+        })
+        .then(function (j) {
+          if (!j.ok) {
+            $('info').textContent = 'Could not open the pack';
+            return;
+          }
+          DATA = j;
+          j.packs.forEach(function (p) {
+            if (!p.err) V[p.no] = init(p);
+          });
+          build();
+          tools();
+        })
+        .catch(function () {
+          $('info').textContent = 'Server not reachable';
+        });
+    </script>
+  </body>
+</html>

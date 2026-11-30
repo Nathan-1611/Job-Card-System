@@ -1,0 +1,1871 @@
+<!doctype html>
+<!-- PAGE: Part history: search parts, PCC history, setup notes, files kept in the vault. Management PIN protects it.
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Part history</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <style>
+      .tb {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 15px;
+      }
+      .tb th {
+        font-size: 12px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--mu);
+        text-align: left;
+        padding: 7px 10px;
+        border-bottom: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      .tb td {
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      .tb tr.r {
+        cursor: pointer;
+      }
+      .tb tr.r:hover td {
+        background: rgba(61, 165, 255, 0.1);
+      }
+      .tb .n {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .big {
+        width: 100%;
+        font-size: 20px;
+        padding: 14px 16px;
+      }
+      .way {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 8px 12px;
+        margin: 6px 0;
+      }
+      .way.sel {
+        border-color: var(--acc);
+        background: rgba(61, 165, 255, 0.08);
+      }
+      .wb {
+        margin-top: 6px;
+      }
+      .wb .btn {
+        padding: 3px 10px;
+        font-size: 13px;
+        margin-right: 6px;
+      }
+      .rb {
+        font-size: 11px;
+        font-weight: 800;
+        padding: 1px 8px;
+        border-radius: 99px;
+        border: 1px solid var(--line);
+      }
+      .rb.d {
+        background: #27d17f;
+        color: #04210f;
+        border-color: #27d17f;
+      }
+      .rb.a {
+        background: #ffb347;
+        color: #2a1700;
+        border-color: #ffb347;
+      }
+      .rv {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 99px;
+        background: rgba(61, 165, 255, 0.2);
+        border: 1px solid rgba(61, 165, 255, 0.5);
+        font-weight: 700;
+        font-size: 13px;
+        margin-right: 6px;
+      }
+      .nw {
+        background: #ffb347;
+        color: #06101f;
+        border-radius: 5px;
+        padding: 1px 7px;
+        font-size: 11px;
+        font-weight: 800;
+        margin-left: 6px;
+        vertical-align: middle;
+      }
+      .bad {
+        color: #ff8a80;
+        font-weight: 700;
+      }
+      .nt {
+        padding: 8px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 14px;
+      }
+      .nt small {
+        color: var(--mu);
+      }
+      .sub {
+        font-size: 13px;
+        color: var(--mu);
+      }
+      .fbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        margin: 10px 0 4px;
+      }
+      .fbar .g {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+        margin-right: 10px;
+        padding: 3px 8px 3px 10px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.04);
+      }
+      .fbar .g > span {
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--mu);
+        font-weight: 700;
+        margin-right: 4px;
+      }
+      .fbar .btn {
+        padding: 5px 11px;
+        font-size: 14px;
+      }
+      .fbar .btn.x {
+        border-color: #ff8a80;
+        color: #ff8a80;
+      }
+      .pick {
+        margin: 6px 0 4px;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.04);
+      }
+      .pick .btn {
+        margin: 0 6px 6px 0;
+        padding: 6px 12px;
+        font-size: 14px;
+      }
+      .pick small {
+        opacity: 0.7;
+        font-weight: 500;
+      }
+      .qh {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 10px 0 0;
+      }
+      .qh .q {
+        cursor: pointer;
+        border: 1px solid rgba(255, 179, 71, 0.6);
+        background: rgba(255, 179, 71, 0.12);
+        border-radius: 10px;
+        padding: 7px 12px;
+        font-size: 14px;
+      }
+      .qh .q b {
+        color: #ffb347;
+      }
+      .qh .q:hover {
+        background: rgba(255, 179, 71, 0.25);
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+        gap: 10px;
+        margin-top: 10px;
+      }
+      .pc {
+        display: flex;
+        gap: 12px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px;
+        background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
+        cursor: pointer;
+        position: relative;
+      }
+      .pc:hover,
+      .pc.sel {
+        border-color: var(--acc);
+        background: rgba(61, 165, 255, 0.12);
+      }
+      .pc .th {
+        flex: none;
+        width: 92px;
+        height: 92px;
+        border-radius: 8px;
+        background: #0a1020;
+        border: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        color: var(--mu);
+        font-size: 11px;
+        text-align: center;
+      }
+      .pc .th img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .pc .pn {
+        font-size: 19px;
+        font-weight: 800;
+      }
+      .pc .pd {
+        font-size: 15px;
+        color: #dbe6f5;
+      }
+      .pc .pm {
+        font-size: 13px;
+        color: var(--mu);
+        margin-top: 2px;
+      }
+      .pc .ps {
+        font-size: 13px;
+        margin-top: 4px;
+      }
+      .pc .ps b {
+        color: #fff;
+      }
+      .pc .hit {
+        margin-top: 5px;
+        font-size: 13px;
+        background: rgba(255, 179, 71, 0.12);
+        border-left: 3px solid #ffb347;
+        padding: 3px 8px;
+        border-radius: 4px;
+      }
+      .pc .op {
+        position: absolute;
+        top: 8px;
+        right: 10px;
+        background: #1f6f4f;
+        color: #d6ffe9;
+        border-radius: 6px;
+        padding: 1px 8px;
+        font-size: 11px;
+        font-weight: 800;
+      }
+      .vw {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        margin: 12px 0 0;
+      }
+      .sbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 10px 0 0;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.05);
+      }
+      .sbar .sb {
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        color: var(--ink);
+        border-radius: 9px;
+        padding: 7px 13px;
+        font: inherit;
+        font-weight: 700;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      .sbar .sb:hover {
+        background: rgba(255, 255, 255, 0.15);
+      }
+      .sbar .sb.on {
+        background: var(--acc);
+        border-color: var(--acc);
+        color: #06101f;
+      }
+      .sbar .sb i {
+        font-style: normal;
+        opacity: 0.6;
+        margin-right: 5px;
+      }
+      .sbar .sb.on i {
+        opacity: 1;
+      }
+      .jl {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-top: 10px;
+      }
+      .jr {
+        display: grid;
+        grid-template-columns: 230px minmax(220px, 1.1fr) 170px minmax(300px, 1.7fr);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
+        cursor: pointer;
+        overflow: hidden;
+        position: relative;
+      }
+      .jr:hover,
+      .jr.sel {
+        border-color: var(--acc);
+        background: rgba(61, 165, 255, 0.1);
+      }
+      .jr > div {
+        padding: 12px 14px;
+        border-right: 1px solid var(--line);
+        min-width: 0;
+      }
+      .jr > div:last-child {
+        border-right: 0;
+      }
+      .jr .l {
+        font-size: 13px;
+        color: var(--mu);
+      }
+      .jr .l b {
+        color: var(--ink);
+        font-weight: 700;
+      }
+      .jr .pcc {
+        font-size: 22px;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+      }
+      .jr .late {
+        color: #ff8a80;
+        font-weight: 800;
+      }
+      .jr .pn {
+        font-size: 18px;
+        font-weight: 800;
+      }
+      .jr .pd {
+        font-size: 15px;
+        color: #dbe6f5;
+        margin: 2px 0 6px;
+      }
+      .pill {
+        display: inline-block;
+        padding: 3px 12px;
+        border-radius: 99px;
+        font-size: 13px;
+        font-weight: 800;
+        border: 1px solid;
+      }
+      .pill.run {
+        background: rgba(61, 165, 255, 0.18);
+        border-color: #3da5ff;
+        color: #9fd2ff;
+      }
+      .pill.new {
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(255, 255, 255, 0.3);
+        color: #cfd9e8;
+      }
+      .pill.done {
+        background: rgba(39, 209, 127, 0.16);
+        border-color: #27d17f;
+        color: #8ff0bf;
+      }
+      .pill.cl {
+        background: rgba(141, 162, 189, 0.16);
+        border-color: #8da2bd;
+        color: #c5d3e6;
+      }
+      .pill.wd {
+        background: rgba(255, 90, 79, 0.15);
+        border-color: #ff5a4f;
+        color: #ff9a92;
+      }
+      .pgb {
+        height: 7px;
+        border-radius: 5px;
+        background: rgba(255, 255, 255, 0.12);
+        margin: 8px 0 4px;
+        overflow: hidden;
+      }
+      .pgb i {
+        display: block;
+        height: 100%;
+        background: #27d17f;
+      }
+      .rt2 .gl {
+        font-size: 13px;
+        font-weight: 700;
+        color: #dbe6f5;
+        margin: 6px 0 3px;
+      }
+      .rt2 .gl:first-child {
+        margin-top: 0;
+      }
+      .rt2 .gl small {
+        color: var(--mu);
+        font-weight: 500;
+      }
+      .rt2 .sgs {
+        display: flex;
+        gap: 3px;
+      }
+      .sg {
+        flex: 1 1 0;
+        min-width: 44px;
+        text-align: center;
+        font-size: 12px;
+        font-weight: 800;
+        padding: 3px 4px;
+        border-radius: 5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        border: 1px solid transparent;
+      }
+      .sg.done {
+        background: #1f9d62;
+        color: #eafff4;
+      }
+      .sg.run {
+        background: #1b6fd1;
+        color: #fff;
+        border-color: #9fd2ff;
+        background-image: repeating-linear-gradient(
+          45deg,
+          rgba(255, 255, 255, 0.18) 0 8px,
+          transparent 8px 16px
+        );
+      }
+      .sg.wait {
+        background: rgba(255, 255, 255, 0.06);
+        color: #9fb2cc;
+        border-color: rgba(255, 255, 255, 0.25);
+        border-style: dashed;
+      }
+      .sg.chg {
+        box-shadow: inset 0 -3px 0 #ffb347;
+      }
+      .ops {
+        display: flex;
+        flex-wrap: wrap;
+        margin: 2px 0 6px;
+      }
+      .ops .oc {
+        flex: 0 1 130px;
+        margin: 0 8px 8px 0;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.05);
+        padding: 6px 10px;
+        text-align: left;
+      }
+      .ops .oc.std {
+        border-style: dashed;
+      }
+      .ops .oc.ran {
+        border-color: #2e9e4f;
+        background: rgba(46, 158, 79, 0.15);
+      }
+      .ops .oc b {
+        display: block;
+        font-size: 14px;
+      }
+      .ops .oc i {
+        display: block;
+        font-style: normal;
+        font-size: 14px;
+        margin-top: 2px;
+        letter-spacing: 0.03em;
+      }
+      tr.sr td {
+        padding-top: 0;
+        border-top: 0;
+      }
+      .more {
+        display: block;
+        margin: 14px auto;
+        padding: 10px 26px;
+      }
+      .rtn {
+        position: fixed;
+        right: 18px;
+        bottom: 74px;
+        z-index: 20;
+        display: none;
+      }
+      @media (max-width: 1150px) {
+        .jr {
+          grid-template-columns: 1fr 1fr;
+        }
+        .jr > div:nth-child(2) {
+          border-right: 0;
+        }
+        .jr > div:nth-child(1),
+        .jr > div:nth-child(2) {
+          border-bottom: 1px solid var(--line);
+        }
+        .jr > div:nth-child(3) {
+          border-bottom: 0;
+        }
+      }
+      mark {
+        background: #ffd166;
+        color: #1a1200;
+        border-radius: 3px;
+        padding: 0 2px;
+      }
+      .rc {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 8px;
+      }
+      .rc .btn {
+        padding: 3px 10px;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <a
+        class="btn"
+        id="homeb"
+        href="/"
+        onclick="return goHome();"
+        style="text-decoration: none; margin-right: 14px"
+        >&larr; Production control</a
+      >
+      <div><span class="brand">Part history</span><span class="tag">Management</span></div>
+      <span class="sp"></span><a class="btn" href="/export" style="text-decoration: none">Time export</a>
+    </div>
+    <div class="wrap">
+      <div id="srch">
+        <h1>Find a part, a customer or an old job</h1>
+        <p class="mu" style="margin: 0 0 14px">
+          Completed work only: running jobs are on the Monitor and the Scheduler. Type anything you remember:
+          part number, description, customer, PO, PCC, a serial number, an operation ("bore"), a machine or a
+          word from a note. Several words narrow it down. Press <b>/</b> to jump to the box, <b>Enter</b> to
+          open the first result.
+        </p>
+        <input
+          type="text"
+          id="q"
+          class="big"
+          placeholder="e.g.  heat sink   ·   086002   ·   Simera   ·   PO-77   ·   J-25101   ·   serial 315   ·   M06 bore"
+          autofocus
+          autocomplete="off"
+        />
+        <div class="qh" id="quick"></div>
+        <div class="rc" id="recent"></div>
+        <div class="vw" id="vw"></div>
+        <div class="fbar" id="fbar"></div>
+        <div id="panel"></div>
+        <div class="sbar" id="sbar"></div>
+        <div class="note" id="cnt" style="margin: 8px 0 4px"></div>
+        <div class="cards" id="cards"></div>
+      </div>
+      <div id="detbar" style="display: none; margin: 0 0 12px">
+        <button class="btn on" onclick="backToResults()">&larr; Back to results</button>
+      </div>
+      <div id="det"></div>
+    </div>
+    <script src="/stlview.js"></script>
+    <script src="/methodview.js"></script>
+    <script>
+      var $ = function (i) {
+          return document.getElementById(i);
+        },
+        T = null;
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      function dt(t) {
+        if (!t) return '';
+        var d = new Date(t),
+          p = function (n) {
+            return (n < 10 ? '0' : '') + n;
+          };
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+      }
+      function dtm(t) {
+        if (!t) return '';
+        var d = new Date(t),
+          p = function (n) {
+            return (n < 10 ? '0' : '') + n;
+          };
+        return dt(t) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+      }
+      function hh(ms) {
+        return (Math.round((ms || 0) / 36000) / 100).toFixed(2);
+      }
+      function get(u, cb) {
+        fetch(u)
+          .then(function (r) {
+            return r.json();
+          })
+          .then(cb)
+          .catch(function (e) {
+            $('cnt').textContent = 'Could not reach the server.';
+          });
+      }
+      var F = {
+          q: '',
+          cust: '',
+          custName: '',
+          status: '',
+          since: '',
+          scrap: 0,
+          notes: 0,
+          mach: '',
+          sort: '',
+          view: '',
+          dir: ''
+        },
+        FAC = null,
+        SEQ = 0,
+        SEL = -1,
+        PANEL = '',
+        JL = [],
+        JT = 0;
+      var SINCE = { '30d': 30, '12m': 365, ytd: -1 };
+      function sinceTs(k) {
+        if (!k) return 0;
+        var n = new Date();
+        if (k === 'ytd') return new Date(n.getFullYear(), 0, 1).getTime();
+        return n.getTime() - SINCE[k] * 864e5;
+      }
+      function hl(t, Tm) {
+        t = esc(t);
+        Tm.forEach(function (w) {
+          if (!w) return;
+          var e = esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          t = t.replace(new RegExp('(' + e + ')', 'ig'), '<mark>$1</mark>');
+        });
+        return t;
+      }
+      function terms() {
+        return F.q.trim().split(/\s+/).filter(Boolean).slice(0, 6);
+      }
+      function url() {
+        var p = [];
+        ['q', 'cust', 'status', 'since', 'mach', 'sort', 'view', 'dir'].forEach(function (k) {
+          if (F[k]) p.push(k + '=' + encodeURIComponent(F[k]));
+        });
+        if (F.scrap) p.push('scrap=1');
+        if (F.notes) p.push('notes=1');
+        try {
+          history.replaceState(null, '', location.pathname + (p.length ? '?' + p.join('&') : ''));
+        } catch (e) {}
+      }
+      function active() {
+        return !!(F.q.trim() || F.cust || F.status || F.since || F.scrap || F.notes || F.mach || F.sort);
+      }
+      function isJ() {
+        return F.view !== 'parts';
+      }
+      function set(k, v) {
+        F[k] = v;
+        if (k === 'cust' && !v) F.custName = '';
+        run();
+      }
+      function btn(k, v, t) {
+        return (
+          '<button class="btn' +
+          ((F[k] || '') === v ? ' on' : '') +
+          '" onclick="set(\'' +
+          k +
+          "','" +
+          v +
+          '\')">' +
+          t +
+          '</button>'
+        );
+      }
+      function tog(k, t) {
+        return (
+          '<button class="btn' +
+          (F[k] ? ' on' : '') +
+          '" onclick="set(\'' +
+          k +
+          "'," +
+          (F[k] ? 0 : 1) +
+          ')">' +
+          t +
+          '</button>'
+        );
+      }
+      function fbar() {
+        var h =
+          '<span class="g"><span>Completed</span>' +
+          btn('since', '', 'Any time') +
+          btn('since', '30d', '30 days') +
+          btn('since', '12m', '12 months') +
+          btn('since', 'ytd', 'This year') +
+          '</span>' +
+          '<span class="g"><span>Only</span>' +
+          tog('scrap', 'Had scrap') +
+          tog('notes', 'Has notes') +
+          '</span>' +
+          '<span class="g"><span>Pick</span><button class="btn' +
+          (F.cust ? ' on' : '') +
+          '" onclick="pnl(\'cust\')">' +
+          (F.cust ? 'Customer: ' + esc(F.custName || F.cust) : 'Customer') +
+          ' &#9662;</button><button class="btn' +
+          (F.mach ? ' on' : '') +
+          '" onclick="pnl(\'mach\')">' +
+          (F.mach ? 'Machine: ' + esc(F.mach) : 'Machine') +
+          ' &#9662;</button></span>' +
+          (isJ()
+            ? ''
+            : '<span class="g"><span>Sort</span>' +
+              btn('sort', '', 'Latest') +
+              btn('sort', 'pn', 'Part no.') +
+              btn('sort', 'most', 'Most made') +
+              btn('sort', 'scrap', 'Most scrap') +
+              '</span>') +
+          (active() ? '<button class="btn x" onclick="clr()">Clear all</button>' : '');
+        $('fbar').innerHTML = h;
+      }
+      function clr() {
+        var v = F.view;
+        F = {
+          q: '',
+          cust: '',
+          custName: '',
+          status: '',
+          since: '',
+          scrap: 0,
+          notes: 0,
+          mach: '',
+          sort: '',
+          view: v,
+          dir: ''
+        };
+        $('q').value = '';
+        PANEL = '';
+        run();
+      }
+      function pnl(w) {
+        PANEL = PANEL === w ? '' : w;
+        drawPanel();
+      }
+      function drawPanel() {
+        var p = $('panel');
+        if (!PANEL) {
+          p.innerHTML = '';
+          return;
+        }
+        var go = function () {
+          drawPanel();
+        };
+        if (!FAC) {
+          get('/api/part/facets', function (f) {
+            FAC = f;
+            go();
+          });
+          p.innerHTML = '<div class="pick mu">Loading…</div>';
+          return;
+        }
+        if (PANEL === 'cust')
+          p.innerHTML =
+            '<div class="pick"><div class="kt">Customer (part count)</div><button class="btn" onclick="pickC(\'\',\'\')">Any customer</button>' +
+            FAC.customers
+              .map(function (c) {
+                return (
+                  '<button class="btn' +
+                  (F.cust === c.cust_key ? ' on' : '') +
+                  '" onclick="pickC(\'' +
+                  esc(c.cust_key).replace(/'/g, "\\'") +
+                  "','" +
+                  esc(c.name).replace(/'/g, "\\'") +
+                  '\')">' +
+                  esc(c.name) +
+                  ' <small>' +
+                  c.parts +
+                  '</small></button>'
+                );
+              })
+              .join('') +
+            '</div>';
+        else
+          p.innerHTML =
+            '<div class="pick"><div class="kt">Machine a part has run on</div><button class="btn" onclick="pickM(\'\')">Any machine</button>' +
+            FAC.machines
+              .map(function (c) {
+                return (
+                  '<button class="btn' +
+                  (F.mach === c.name ? ' on' : '') +
+                  '" onclick="pickM(\'' +
+                  esc(c.name).replace(/'/g, "\\'") +
+                  '\')">' +
+                  esc(c.name) +
+                  ' <small>' +
+                  c.parts +
+                  '</small></button>'
+                );
+              })
+              .join('') +
+            '</div>';
+      }
+      function pickC(k, n) {
+        F.cust = k;
+        F.custName = n;
+        PANEL = '';
+        drawPanel();
+        run();
+      }
+      function pickM(m) {
+        F.mach = m;
+        PANEL = '';
+        drawPanel();
+        run();
+      }
+      function recent() {
+        var L = [];
+        try {
+          L = JSON.parse(localStorage.getItem('partRecent') || '[]');
+        } catch (e) {}
+        $('recent').innerHTML =
+          !active() && L.length
+            ? '<span class="mu" style="font-size:13px;margin-right:4px">Recent:</span>' +
+              L.map(function (x) {
+                return '<button class="btn" data-pn="' + esc(x) + '">' + esc(x) + '</button>';
+              }).join('')
+            : '';
+        [].forEach.call($('recent').querySelectorAll('[data-pn]'), function (b) {
+          b.onclick = function () {
+            open_(b.getAttribute('data-pn'));
+          };
+        });
+      }
+      function remember(pn) {
+        try {
+          var L = JSON.parse(localStorage.getItem('partRecent') || '[]').filter(function (x) {
+            return x !== pn;
+          });
+          L.unshift(pn);
+          localStorage.setItem('partRecent', JSON.stringify(L.slice(0, 8)));
+        } catch (e) {}
+      }
+      function quick(q, my) {
+        if (!q || /\s/.test(q) || q.length < 2) {
+          $('quick').innerHTML = '';
+          return;
+        }
+        get('/api/part/quick?q=' + encodeURIComponent(q), function (r) {
+          if (my !== SEQ) return;
+          var h = '';
+          (r.pcc || []).forEach(function (x) {
+            h +=
+              '<div class="q" data-pn="' +
+              esc(x.part_no) +
+              '">PCC <b>' +
+              esc(x.pcc) +
+              '</b> &middot; part ' +
+              esc(x.part_no) +
+              ' rev ' +
+              esc(x.rev) +
+              ' &middot; PO ' +
+              esc(x.po) +
+              ' &middot; ' +
+              esc(x.status) +
+              '</div>';
+          });
+          (r.po || []).forEach(function (x) {
+            h +=
+              '<div class="q" data-q="' +
+              esc(x.po) +
+              '">PO <b>' +
+              esc(x.po) +
+              '</b> &middot; ' +
+              x.pccs +
+              ' PCC' +
+              (x.pccs === 1 ? '' : 's') +
+              ' &middot; ' +
+              esc(x.customer || '') +
+              ' &middot; ' +
+              dt(x.last_at) +
+              '</div>';
+          });
+          (r.serial || []).forEach(function (x) {
+            h +=
+              '<div class="q" data-pn="' +
+              esc(x.part_no) +
+              '">Serial <b>' +
+              x.sn +
+              '</b> &middot; ' +
+              esc(x.part_no) +
+              ' rev ' +
+              esc(x.rev) +
+              ' &middot; PCC ' +
+              esc(x.pcc) +
+              ' OP' +
+              esc(x.op_no) +
+              ' on ' +
+              esc(x.machine) +
+              ' &middot; ' +
+              esc(x.who || '') +
+              ' &middot; ' +
+              esc(x.outcome || '') +
+              '</div>';
+          });
+          $('quick').innerHTML = h;
+          [].forEach.call($('quick').querySelectorAll('.q'), function (e) {
+            e.onclick = function () {
+              var pn = e.getAttribute('data-pn');
+              if (pn) open_(pn);
+              else {
+                $('q').value = e.getAttribute('data-q');
+                F.q = $('q').value;
+                run();
+              }
+            };
+          });
+        });
+      }
+      function card(r, Tm) {
+        var pcs = r.pccs + ' PCC' + (r.pccs === 1 ? '' : 's'),
+          last = r.last_pcc ? encodeURIComponent(r.last_pcc) : '';
+        return (
+          '<div class="pc" data-pn="' +
+          esc(r.part_no) +
+          '"><div class="th"><span>No drawing</span>' +
+          (last
+            ? '<img src="/files/drawings/' +
+              last +
+              '/t.jpg" alt="" onload="this.previousSibling.style.display=\'none\'" onerror="this.style.display=\'none\'">'
+            : '') +
+          '</div><div style="min-width:0;flex:1">' +
+          '<div class="pn">' +
+          hl(r.part_no, Tm) +
+          '</div><div class="pd">' +
+          hl(r.description || '(no description yet)', Tm) +
+          '</div>' +
+          '<div class="pm">' +
+          hl(r.customer || '-', Tm) +
+          ' &middot; ' +
+          String(r.revs || '')
+            .split(',')
+            .map(function (v) {
+              return '<span class="rv">' + esc(v) + '</span>';
+            })
+            .join('') +
+          '</div>' +
+          '<div class="ps">Made <b>' +
+          pcs +
+          '</b> &middot; last ' +
+          dt(r.last_at) +
+          ' &middot; PO ' +
+          hl(String(r.pos || '').split(',')[0], Tm) +
+          ' &middot; good <b>' +
+          (r.good || 0) +
+          '</b>' +
+          (r.scrap ? ' &middot; <span class="bad">scrap ' + r.scrap + '</span>' : '') +
+          '</div>' +
+          (r.hit ? '<div class="hit">Matched in ' + r.hit.k + ': ' + hl(r.hit.t, Tm) + '</div>' : '') +
+          '</div></div>'
+        );
+      }
+      function setView(v) {
+        F.view = v;
+        F.sort = '';
+        F.dir = '';
+        run();
+      }
+      function drawView() {
+        $('vw').innerHTML =
+          '<span class="mu" style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;margin-right:4px">Show</span><button class="btn' +
+          (isJ() ? ' on' : '') +
+          '" onclick="setView(\'\')">Jobs (PCCs)</button><button class="btn' +
+          (isJ() ? '' : ' on') +
+          '" onclick="setView(\'parts\')">Parts</button>';
+      }
+      var SB = [
+        ['done', 'Completed'],
+        ['due', 'Due date'],
+        ['po', 'PO'],
+        ['pcc', 'PCC'],
+        ['pn', 'Part no.'],
+        ['cust', 'Customer'],
+        ['rel', 'Released']
+      ];
+      function drawSort() {
+        var b = $('sbar');
+        if (!isJ()) {
+          b.style.display = 'none';
+          return;
+        }
+        b.style.display = 'flex';
+        var cur = F.sort || 'done',
+          d = F.dir || (cur === 'done' || cur === 'rel' ? 'desc' : 'asc');
+        b.innerHTML = SB.map(function (x) {
+          var on = x[0] === cur;
+          return (
+            '<button class="sb' +
+            (on ? ' on' : '') +
+            '" onclick="sortBy(\'' +
+            x[0] +
+            '\')"><i>' +
+            (on ? (d === 'asc' ? '&#9650;' : '&#9660;') : '&#8645;') +
+            '</i>' +
+            x[1] +
+            '</button>'
+          );
+        }).join('');
+      }
+      function sortBy(k) {
+        var cur = F.sort || 'done',
+          d = F.dir || (cur === 'done' || cur === 'rel' ? 'desc' : 'asc');
+        if (k === cur) {
+          F.dir = d === 'asc' ? 'desc' : 'asc';
+        } else {
+          F.sort = k;
+          F.dir = k === 'done' || k === 'rel' ? 'desc' : 'asc';
+        }
+        run();
+      }
+      var GN = { Mill: 'CNC Milling', Lathe: 'CNC Turning', Wire: 'Wire EDM', QC: 'Inspection' };
+      function tdy() {
+        var d = new Date(),
+          p = function (n) {
+            return (n < 10 ? '0' : '') + n;
+          };
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+      }
+      function days(a, b) {
+        return a && b ? Math.max(0, Math.round((b - a) / 864e5)) : 0;
+      }
+      function jrow(r, Tm) {
+        var ops = r.ops || [],
+          ship = r.pack_at || r.closed_at,
+          end = r.done_at || r.last_at,
+          G = [],
+          gi = {};
+        var pill =
+          r.status === 'closed'
+            ? '<span class="pill cl">Closed out</span>'
+            : '<span class="pill done">Completed</span>';
+        ops.forEach(function (o) {
+          var g = GN[o.wc] || o.wc || 'Other';
+          if (!(g in gi)) {
+            gi[g] = G.length;
+            G.push({ n: g, L: [] });
+          }
+          G[gi[g]].L.push(o);
+        });
+        var rt =
+          G.map(function (g) {
+            return (
+              '<div class="gl">' +
+              esc(g.n) +
+              ' <small>(' +
+              g.L.length +
+              ')</small></div><div class="sgs">' +
+              g.L.map(function (o) {
+                var chg = o.plan && o.mc && o.plan !== o.mc,
+                  tip =
+                    'OP' +
+                    o.n +
+                    ' ' +
+                    o.name +
+                    '\\nRan on ' +
+                    (o.mc || o.wc) +
+                    (chg ? ' (quoted ' + o.plan + ')' : '') +
+                    '\\nPlanned ' +
+                    (o.h || 0) +
+                    ' h' +
+                    (o.ms ? ' · actual ' + hh(o.ms) + ' h' : '') +
+                    (o.who ? '\\n' + o.who : '') +
+                    (o.scrap ? '\\nScrap ' + o.scrap : '');
+                return (
+                  '<span class="sg done' +
+                  (chg ? ' chg' : '') +
+                  '" title="' +
+                  esc(tip) +
+                  '">' +
+                  o.n +
+                  ' · ' +
+                  esc(o.mc || o.wc) +
+                  '</span>'
+                );
+              }).join('') +
+              '</div>'
+            );
+          }).join('') || '<span class="mu">No routing on this PCC</span>';
+        return (
+          '<div class="jr" data-pn="' +
+          esc(r.part_no) +
+          '"><div><div class="pcc">' +
+          hl(r.pcc, Tm) +
+          '</div><div class="l">Customer: <b>' +
+          hl(r.customer || '-', Tm) +
+          '</b></div><div class="l">PO: <b>' +
+          hl(r.po || '-', Tm) +
+          '</b></div><div class="l">Quantity: <b>' +
+          (r.qty || 0) +
+          '</b></div><div class="l">Due: <b>' +
+          esc(r.due || 'No date') +
+          '</b></div><div class="l">Shipped: <b>' +
+          (ship ? dt(ship) : 'No date') +
+          '</b></div></div>' +
+          '<div><div class="pn">' +
+          hl(r.part_no, Tm) +
+          ' <span class="rv">' +
+          esc(r.rev) +
+          '</span></div><div class="pd">' +
+          hl(r.description || '(no description yet)', Tm) +
+          '</div><div class="l">Released <b>' +
+          dt(r.released_at) +
+          '</b></div><div class="l">Planned <b>' +
+          Math.round((r.planned_h || 0) * 10) / 10 +
+          ' h</b> &middot; actual <b>' +
+          hh(r.actual_ms) +
+          ' h</b></div><div class="l">Good <b>' +
+          (r.good || 0) +
+          '</b>' +
+          (r.scrap ? ' &middot; <span class="late">scrap ' + r.scrap + '</span>' : '') +
+          '</div></div>' +
+          '<div>' +
+          pill +
+          '<div class="l" style="margin-top:8px">Completed <b>' +
+          dt(end) +
+          '</b></div><div class="l">Took <b>' +
+          days(r.released_at, end) +
+          '</b> day' +
+          (days(r.released_at, end) === 1 ? '' : 's') +
+          '</div><div class="l"><b>' +
+          ops.length +
+          '</b> operation' +
+          (ops.length === 1 ? '' : 's') +
+          '</div><a class="btn ro" style="display:inline-block;margin-top:8px;padding:4px 12px;font-size:13px;text-decoration:none" href="/upload?reorder=' +
+          encodeURIComponent(r.part_no) +
+          '&rev=' +
+          encodeURIComponent(r.rev) +
+          '&qty=' +
+          (r.qty || '') +
+          '" onclick="event.stopPropagation()">Reorder</a></div>' +
+          '<div class="rt2">' +
+          rt +
+          '</div></div>'
+        );
+      }
+      function runJobs(q, my, p) {
+        get('/api/part/jobs?' + p.join('&') + '&limit=40&offset=0', function (d) {
+          if (my !== SEQ) return;
+          if (d.err) {
+            $('cnt').textContent = d.err;
+            return;
+          }
+          JL = d.rows;
+          JT = d.total;
+          drawJobs(terms());
+        });
+      }
+      function moreJobs() {
+        var p = ['q=' + encodeURIComponent(F.q)];
+        ['cust', 'status', 'mach', 'sort', 'dir'].forEach(function (k) {
+          if (F[k]) p.push(k + '=' + encodeURIComponent(F[k]));
+        });
+        if (F.since) p.push('since=' + sinceTs(F.since));
+        if (F.scrap) p.push('scrap=1');
+        if (F.notes) p.push('notes=1');
+        var my = SEQ;
+        get('/api/part/jobs?' + p.join('&') + '&limit=40&offset=' + JL.length, function (d) {
+          if (my !== SEQ) return;
+          JL = JL.concat(d.rows);
+          drawJobs(terms());
+        });
+      }
+      function drawJobs(Tm) {
+        SEL = -1;
+        $('cards').className = 'jl';
+        $('cnt').innerHTML =
+          (active()
+            ? '<b>' + JT + '</b> completed job' + (JT === 1 ? '' : 's') + ' found'
+            : 'Every completed job, newest first') + (JT > JL.length ? ' &middot; showing ' + JL.length : '');
+        $('cards').innerHTML = JL.length
+          ? JL.map(function (r) {
+              return jrow(r, Tm);
+            }).join('') +
+            (JT > JL.length
+              ? '<button class="btn more" onclick="moreJobs()">Show more jobs (' +
+                (JT - JL.length) +
+                ' left)</button>'
+              : '')
+          : '<div class="card"><b>Nothing found.</b><div class="mu" style="margin-top:4px">Try fewer words, only part of a part number, or press Clear all to remove the filters.</div></div>';
+        [].forEach.call($('cards').querySelectorAll('.jr'), function (tr) {
+          tr.onclick = function () {
+            open_(tr.getAttribute('data-pn'));
+          };
+        });
+      }
+      function run() {
+        var q = $('q').value.trim();
+        F.q = q;
+        var my = ++SEQ;
+        drawView();
+        drawSort();
+        fbar();
+        url();
+        recent();
+        quick(q, my);
+        var p = ['q=' + encodeURIComponent(q)];
+        ['cust', 'status', 'mach', 'sort'].forEach(function (k) {
+          if (F[k]) p.push(k + '=' + encodeURIComponent(F[k]));
+        });
+        if (F.since) p.push('since=' + sinceTs(F.since));
+        if (F.scrap) p.push('scrap=1');
+        if (F.notes) p.push('notes=1');
+        if (isJ()) {
+          runJobs(q, my, p);
+          return;
+        }
+        $('cards').className = 'cards';
+        get('/api/part/search?' + p.join('&'), function (L) {
+          if (my !== SEQ) return;
+          if (L.err) {
+            $('cnt').textContent = L.err;
+            $('cards').innerHTML = '';
+            return;
+          }
+          var Tm = terms();
+          SEL = -1;
+          $('cnt').innerHTML =
+            (active()
+              ? '<b>' + L.length + '</b> part' + (L.length === 1 ? '' : 's') + ' found'
+              : 'Most recently released parts') +
+            (L.length >= 100 ? ' (showing the first 100: add a word or a filter to narrow it down)' : '');
+          $('cards').innerHTML = L.length
+            ? L.map(function (r) {
+                return card(r, Tm);
+              }).join('')
+            : '<div class="card" style="grid-column:1/-1"><b>Nothing found.</b><div class="mu" style="margin-top:4px">Try fewer words, only part of a part number (e.g. the last 4 digits), or press Clear all to remove the filters.</div></div>';
+          [].forEach.call($('cards').querySelectorAll('.pc'), function (tr) {
+            tr.onclick = function () {
+              open_(tr.getAttribute('data-pn'));
+            };
+          });
+        });
+      }
+      function mv(d) {
+        var c = $('cards').querySelectorAll('.pc,.jr');
+        if (!c.length) return;
+        if (SEL > -1) c[SEL].classList.remove('sel');
+        SEL = Math.max(0, Math.min(c.length - 1, SEL + d));
+        c[SEL].classList.add('sel');
+        c[SEL].scrollIntoView({ block: 'nearest' });
+      }
+      document.addEventListener('keydown', function (e) {
+        var t = e.target && e.target.tagName;
+        if (e.key === '/' && t !== 'INPUT') {
+          e.preventDefault();
+          $('q').focus();
+          return;
+        }
+        if (e.key === 'Escape') {
+          if ($('q').value) {
+            $('q').value = '';
+            run();
+          } else if (PANEL) {
+            PANEL = '';
+            drawPanel();
+          }
+          return;
+        }
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          mv(1);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          mv(-1);
+        } else if (e.key === 'Enter' && t === 'INPUT') {
+          var c = $('cards').querySelectorAll('.pc,.jr');
+          var p = c[SEL > -1 ? SEL : 0];
+          if (p) open_(p.getAttribute('data-pn'));
+        }
+      });
+      $('q').oninput = function () {
+        clearTimeout(T);
+        T = setTimeout(run, 200);
+      };
+
+      /* routing + typical times per operation, priced for any batch size: setup + first article + qty x cycle (median of completed runs) */
+      function strip(c) {
+        var s = c.strip || [];
+        if (!s.length) return '<span class="mu">No routing recorded.</span>';
+        return (
+          '<div class="ops">' +
+          s
+            .map(function (o) {
+              return (
+                '<span class="oc' +
+                (o.ran ? ' ran' : '') +
+                (o.std ? ' std' : '') +
+                '"><b>' +
+                esc(o.wc) +
+                ' ' +
+                esc(o.n) +
+                '</b><i>' +
+                esc(o.mc || '-') +
+                '</i></span>'
+              );
+            })
+            .join('') +
+          '</div>'
+        );
+      }
+      function fh(h) {
+        return (Math.round(h * 100) / 100).toFixed(2);
+      }
+      function routeCard(pn, rev, lastPcc, sig) {
+        get(
+          '/api/part/routing?pn=' +
+            encodeURIComponent(pn) +
+            (rev ? '&rev=' + encodeURIComponent(rev) : '') +
+            (sig ? '&sig=' + encodeURIComponent(sig) : ''),
+          function (r) {
+            var box = $('rtc');
+            if (!box) return;
+            if (r.none) {
+              box.innerHTML =
+                '<div class="kt">Routing and times</div><span class="mu">No completed runs yet.</span>';
+              return;
+            }
+            var q0 = (r.qtys[0] && r.qtys[0].qty) || 1,
+              qv = q0;
+            function calc(q) {
+              var tot = 0,
+                rows = r.route.map(function (o) {
+                  var known = o.cycle_min > 0,
+                    h = known ? o.setup_h + o.fa_h + (q * o.cycle_min) / 60 : o.planned_h;
+                  tot += h;
+                  return { o: o, h: h, known: known };
+                });
+              return { rows: rows, tot: tot };
+            }
+            function waysHtml() {
+              var W = r.ways;
+              return (
+                '<div class="kt" style="margin-top:4px">Ways this part has been made (' +
+                r.total_runs +
+                ' run' +
+                (r.total_runs === 1 ? '' : 's') +
+                ')</div>' +
+                W.map(function (w) {
+                  var sel = w.sig === r.sig;
+                  return (
+                    '<div class="way' +
+                    (sel ? ' sel' : '') +
+                    '" data-s="' +
+                    esc(w.sig) +
+                    '"><div><b>' +
+                    esc(w.label || 'Way ' + (W.indexOf(w) + 1)) +
+                    '</b> ' +
+                    (w.role === 'default'
+                      ? '<span class="rb d">DEFAULT</span>'
+                      : w.role === 'alt'
+                        ? '<span class="rb a">ALTERNATE</span>'
+                        : w.auto
+                          ? '<span class="rb">most used</span>'
+                          : '') +
+                    ' <span class="mu">made ' +
+                    w.n +
+                    '× · last ' +
+                    dt(w.last_at) +
+                    ' (PCC ' +
+                    esc(w.last_pcc) +
+                    ') · ' +
+                    w.ops +
+                    ' ops</span></div><div class="mu">' +
+                    esc(w.summary) +
+                    '</div>' +
+                    '<div class="wb"><button class="btn" data-a="show">Show</button>' +
+                    (w.role === 'default'
+                      ? ''
+                      : '<button class="btn" data-a="default">Make default</button>') +
+                    (w.role === 'alt' ? '' : '<button class="btn" data-a="alt">Make alternate</button>') +
+                    (w.role ? '<button class="btn" data-a="clear">Clear</button>' : '') +
+                    '<button class="btn" data-a="label">Name</button></div></div>'
+                  );
+                }).join('')
+              );
+            }
+            function setRole(sg, role, label) {
+              var x = new XMLHttpRequest();
+              x.open('POST', '/api/part/routing');
+              x.setRequestHeader('Content-Type', 'application/json');
+              x.onload = function () {
+                routeCard(pn, r.rev, lastPcc, r.sig);
+              };
+              x.send(JSON.stringify({ pn: pn, rev: r.rev, sig: sg, role: role, label: label || '', by: '' }));
+            }
+            function paint() {
+              var c = calc(qv);
+              box.innerHTML =
+                '<div class="kt">Routing and times · Rev ' +
+                esc(r.rev) +
+                '</div>' +
+                '<div style="margin-bottom:8px">' +
+                r.revs
+                  .map(function (v) {
+                    return (
+                      '<button class="btn rvb" data-r="' +
+                      esc(v.rev) +
+                      '" style="padding:3px 12px;font-size:13px;margin-right:6px' +
+                      (v.rev === r.rev ? ';border-color:var(--acc);color:var(--acc)' : '') +
+                      '">Rev ' +
+                      esc(v.rev) +
+                      ' · ' +
+                      v.pccs +
+                      '×</button>'
+                    );
+                  })
+                  .join('') +
+                '</div>' +
+                waysHtml() +
+                '<div style="margin-bottom:10px">Batch size <input id="rq" type="number" min="1" value="' +
+                qv +
+                '" style="width:90px;font-size:18px;padding:5px 8px"> <span class="mu">earlier batches: ' +
+                r.qtys
+                  .map(function (x) {
+                    return '<a href="#" class="qk" data-q="' + x.qty + '">' + x.qty + '</a>';
+                  })
+                  .join(' · ') +
+                '</span></div>' +
+                '<table class="tb"><thead><tr><th>Op</th><th>Operation</th><th>Machine</th><th class="n">Runs</th><th class="n">Setup h</th><th class="n">1st art. h</th><th class="n">Cycle min/part</th><th class="n">Hours for ' +
+                qv +
+                '</th><th class="n">Per part min</th></tr></thead><tbody>' +
+                c.rows
+                  .map(function (x) {
+                    var o = x.o;
+                    return (
+                      '<tr><td>OP' +
+                      o.n +
+                      '</td><td>' +
+                      esc(o.name || o.wc) +
+                      '</td><td>' +
+                      esc(o.mc || o.wc) +
+                      (o.machines.length > 1
+                        ? '<div class="sub">' +
+                          o.machines
+                            .map(function (m) {
+                              return esc(m.mc) + ' ' + m.n + '×';
+                            })
+                            .join(', ') +
+                          '</div>'
+                        : '') +
+                      '</td><td class="n">' +
+                      o.runs +
+                      '</td>' +
+                      (x.known
+                        ? '<td class="n">' +
+                          fh(o.setup_h) +
+                          '</td><td class="n">' +
+                          fh(o.fa_h) +
+                          '</td><td class="n">' +
+                          o.cycle_min.toFixed(1) +
+                          '</td>'
+                        : '<td class="n mu" colspan="3">no times recorded · planned ' +
+                          o.planned_h +
+                          ' h</td>') +
+                      '<td class="n"><b>' +
+                      fh(x.h) +
+                      '</b></td><td class="n">' +
+                      (qv ? ((x.h * 60) / qv).toFixed(1) : '') +
+                      '</td></tr>'
+                    );
+                  })
+                  .join('') +
+                '</tbody><tfoot><tr><td colspan="7"><b>Total</b></td><td class="n"><b>' +
+                fh(c.tot) +
+                '</b></td><td class="n"><b>' +
+                (qv ? ((c.tot * 60) / qv).toFixed(1) : '') +
+                '</b></td></tr></tfoot></table>' +
+                '<div class="mu" style="margin-top:6px">Setup and first article are fixed per batch; cycle time is per part, so the hours follow the batch size. Medians of the ' +
+                r.runs +
+                ' completed run' +
+                (r.runs === 1 ? '' : 's') +
+                ' made this way, last PCC ' +
+                esc(r.last_pcc) +
+                '.</div>' +
+                '<div style="margin-top:10px"><a class="btn" id="rob" style="text-decoration:none;background:var(--acc);color:#06101f;font-weight:800" href="#">Reorder Rev ' +
+                esc(r.rev) +
+                ' × ' +
+                qv +
+                '</a></div>';
+              var q = $('rq');
+              q.oninput = function () {
+                var v = +q.value;
+                if (v > 0) {
+                  qv = v;
+                  var t = $('rq');
+                  paint();
+                  $('rq').focus();
+                  try {
+                    $('rq').setSelectionRange(99, 99);
+                  } catch (e) {}
+                }
+              };
+              [].forEach.call(box.querySelectorAll('.qk'), function (a) {
+                a.onclick = function (e) {
+                  e.preventDefault();
+                  qv = +a.getAttribute('data-q');
+                  paint();
+                };
+              });
+              [].forEach.call(box.querySelectorAll('.rvb'), function (b) {
+                b.onclick = function () {
+                  routeCard(pn, b.getAttribute('data-r'));
+                };
+              });
+              [].forEach.call(box.querySelectorAll('.way'), function (w) {
+                var sg = w.getAttribute('data-s');
+                [].forEach.call(w.querySelectorAll('button'), function (b) {
+                  b.onclick = function () {
+                    var a = b.getAttribute('data-a');
+                    if (a === 'show') routeCard(pn, r.rev, lastPcc, sg);
+                    else if (a === 'label') {
+                      var t = prompt('Name for this way (e.g. "Wire first, then mill")', '');
+                      if (t !== null) setRole(sg, 'label', t);
+                    } else setRole(sg, a);
+                  };
+                });
+              });
+              $('rob').onclick = function (e) {
+                e.preventDefault();
+                location.href =
+                  '/upload?reorder=' +
+                  encodeURIComponent(pn) +
+                  '&rev=' +
+                  encodeURIComponent(r.rev) +
+                  '&qty=' +
+                  qv +
+                  '&sig=' +
+                  encodeURIComponent(r.sig);
+              };
+            }
+            paint();
+          }
+        );
+      }
+      var SAVEY = 0,
+        INDET = false;
+      function showDet() {
+        if (!INDET) {
+          SAVEY = window.pageYOffset || 0;
+        }
+        INDET = true;
+        $('srch').style.display = 'none';
+        $('detbar').style.display = 'block';
+        window.scrollTo(0, 0);
+      }
+      function backToResults() {
+        INDET = false;
+        $('det').innerHTML = '';
+        $('detbar').style.display = 'none';
+        $('srch').style.display = '';
+        window.scrollTo(0, SAVEY);
+      }
+      (function () {
+        var m = /[?&]from=(\w+)/.exec(location.search),
+          b = document.getElementById('homeb');
+        if (m && b)
+          b.innerHTML = '&larr; ' + ({ quote: 'Quoting', admin: 'Won orders' }[m[1]] || 'Production control');
+      })();
+      function goHome() {
+        if (window.top !== window) {
+          try {
+            window.parent.postMessage({ mon: 'overview' }, '*');
+          } catch (e) {}
+          return false;
+        }
+        return true;
+      }
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && INDET) backToResults();
+      });
+      function open_(pn) {
+        remember(pn);
+        get('/api/part?pn=' + encodeURIComponent(pn), function (d) {
+          if (d.none) {
+            $('det').innerHTML = '';
+            return;
+          }
+          var p = d.part,
+            h =
+              '<div class="card"><div class="kt">Part</div><h1 style="margin:0">' +
+              esc(p.part_no) +
+              '</h1><div style="font-size:18px;margin:2px 0 8px">' +
+              esc(p.description || '(no description yet)') +
+              '</div><div class="mu">Customer: <b style="color:var(--ink)">' +
+              esc(p.customer || '-') +
+              '</b> · ' +
+              p.pcc_count +
+              ' PCC' +
+              (p.pcc_count === 1 ? '' : 's') +
+              ' since ' +
+              dt(p.first_at) +
+              '</div>' +
+              '<div style="margin-top:10px">' +
+              d.revs
+                .map(function (r) {
+                  return '<span class="rv">Rev ' + esc(r.rev) + ' · ' + r.pccs + '×</span>';
+                })
+                .join('') +
+              '</div><div style="margin-top:12px"><a class="btn" style="text-decoration:none" href="/export?pn=' +
+              encodeURIComponent(p.part_no) +
+              '">Export times for this part</a> <a class="btn" style="text-decoration:none;margin-left:8px;background:var(--acc);color:#06101f;font-weight:800" href="/upload?reorder=' +
+              encodeURIComponent(p.part_no) +
+              '">Reorder this part</a></div></div>';
+          h +=
+            '<div class="card"><div class="kt">Every PCC of this part, newest first</div><table class="tb"><thead><tr><th>PCC</th><th>PO</th><th>Rev</th><th class="n">Qty</th><th class="n">Good</th><th class="n">Scrap</th><th class="n">Planned h</th><th class="n">Actual h</th><th>Released</th><th>Status</th><th></th></tr></thead><tbody>' +
+            d.pccs
+              .map(function (c) {
+                return (
+                  '<tr><td><a href="/report?pcc=' +
+                  encodeURIComponent(c.pcc) +
+                  '" target="_blank"><b>' +
+                  esc(c.pcc) +
+                  '</b></a></td><td>' +
+                  esc(c.po) +
+                  '</td><td>' +
+                  esc(c.rev) +
+                  (c.new_rev ? '<span class="nw">NEW REV</span>' : '') +
+                  '</td><td class="n">' +
+                  c.qty +
+                  '</td><td class="n">' +
+                  c.good +
+                  '</td><td class="n' +
+                  (c.scrap ? ' bad' : '') +
+                  '">' +
+                  c.scrap +
+                  '</td><td class="n">' +
+                  (c.planned_h || 0).toFixed(1) +
+                  '</td><td class="n">' +
+                  hh(c.actual_ms) +
+                  '</td><td>' +
+                  dt(c.released_at) +
+                  '</td><td>' +
+                  esc(c.status) +
+                  (c.is_test ? ' (test)' : '') +
+                  (c.closed_at
+                    ? '<div class="sub">' + dt(c.closed_at) + ' · ' + esc(c.closed_by) + '</div>'
+                    : '') +
+                  '</td><td><button class="btn sm" data-t="' +
+                  esc(c.pcc) +
+                  '">Who made which serial</button></td></tr><tr class="sr"><td colspan="11">' +
+                  strip(c) +
+                  '</td></tr><tr id="tr_' +
+                  esc(c.pcc) +
+                  '" style="display:none"><td colspan="11"></td></tr>'
+                );
+              })
+              .join('') +
+            '</tbody></table></div>';
+          h +=
+            '<div class="card"><div class="kt">Method overview (operations, 3D models, videos, drawing, notes)</div><div id="mvh"></div></div>';
+          h +=
+            '<div class="card" id="rtc"><div class="kt">Routing and times</div><span class="mu">Loading…</span></div>';
+          h +=
+            '<div class="card"><div class="kt">Notes and rechecks on this part (all PCCs)</div>' +
+            (d.notes.length
+              ? d.notes
+                  .map(function (n) {
+                    return (
+                      '<div class="nt"><b>' +
+                      esc(n.cat) +
+                      '</b> · ' +
+                      esc(n.text) +
+                      '<br><small>' +
+                      dtm(n.at) +
+                      ' · ' +
+                      esc(n.who) +
+                      ' · PCC ' +
+                      esc(n.pcc) +
+                      (n.op_no != null ? ' · OP' + n.op_no : '') +
+                      ' · Rev ' +
+                      esc(n.rev_key) +
+                      '</small></div>'
+                    );
+                  })
+                  .join('')
+              : '<span class="mu">No notes yet.</span>') +
+            '</div>';
+          var KN = {
+            drawing: 'Customer drawing',
+            ballooned: 'Ballooned drawing',
+            bom: 'BOM',
+            stl: '3D model (STL)',
+            video: 'Machining video',
+            'customer-model': 'Customer model (STEP)',
+            'quote-drawing': 'Quote drawing',
+            htlog: 'Heat treatment log'
+          };
+          function sz(b) {
+            return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+          }
+          h +=
+            '<div class="card"><div class="kt">Setup notes (kept for ever)</div><div id="sn">' +
+            ((d.setup_notes || []).length
+              ? d.setup_notes
+                  .map(function (n) {
+                    return (
+                      '<div class="nt">' +
+                      esc(n.text) +
+                      '<br><small>' +
+                      dtm(n.at) +
+                      ' · ' +
+                      esc(n.by || '') +
+                      (n.rev ? ' · Rev ' + esc(n.rev) : '') +
+                      (n.op != null ? ' · OP' + n.op : '') +
+                      '</small></div>'
+                    );
+                  })
+                  .join('')
+              : '<span class="mu">No setup notes yet.</span>') +
+            '</div>' +
+            '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start"><input id="snr" placeholder="Rev" size="4"><input id="sno" placeholder="OP (optional)" size="9"><textarea id="snt" placeholder="Setup note: fixture, datum, tool list, what to watch for" style="flex:1;min-width:260px;min-height:44px"></textarea><button class="btn" id="snb">Add note</button><span class="mu" id="snm"></span></div></div>';
+          h +=
+            '<div class="card"><div class="kt">Files kept for this part (one copy: drawings, BOM, models, videos, heat treatment logs)</div>' +
+            ((d.vault || []).length
+              ? '<table class="tb"><thead><tr><th>Type</th><th>File</th><th>Rev</th><th>PCC</th><th class="n">Size</th><th>Stored</th></tr></thead><tbody>' +
+                d.vault
+                  .map(function (f) {
+                    return (
+                      '<tr><td>' +
+                      esc(KN[f.kind] || f.kind) +
+                      '</td><td><a href="/vault/' +
+                      f.hash +
+                      '/' +
+                      encodeURIComponent(f.name) +
+                      '" target="_blank">' +
+                      esc(f.name) +
+                      '</a></td><td>' +
+                      esc(f.rev) +
+                      '</td><td>' +
+                      esc(f.pcc) +
+                      (f.op !== '' && f.op != null ? ' · OP' + esc(f.op) : '') +
+                      '</td><td class="n">' +
+                      sz(f.size) +
+                      '</td><td>' +
+                      dt(f.at) +
+                      '</td></tr>'
+                    );
+                  })
+                  .join('') +
+                '</tbody></table>'
+              : '<span class="mu">No models or videos stored for this part yet.</span>') +
+            '</div>';
+          $('det').innerHTML = h;
+          routeCard(p.part_no, '', d.latest_route && d.latest_route.pcc);
+          window.methodView($('mvh'), d.part.part_no);
+          showDet();
+          if ($('snb'))
+            $('snb').onclick = function () {
+              var t = $('snt').value.trim();
+              if (!t) return;
+              fetch('/api/setup-note', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ pn: p.part_no, rev: $('snr').value, op: $('sno').value, text: t })
+              })
+                .then(function (r) {
+                  return r.json();
+                })
+                .then(function (r) {
+                  if (r.ok) open_(p.part_no);
+                  else $('snm').textContent = r.err || 'Could not save.';
+                });
+            };
+          [].forEach.call($('det').querySelectorAll('[data-t]'), function (b) {
+            b.onclick = function () {
+              var c = b.getAttribute('data-t'),
+                row = document.getElementById('tr_' + c);
+              if (row.style.display === 'table-row') {
+                row.style.display = 'none';
+                return;
+              }
+              get(
+                '/api/export?kind=trace&fmt=json&limit=2000&test=1&pcc=' + encodeURIComponent(c),
+                function (x) {
+                  var cols = x.cols.slice(6);
+                  row.style.display = 'table-row';
+                  row.firstChild.innerHTML = x.rows.length
+                    ? '<table class="tb"><thead><tr>' +
+                      cols
+                        .map(function (k) {
+                          return '<th>' + esc(k) + '</th>';
+                        })
+                        .join('') +
+                      '</tr></thead><tbody>' +
+                      x.rows
+                        .map(function (r) {
+                          return (
+                            '<tr>' +
+                            r
+                              .slice(6)
+                              .map(function (v, i) {
+                                return (
+                                  '<td' +
+                                  (i === r.slice(6).length - 1 && v ? ' class="bad"' : '') +
+                                  '>' +
+                                  esc(v) +
+                                  '</td>'
+                                );
+                              })
+                              .join('') +
+                            '</tr>'
+                          );
+                        })
+                        .join('') +
+                      '</tbody></table>'
+                    : '<span class="mu">No serial numbers were recorded on this PCC.</span>';
+                }
+              );
+            };
+          });
+        });
+      }
+      (function () {
+        var q = location.search.replace(/^\?/, '').split('&');
+        q.forEach(function (x) {
+          var kv = x.split('='),
+            k = kv[0],
+            v = decodeURIComponent((kv[1] || '').replace(/\+/g, ' '));
+          if (k === 'pn') {
+            F.pn = v;
+          } else if (k === 'scrap' || k === 'notes') F[k] = v === '1' ? 1 : 0;
+          else if (k in F) F[k] = v;
+        });
+        $('q').value = F.q;
+        if (F.cust) F.custName = F.cust;
+        if (F.pn) {
+          $('q').value = F.pn;
+          F.q = F.pn;
+        }
+        run();
+        if (F.pn) open_(F.pn);
+      })();
+    </script>
+    <script src="/calendar.js"></script>
+    <script src="/awake.js"></script>
+    <script src="/gear.js"></script>
+  </body>
+</html>

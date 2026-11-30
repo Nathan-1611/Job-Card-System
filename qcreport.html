@@ -1,0 +1,466 @@
+<!doctype html>
+<!-- PAGE: Final inspection report: measured values against limits, printable.
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Final inspection report</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #e9edf3;
+        color: #111;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 13px;
+      }
+      .bar {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: #0b1424;
+        color: #fff;
+        padding: 10px 18px;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .bar b {
+        font-size: 16px;
+        margin-right: 18px;
+      }
+      .bar a,
+      .bar button {
+        font: inherit;
+        color: #fff;
+        background: #243a5c;
+        border: 0;
+        border-radius: 6px;
+        padding: 7px 12px;
+        margin: 2px 6px 2px 0;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      .bar a.on {
+        background: #3da5ff;
+        color: #06101f;
+        font-weight: 700;
+      }
+      .pg {
+        background: #fff;
+        width: 277mm;
+        margin: 14px auto;
+        padding: 10mm;
+        box-shadow: 0 2px 14px rgba(0, 0, 0, 0.2);
+        page-break-after: always;
+        position: relative;
+      }
+      .hd {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        border-bottom: 2px solid #111;
+        padding-bottom: 6px;
+        margin-bottom: 8px;
+      }
+      .hd h1 {
+        margin: 0;
+        font-size: 22px;
+      }
+      .hd img {
+        height: 34px;
+      }
+      .co {
+        text-align: right;
+        font-size: 10px;
+      }
+      .kv {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 4px 14px;
+        margin-bottom: 8px;
+      }
+      .kv div span {
+        display: block;
+        font-size: 9px;
+        color: #666;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      .res {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 4px;
+        font-weight: 700;
+        font-size: 15px;
+      }
+      .ok {
+        background: #d9f5e5;
+        color: #0b6b3a;
+      }
+      .bad {
+        background: #fde0dd;
+        color: #a3231a;
+      }
+      .inc {
+        background: #fff0cf;
+        color: #8a5a00;
+      }
+      .dw {
+        position: relative;
+        border: 1px solid #bbb;
+        margin: 6px 0;
+      }
+      .dw img {
+        width: 100%;
+        display: block;
+      }
+      .mk {
+        position: absolute;
+        transform: translate(-50%, -50%);
+        white-space: nowrap;
+        font-weight: 700;
+        font-size: 10px;
+        line-height: 1;
+      }
+      .mk i {
+        display: inline-block;
+        width: 15px;
+        height: 15px;
+        border-radius: 50%;
+        background: #ffb020;
+        color: #111;
+        text-align: center;
+        line-height: 15px;
+        font-style: normal;
+        font-size: 9px;
+        border: 1px solid #111;
+      }
+      .mk em {
+        font-style: normal;
+        padding: 1px 4px;
+        border-radius: 3px;
+        margin-left: 2px;
+        color: #fff;
+        background: #555;
+      }
+      .mk.p em {
+        background: #0b8a4a;
+      }
+      .mk.f i {
+        background: #ff5a4f;
+      }
+      .mk.f em {
+        background: #c8261a;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin-top: 6px;
+      }
+      th,
+      td {
+        border: 1px solid #999;
+        padding: 3px 6px;
+        text-align: left;
+      }
+      th {
+        background: #eee;
+        font-size: 11px;
+      }
+      td.n {
+        text-align: center;
+        font-weight: 700;
+      }
+      td.v {
+        text-align: right;
+        font-weight: 700;
+      }
+      tr.f td {
+        background: #fde0dd;
+      }
+      tr.m td.v {
+        color: #999;
+      }
+      .sig {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 14px;
+        font-size: 12px;
+      }
+      .sig div {
+        width: 45%;
+        border-top: 1px solid #111;
+        padding-top: 3px;
+      }
+      .note {
+        font-size: 10px;
+        color: #555;
+        margin-top: 6px;
+      }
+      @media print {
+        body {
+          background: #fff;
+        }
+        .bar {
+          display: none;
+        }
+        .pg {
+          margin: 0;
+          box-shadow: none;
+          width: auto;
+          padding: 0;
+        }
+        @page {
+          size: A4 landscape;
+          margin: 9mm;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <b>Final inspection report</b><span id="sns"></span
+      ><button onclick="window.print()">Print / save as PDF</button>
+    </div>
+    <div id="out"><div class="pg">Loading…</div></div>
+    <script>
+      function $(i) {
+        return document.getElementById(i);
+      }
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      function get(u, cb) {
+        var x = new XMLHttpRequest();
+        x.open('GET', u);
+        x.onload = function () {
+          var r = null;
+          try {
+            r = JSON.parse(x.responseText);
+          } catch (e) {}
+          cb(r);
+        };
+        x.onerror = function () {
+          cb(null);
+        };
+        x.send();
+      }
+      var qs = {};
+      location.search
+        .replace('?', '')
+        .split('&')
+        .forEach(function (p) {
+          var k = p.split('=');
+          if (k[0]) qs[k[0]] = decodeURIComponent(k[1] || '');
+        });
+      var PCC = qs.pcc || '',
+        N = function (x, d) {
+          return (+x).toFixed(Math.min(4, d || 2));
+        };
+      function dt(t) {
+        return t
+          ? new Date(t).toLocaleString([], {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit'
+            })
+          : '';
+      }
+      get('/api/jobs', function (J) {
+        get('/api/meas?pcc=' + encodeURIComponent(PCC), function (M) {
+          if (!M || !M.ok) {
+            $('out').innerHTML = '<div class="pg">Could not load the measurements.</div>';
+            return;
+          }
+          var j =
+            (J || []).filter(function (x) {
+              return x.no === PCC;
+            })[0] || {};
+          var done = [];
+          if (M.serial) {
+            var sc = {};
+            (M.scrapped || []).forEach(function (n) {
+              sc[n] = 1;
+            });
+            for (var i = 0; i < M.serial.qty; i++) {
+              var n = M.serial.start + i;
+              if (M.res[n] && Object.keys(M.res[n]).length) done.push(n);
+            }
+          }
+          var sn =
+            qs.sn != null && qs.sn !== ''
+              ? +qs.sn
+              : done[0] != null
+                ? done[0]
+                : M.serial
+                  ? M.serial.start
+                  : 0;
+          $('sns').innerHTML = done
+            .map(function (n) {
+              return (
+                '<a class="' +
+                (n === sn ? 'on' : '') +
+                '" href="?pcc=' +
+                encodeURIComponent(PCC) +
+                '&sn=' +
+                n +
+                '">SN ' +
+                n +
+                '</a>'
+              );
+            })
+            .join('');
+          var R = M.res[sn] || {},
+            I = M.items,
+            pass = 0,
+            fail = 0,
+            miss = 0,
+            by = {},
+            last = 0;
+          I.forEach(function (i) {
+            var v = R[i.no];
+            if (!v) miss++;
+            else {
+              if (v.ok === false) fail++;
+              else pass++;
+              if (v.by) by[v.by] = 1;
+              last = Math.max(last, v.t || 0);
+            }
+          });
+          var st = fail ? ['NON-CONFORMING', 'bad'] : miss ? ['INCOMPLETE', 'inc'] : ['CONFORMS', 'ok'];
+          var pgs = {};
+          I.forEach(function (i) {
+            pgs[i.pg] = 1;
+          });
+          var h =
+            '<div class="pg"><div class="hd"><div><h1>Final inspection report</h1><div style="margin-top:3px">PCC <b>' +
+            esc(PCC) +
+            '</b> &middot; Serial number <b>' +
+            sn +
+            '</b></div></div><div class="co"><img src="/logo.png" alt=""><br>Ti-TaMED, 54 Auckland Street, Paarden Eiland, Cape Town 7405</div></div>' +
+            '<div class="kv"><div><span>Customer</span>' +
+            esc(j.cust || '') +
+            '</div><div><span>Purchase order</span>' +
+            esc(j.po || '') +
+            '</div><div><span>Part number / revision</span>' +
+            esc(j.pn || '') +
+            (j.rev && j.rev !== '-' ? ' rev ' + esc(j.rev) : '') +
+            '</div><div><span>Description</span>' +
+            esc(j.part || '') +
+            '</div>' +
+            '<div><span>Dimensions on the drawing</span>' +
+            I.length +
+            '</div><div><span>Measured / in tolerance</span>' +
+            (I.length - miss) +
+            ' / ' +
+            pass +
+            '</div><div><span>Inspected by</span>' +
+            esc(Object.keys(by).join(', ')) +
+            '</div><div><span>Date</span>' +
+            esc(dt(last)) +
+            '</div></div>' +
+            '<div style="margin:4px 0 8px"><span class="res ' +
+            st[1] +
+            '">' +
+            st[0] +
+            '</span> <span style="margin-left:10px">' +
+            (fail
+              ? fail + ' dimension' + (fail > 1 ? 's' : '') + ' out of tolerance'
+              : miss
+                ? miss + ' dimension' + (miss > 1 ? 's' : '') + ' not yet measured'
+                : 'every dimension measured and inside the drawing tolerance') +
+            '</span></div>';
+          Object.keys(pgs)
+            .sort(function (a, b) {
+              return a - b;
+            })
+            .forEach(function (p) {
+              h +=
+                '<div class="dw"><img src="/files/drawings/' +
+                encodeURIComponent(PCC) +
+                '/p' +
+                p +
+                '.jpg" alt="">';
+              I.filter(function (i) {
+                return i.pg == p;
+              }).forEach(function (i) {
+                var v = R[i.no],
+                  c = v ? (v.ok === false ? 'f' : 'p') : '';
+                h +=
+                  '<div class="mk ' +
+                  c +
+                  '" style="left:' +
+                  (i.fx * 100).toFixed(2) +
+                  '%;top:' +
+                  (i.fy * 100).toFixed(2) +
+                  '%"><i>' +
+                  i.no +
+                  '</i>' +
+                  (v ? '<em>' + (v.v != null ? N(v.v, i.spec.dec) : v.ok ? 'OK' : 'NOK') + '</em>' : '') +
+                  '</div>';
+              });
+              h += '</div>';
+            });
+          h +=
+            '<div class="note">Each number is a balloon on the customer drawing; the value beside it is what was measured on this serial number. Green: inside tolerance. Red: outside tolerance.</div></div>';
+          /* table */
+          h +=
+            '<div class="pg"><div class="hd"><div><h1>Measured values</h1><div style="margin-top:3px">PCC <b>' +
+            esc(PCC) +
+            '</b> &middot; ' +
+            esc(j.pn || '') +
+            ' &middot; Serial number <b>' +
+            sn +
+            '</b></div></div><div class="co"><span class="res ' +
+            st[1] +
+            '">' +
+            st[0] +
+            '</span></div></div>' +
+            '<table><tr><th style="width:44px">Balloon</th><th>Dimension (drawing text)</th><th style="width:170px">Tolerance limits</th><th style="width:90px">Measured</th><th style="width:70px">Result</th><th style="width:120px">By</th></tr>';
+          I.forEach(function (i) {
+            var v = R[i.no],
+              sp = i.spec,
+              tol =
+                sp.kind === 'num'
+                  ? (sp.max ? 'max ' + N(sp.hi, sp.dec) : N(sp.lo, sp.dec) + ' to ' + N(sp.hi, sp.dec)) +
+                    (sp.src === 'general' ? ' *' : '')
+                  : 'by inspection';
+            h +=
+              '<tr class="' +
+              (v && v.ok === false ? 'f' : !v ? 'm' : '') +
+              '"><td class="n">' +
+              (i.crit ? '&#9733; ' : '') +
+              i.no +
+              '</td><td>' +
+              esc(i.txt) +
+              '</td><td>' +
+              tol +
+              '</td><td class="v">' +
+              (v ? (v.v != null ? N(v.v, sp.dec) : '-') : '') +
+              '</td><td>' +
+              (v ? (v.ok === false ? 'NOK' : 'OK') : '') +
+              '</td><td>' +
+              esc(v ? v.by : '') +
+              '</td></tr>';
+          });
+          h +=
+            '</table><div class="note">&#9733; critical dimension &nbsp; * no tolerance on the drawing for this size: the drawing\'s general tolerance (' +
+            esc(M.rec.gen === 'none' ? 'none' : 'ISO 2768-' + M.rec.gen) +
+            ') was applied.</div><div class="sig"><div>Inspector: ' +
+            esc(Object.keys(by).join(', ')) +
+            '</div><div>Quality approval: ______________________ &nbsp; Date: ____________</div></div></div>';
+          $('out').innerHTML = h;
+          document.title = 'Inspection report PCC ' + PCC + ' SN ' + sn;
+        });
+      });
+    </script>
+  </body>
+</html>

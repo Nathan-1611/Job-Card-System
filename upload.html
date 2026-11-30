@@ -1,0 +1,3275 @@
+<!doctype html>
+<!-- PAGE: Release worker: creates PCCs from an accepted quotation (?auto=<quote id>&po=<PO>), plus the temporary Test bench (?bench=1). Also holds the ballooning pipeline calls.
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Release orders</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <style>
+      .pc h3 {
+        font-size: 19px;
+      }
+      .ex {
+        font-size: 12px;
+        margin-top: 6px;
+        color: var(--mu);
+        overflow-wrap: anywhere;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(560px, 1fr));
+        grid-gap: 14px;
+      }
+      .pc {
+        margin-bottom: 0;
+      }
+      .log div {
+        padding: 6px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 14px;
+      }
+      .step {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--acc);
+        color: #06101f;
+        font-weight: 800;
+        margin-right: 10px;
+      }
+      .dz.act:not(.has):not(.bad) {
+        border-color: #3da5ff;
+        border-style: solid;
+        background: rgba(61, 165, 255, 0.1);
+      }
+      .dz.act:before {
+        content: 'Ctrl+V pastes here';
+        position: absolute;
+        top: 5px;
+        right: 9px;
+        font-size: 11px;
+        color: #3da5ff;
+        font-weight: 700;
+      }
+      .rel {
+        margin-top: 16px;
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+        font-size: 16px;
+      }
+      .rel .f {
+        display: grid;
+        grid-template-columns: 1.4fr 0.7fr 0.8fr 1.3fr;
+        grid-gap: 12px;
+        margin-bottom: 12px;
+      }
+      .rel .f2 {
+        margin-bottom: 12px;
+      }
+      .rel .rr {
+        display: grid;
+        grid-template-columns: 80px 110px 150px 1fr 90px 90px 46px;
+        grid-gap: 10px;
+        margin-bottom: 8px;
+        align-items: center;
+      }
+      .rel .rh {
+        display: grid;
+        grid-template-columns: 80px 110px 150px 1fr 90px 90px 46px;
+        grid-gap: 10px;
+        margin-bottom: 4px;
+      }
+      .rel input,
+      .rel select {
+        width: 100%;
+        box-sizing: border-box;
+        font-size: 17px;
+        padding: 11px 12px;
+        min-height: 46px;
+      }
+      .rel .lb {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--mu);
+        margin-bottom: 4px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .rel .rh div {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--mu);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .rel input,
+      .rel select {
+        background: rgba(255, 255, 255, 0.07);
+        color: var(--ink, #e8eef7);
+        border: 2px solid rgba(255, 255, 255, 0.25);
+        border-radius: 8px;
+        color-scheme: dark;
+      }
+      .rel input:focus,
+      .rel select:focus {
+        border-color: #3da5ff;
+        outline: none;
+      }
+      .rel select option {
+        background: #101a2c;
+      }
+      .hist {
+        margin: 2px 0 12px;
+        padding: 10px 14px;
+        border-radius: 10px;
+        font-size: 14px;
+        line-height: 1.5;
+        border: 1px solid var(--line);
+      }
+      .hist.same {
+        border-color: rgba(61, 214, 140, 0.5);
+        background: rgba(61, 214, 140, 0.08);
+      }
+      .hist.rev {
+        border-color: #ffb347;
+        background: rgba(255, 179, 71, 0.12);
+      }
+      .hist.rev b:first-child {
+        color: #ffb347;
+        font-size: 16px;
+      }
+      .hist.new {
+        background: rgba(61, 165, 255, 0.08);
+        border-color: rgba(61, 165, 255, 0.4);
+      }
+      .rel .btn {
+        font-size: 16px;
+        min-height: 46px;
+      }
+      .rel .hint {
+        font-size: 13px;
+        color: var(--mu);
+        margin: 2px 0 10px;
+      }
+      .pill {
+        display: inline-block;
+        padding: 3px 11px;
+        border-radius: 99px;
+        background: rgba(61, 214, 140, 0.15);
+        color: #3dd68c;
+        font-weight: 700;
+        font-size: 13px;
+      }
+      .err {
+        color: #ff8a80;
+        font-size: 13px;
+        margin: 6px 0;
+      }
+      .bal {
+        margin-top: 12px;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        font-size: 14px;
+        display: none;
+      }
+      .bal.on {
+        display: block;
+      }
+      .bal b {
+        font-size: 15px;
+      }
+      .bal .pg {
+        margin: 6px 0 2px;
+      }
+      .bal.ok {
+        border-color: rgba(61, 214, 140, 0.45);
+        background: rgba(61, 214, 140, 0.07);
+      }
+      .bal.bad {
+        border-color: rgba(255, 138, 128, 0.5);
+      }
+      .bal .btn {
+        min-height: 34px;
+        font-size: 13px;
+        padding: 4px 12px;
+        margin-left: 8px;
+      }
+      .postrip {
+        margin: 0 0 14px;
+        padding: 14px 16px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .postrip .t {
+        font-size: 16px;
+        margin-right: 18px;
+      }
+      .postrip .t b {
+        font-size: 20px;
+      }
+      .postrip .btn {
+        font-size: 16px;
+        min-height: 46px;
+      }
+      .postrip.done {
+        border-color: #27d17f;
+        background: rgba(39, 209, 127, 0.08);
+      }
+      .emb .top .brand,
+      .emb .top .tag {
+        display: none;
+      }
+      .emb .top {
+        position: static;
+        padding: 8px 26px;
+        background: transparent;
+        border: 0;
+      }
+      .emb .wrap {
+        padding-top: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <div><span class="brand">Release orders</span><span class="tag">Management</span></div>
+      <span class="sp"></span
+      ><a
+        class="btn"
+        id="coBtn"
+        href="/closeout"
+        target="_blank"
+        style="margin-right: 6px; text-decoration: none; border-color: #ffb347"
+        >Close-out</a
+      ><a class="btn" href="/parts" target="_blank" style="margin-right: 6px; text-decoration: none"
+        >Part history</a
+      ><a class="btn" href="/export" target="_blank" style="margin-right: 6px; text-decoration: none"
+        >Time export</a
+      ><button class="btn" id="tt" style="margin-right: 6px"></button>
+    </div>
+    <div class="wrap">
+      <h1>Release an order to the floor</h1>
+      <p class="mu" style="margin: 0 0 18px">
+        Accepted quotations become PCCs here: drop the customer's PO folder below and check every line. (Only
+        if a PCC has to be made by hand, open Manual entry.) Each box only accepts its own kind of file. Every
+        upload is logged with the Monitor station and the time, and a replaced file is kept, never deleted.
+      </p>
+
+      <div class="card" id="pocard" style="margin-top: 18px">
+        <div class="kt"><span class="step">PO</span>Drop a PO folder</div>
+        <p class="mu" style="margin: 0 0 10px">
+          Drop the customer's PO folder (PO, drawings, models; sub-folders are fine). Each part gets the next
+          open PCC number, its quote is found by part number, and you review every line before anything is
+          created.
+        </p>
+        <div id="podrop" class="dz" style="padding: 18px; cursor: pointer">
+          <div class="ic">📦</div>
+          <b>Choose PO folder</b><br /><small>or drop the folder here</small>
+        </div>
+        <input type="file" id="popick" webkitdirectory directory multiple style="display: none" />
+        <div id="pors" style="margin-top: 12px"></div>
+      </div>
+      <details id="manual" class="card" style="margin-top: 18px">
+        <summary style="cursor: pointer; font-weight: 700; font-size: 16px">
+          Manual entry: type the PCC numbers and drop a drawing / BOM on each
+        </summary>
+        <div style="margin-top: 12px">
+          <div>
+            <div class="kt"><span class="step">1</span>Which PCCs?</div>
+            <div class="row" style="margin-bottom: 10px">
+              <input
+                type="text"
+                id="po"
+                placeholder="PO number"
+                style="width: 200px; margin-right: 10px"
+              /><input
+                type="text"
+                id="cust"
+                placeholder="Customer"
+                style="width: 200px; margin-right: 10px"
+              /><button class="btn" id="loadpo">Load all PCCs of this PO</button
+              ><button
+                class="btn"
+                id="mktest"
+                style="margin-left: 10px"
+                title="Makes a dummy PCC and puts it on the floor, so you can try a drawing on the tablets"
+              >
+                + Create a test PCC</button
+              ><span class="note" style="margin-left: 12px" id="pomsg"></span>
+            </div>
+            <div class="chips" id="chips">
+              <input
+                type="text"
+                id="ci"
+                placeholder="Type or paste PCC numbers: separate with commas, spaces or new lines, then Enter"
+              />
+            </div>
+            <div class="note" style="margin-top: 8px">
+              <span id="cn">0</span> PCCs. <a href="#" id="clr">Clear all</a>
+            </div>
+          </div>
+        </div>
+      </details>
+      <div class="card" id="fcard" style="margin-top: 18px">
+        <div class="kt"><span class="step">+</span>Balloon a whole folder</div>
+        <p class="mu" style="margin: 0 0 10px">
+          Pick a folder of drawings (sub-folders are included). Every PDF is ballooned here in the browser,
+          nothing is sent to the server. When it is done, download one zip with every original and its _FO
+          ballooned copy side by side.
+        </p>
+
+        <div id="fdrop" class="dz" style="padding: 18px; cursor: pointer">
+          <div class="ic">📁</div>
+          <b>Choose folder</b><br /><small>or drop a folder here</small>
+        </div>
+        <input type="file" id="fpick" webkitdirectory directory multiple style="display: none" />
+        <div id="fst" style="margin-top: 12px"></div>
+      </div>
+
+      <div id="work" style="display: none">
+        <div class="kt" style="margin: 18px 0 10px">
+          <span class="step">2</span>Drop the files on each PCC
+        </div>
+        <div class="postrip" id="postrip"></div>
+        <div class="cards" id="cards"></div>
+        <div class="card" style="margin-top: 18px">
+          <div class="kt">This session</div>
+          <div class="log" id="log"><span class="mu">Nothing uploaded yet.</span></div>
+        </div>
+      </div>
+      <p class="note" style="margin-top: 30px">
+        A drawing is also ballooned automatically (every dimension, boxed and bracketed dimension, GD&amp;T
+        frame, note and finish callout gets a numbered balloon) and saved as name_FO.pdf. This runs in the
+        background, so keep loading the next PCC. Reading the BOM columns (quantities, material, routing) is
+        the next step: tell me which Excel columns to use. Until then, type the part, quantity, due date and
+        routing under each PCC and press Release to the floor. A drawing is also turned into page pictures
+        here, so the machinist tablets can show it with zoom.
+      </p>
+    </div>
+    <script>
+      var ML = {};
+      try {
+        var xm = new XMLHttpRequest();
+        xm.open('GET', '/api/machinelist');
+        xm.onload = function () {
+          try {
+            ML = JSON.parse(xm.responseText);
+          } catch (e) {}
+        };
+        xm.send();
+      } catch (e) {}
+      if (/embed=1/.test(location.search)) document.body.className = 'emb';
+      var chips = [],
+        ZONES = {},
+        $ = function (i) {
+          return document.getElementById(i);
+        };
+      var by = { value: '' }; /* the server records which Monitor station did it */
+      function testOn() {
+        try {
+          return localStorage.getItem('uptest') !== '0';
+        } catch (e) {
+          return true;
+        }
+      }
+      function applyTest() {
+        $('tt').textContent = 'Test tools: ' + (testOn() ? 'On' : 'Off');
+        $('tt').style.borderColor = testOn() ? '#27d17f' : '';
+        $('mktest').style.display = testOn() ? '' : 'none';
+      }
+      $('tt').onclick = function () {
+        try {
+          localStorage.setItem('uptest', testOn() ? '0' : '1');
+        } catch (e) {}
+        applyTest();
+      };
+      var KINDS = {
+        ballooned: { t: 'Ballooned drawing' },
+        drawing: { t: 'Drawing (PDF)', ic: '📐', acc: '.pdf', sub: 'Drop the PDF here' },
+        bom: { t: 'BOM', ic: '📊', acc: '.xlsx,.xls,.xlsm', sub: 'Drop the Excel file here' }
+      };
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      function mb(n) {
+        return n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+      }
+      function addChips(txt) {
+        String(txt)
+          .split(/[\s,;]+/)
+          .forEach(function (s) {
+            s = s.trim();
+            if (s && chips.indexOf(s) < 0) {
+              chips.push(s);
+            }
+          });
+        draw();
+      }
+      function draw() {
+        if (chips.length && $('manual')) $('manual').open = true;
+        var h = $('chips');
+        Array.prototype.slice.call(h.querySelectorAll('.chip')).forEach(function (c) {
+          h.removeChild(c);
+        });
+        chips.forEach(function (c, i) {
+          var e = document.createElement('span');
+          e.className = 'chip';
+          e.innerHTML = esc(c) + '<button title="Remove">×</button>';
+          e.querySelector('button').onclick = function () {
+            chips.splice(i, 1);
+            draw();
+          };
+          h.insertBefore(e, $('ci'));
+        });
+        $('cn').textContent = chips.length;
+        $('work').style.display = chips.length ? 'block' : 'none';
+        cards();
+      }
+      $('ci').onkeydown = function (e) {
+        if (e.key === 'Enter' || e.key === ',') {
+          e.preventDefault();
+          addChips(this.value);
+          this.value = '';
+        } else if (e.key === 'Backspace' && !this.value && chips.length) {
+          chips.pop();
+          draw();
+        }
+      };
+      $('ci').onpaste = function (e) {
+        var t = (e.clipboardData || window.clipboardData).getData('text');
+        if (/[\s,;]/.test(t.trim())) {
+          e.preventDefault();
+          addChips(t);
+        }
+      };
+      $('ci').onblur = function () {
+        if (this.value.trim()) {
+          addChips(this.value);
+          this.value = '';
+        }
+      };
+      $('clr').onclick = function (e) {
+        e.preventDefault();
+        chips = [];
+        draw();
+      };
+      $('loadpo').onclick = function () {
+        var p = $('po').value.trim().toLowerCase();
+        if (!p) return;
+        var x = new XMLHttpRequest();
+        x.open('GET', '/api/jobs');
+        x.onload = function () {
+          var L = JSON.parse(x.responseText).filter(function (j) {
+            return String(j.po).toLowerCase() === p;
+          });
+          $('pomsg').textContent = L.length
+            ? L.length + ' PCCs found for ' + L[0].po
+            : 'No PCCs are known for that PO yet. Type them in above.';
+          if (L.length)
+            addChips(
+              L.map(function (j) {
+                return j.no;
+              }).join(' ')
+            );
+        };
+        x.send();
+      };
+
+      /* ---- what is the file really? the first bytes decide, not just the name ---- */
+      function ext(n) {
+        var i = n.lastIndexOf('.');
+        return i < 0 ? '' : n.slice(i).toLowerCase();
+      }
+      function sniff(f, cb) {
+        var r = new FileReader();
+        r.onload = function () {
+          var a = new Uint8Array(r.result),
+            e = ext(f.name),
+            pdf = a[0] === 0x25 && a[1] === 0x50 && a[2] === 0x44 && a[3] === 0x46,
+            zip = a[0] === 0x50 && a[1] === 0x4b,
+            ole = a[0] === 0xd0 && a[1] === 0xcf && a[2] === 0x11 && a[3] === 0xe0;
+          cb(
+            pdf ? 'pdf' : (zip && (e === '.xlsx' || e === '.xlsm')) || (ole && e === '.xls') ? 'excel' : null
+          );
+        };
+        r.onerror = function () {
+          cb(null);
+        };
+        r.readAsArrayBuffer(f.slice(0, 16));
+      }
+      function check(kind, f, cb) {
+        sniff(f, function (t) {
+          var want = kind === 'drawing' ? 'pdf' : 'excel',
+            e = ext(f.name);
+          if (t === want) return cb(null);
+          if (t === 'pdf') return cb('That is a PDF drawing. Drop it in the Drawing box instead.');
+          if (t === 'excel') return cb('That is an Excel file. Drop it in the Estitrack BOM box instead.');
+          if (want === 'pdf')
+            return cb(
+              e === '.pdf'
+                ? 'This file is named .pdf but is not a real PDF.'
+                : 'This box only takes a PDF drawing.'
+            );
+          cb(
+            /^\.xls[xm]?$/.test(e)
+              ? 'This file is named ' + e + ' but is not a real Excel file.'
+              : 'This box only takes an Excel file (.xlsx, .xls, .xlsm).'
+          );
+        });
+      }
+
+      function zone(kind, pcc) {
+        var K = KINDS[kind],
+          el = document.createElement('div'),
+          inp = document.createElement('input');
+        inp.type = 'file';
+        inp.accept = K.acc;
+        inp.style.display = 'none';
+        el.className = 'dz';
+        el.appendChild(inp);
+        var body = document.createElement('div');
+        el.appendChild(body);
+        el.show = function (cls, html) {
+          el.className = 'dz ' + (cls || '') + (el === ACT ? ' act' : '');
+          body.innerHTML = html;
+        };
+        el.idle = function () {
+          el.show(
+            '',
+            '<div class="ic">' +
+              K.ic +
+              '</div><b>' +
+              K.t +
+              '</b><br><small>' +
+              K.sub +
+              ' or click to browse</small>'
+          );
+        };
+        el.has = function (i) {
+          var pg =
+            kind === 'drawing'
+              ? i.pages
+                ? '<br>' + i.pages + ' page' + (i.pages > 1 ? 's' : '') + ' ready for the machinist tablets'
+                : '<br><span style="color:var(--warn)">tablet view not prepared: drop the PDF again</span>'
+              : '';
+          el.show(
+            'has',
+            '<div class="ic">✓</div><b>' +
+              K.t +
+              '</b><div class="ex">' +
+              esc(i.name) +
+              ' · ' +
+              mb(i.size) +
+              '<br>' +
+              new Date(i.t).toLocaleString() +
+              pg +
+              '</div><small>Drop another to replace it</small>'
+          );
+        };
+        el.idle();
+        el.paste = function (f) {
+          take(el, kind, pcc, f);
+        };
+        el.onmouseenter = function () {
+          setAct(el);
+        };
+        el.onclick = function () {
+          setAct(el);
+          inp.click();
+        };
+        inp.onclick = function (e) {
+          e.stopPropagation();
+        };
+        inp.onchange = function () {
+          take(el, kind, pcc, inp.files);
+          inp.value = '';
+        };
+        el.ondragover = function (e) {
+          e.preventDefault();
+          el.classList.add('over');
+        };
+        el.ondragleave = function () {
+          el.classList.remove('over');
+        };
+        el.ondrop = function (e) {
+          e.preventDefault();
+          el.classList.remove('over');
+          take(el, kind, pcc, e.dataTransfer.files);
+        };
+        return el;
+      }
+      var ACT = null;
+      function setAct(e) {
+        if (ACT) ACT.classList.remove('act');
+        ACT = e;
+        e.classList.add('act');
+      }
+      document.addEventListener('paste', function (e) {
+        var t = e.target && e.target.tagName;
+        if (t === 'INPUT' || t === 'TEXTAREA') return;
+        var f = e.clipboardData && e.clipboardData.files;
+        if (!f || !f.length || !ACT || !document.body.contains(ACT)) return;
+        e.preventDefault();
+        ACT.paste(f);
+      });
+      function take(el, kind, pcc, files) {
+        if (!files || !files.length) return;
+        var f = files[0];
+        check(kind, f, function (err) {
+          if (err) {
+            el.show(
+              'bad',
+              '<div class="ic">!</div><b>Not accepted</b><div class="ex">' +
+                esc(f.name) +
+                '</div><small>' +
+                esc(err) +
+                '</small>'
+            );
+            setTimeout(function () {
+              info(pcc);
+            }, 6000);
+            return;
+          }
+          send(f, kind, pcc, el);
+        });
+      }
+      function post(url, body, prog, cb) {
+        var x = new XMLHttpRequest();
+        x.open('POST', url);
+        if (prog)
+          x.upload.onprogress = function (e) {
+            if (e.lengthComputable) prog(e.loaded / e.total);
+          };
+        x.onload = function () {
+          var r = {};
+          try {
+            r = JSON.parse(x.responseText);
+          } catch (e) {}
+          cb(x.status === 200, r);
+        };
+        x.onerror = function () {
+          cb(false, { err: 'Could not reach the server.' });
+        };
+        x.send(body);
+      }
+      function send(f, kind, pcc, el) {
+        el.show(
+          '',
+          '<div class="ic">' +
+            KINDS[kind].ic +
+            '</div><b>' +
+            esc(f.name) +
+            '</b><div class="pg"><div></div></div><small>Uploading…</small>'
+        );
+        post(
+          '/api/upload?kind=' +
+            kind +
+            '&pcc=' +
+            encodeURIComponent(pcc) +
+            '&name=' +
+            encodeURIComponent(f.name) +
+            '&by=' +
+            encodeURIComponent(by.value) +
+            '&po=' +
+            encodeURIComponent($('po').value) +
+            '&station=UPLOAD',
+          f,
+          function (p) {
+            var b = el.querySelector('.pg>div');
+            if (b) b.style.width = Math.round(p * 100) + '%';
+          },
+          function (ok, r) {
+            if (!ok) {
+              el.show(
+                'bad',
+                '<div class="ic">!</div><b>Upload failed</b><div class="ex">' +
+                  esc(r.err || 'Server error') +
+                  '</div><small>Click to try again</small>'
+              );
+              return;
+            }
+            logit(pcc, kind, f.name);
+            if (kind === 'drawing') {
+              pages(f, pcc, el);
+              balloonStart(f, pcc);
+            } else info(pcc);
+          }
+        );
+      }
+      /* the PDF is turned into page pictures right here (pdf.js runs in this browser), so the old tablets only need to show pictures */
+      function pages(f, pcc, el) {
+        var say = function (t) {
+          el.show(
+            '',
+            '<div class="ic">📐</div><b>' +
+              esc(f.name) +
+              '</b><div class="pg"><div style="width:100%"></div></div><small>' +
+              t +
+              '</small>'
+          );
+        };
+        say('Preparing the tablet view…');
+        import('/vendor/pdf.min.mjs')
+          .then(function (L) {
+            L.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs';
+            return f.arrayBuffer().then(function (buf) {
+              return L.getDocument({ data: new Uint8Array(buf) }).promise;
+            });
+          })
+          .then(function (doc) {
+            var n = Math.min(doc.numPages, 200),
+              i = 1;
+            function next() {
+              if (i > n) {
+                info(pcc);
+                return;
+              }
+              say('Preparing page ' + i + ' of ' + n + '…');
+              doc
+                .getPage(i)
+                .then(function (pg) {
+                  var v1 = pg.getViewport({ scale: 1 }),
+                    sc = Math.min(4, 3000 / Math.max(v1.width, v1.height)),
+                    vp = pg.getViewport({ scale: sc }),
+                    cv = document.createElement('canvas');
+                  cv.width = Math.round(vp.width);
+                  cv.height = Math.round(vp.height);
+                  var cx = cv.getContext('2d');
+                  cx.fillStyle = '#fff';
+                  cx.fillRect(0, 0, cv.width, cv.height);
+                  return pg
+                    .render({ canvasContext: cx, viewport: vp })
+                    .promise.then(function () {
+                      if (i !== 1)
+                        return; /* a small picture of page 1: the machines show it as a thumbnail in the queues */
+                      var tc = document.createElement('canvas'),
+                        k = 320 / Math.max(cv.width, cv.height);
+                      tc.width = Math.max(1, Math.round(cv.width * k));
+                      tc.height = Math.max(1, Math.round(cv.height * k));
+                      var tx = tc.getContext('2d');
+                      tx.imageSmoothingQuality = 'high';
+                      tx.fillStyle = '#fff';
+                      tx.fillRect(0, 0, tc.width, tc.height);
+                      tx.drawImage(cv, 0, 0, tc.width, tc.height);
+                      return new Promise(function (r) {
+                        tc.toBlob(
+                          function (tb) {
+                            post(
+                              '/api/upload?kind=thumb&pcc=' + encodeURIComponent(pcc) + '&name=t.jpg',
+                              tb,
+                              null,
+                              function () {
+                                r();
+                              }
+                            );
+                          },
+                          'image/jpeg',
+                          0.82
+                        );
+                      });
+                    })
+                    .then(function () {
+                      return new Promise(function (r) {
+                        cv.toBlob(r, 'image/jpeg', 0.86);
+                      });
+                    });
+                })
+                .then(function (bl) {
+                  post(
+                    '/api/upload?kind=page&pcc=' +
+                      encodeURIComponent(pcc) +
+                      '&page=' +
+                      i +
+                      '&name=p' +
+                      i +
+                      '.jpg' +
+                      (i === 1 ? '&reset=1' : ''),
+                    bl,
+                    null,
+                    function (ok, r) {
+                      if (!ok) throw new Error(r.err || 'upload');
+                      i++;
+                      next();
+                    }
+                  );
+                })
+                .catch(fail);
+            }
+            next();
+          })
+          .catch(fail);
+        function fail(e) {
+          el.show(
+            'bad',
+            '<div class="ic">!</div><b>Drawing saved, but the tablet view failed</b><div class="ex">' +
+              esc((e && e.message) || e) +
+              '</div><small>The PDF itself is stored. Drop it again to retry.</small>'
+          );
+        }
+      }
+      function logit(pcc, kind, name) {
+        var l = $('log');
+        if (l.querySelector('.mu')) l.innerHTML = '';
+        var d = document.createElement('div');
+        d.innerHTML =
+          '<b>' +
+          esc(pcc) +
+          '</b> · ' +
+          KINDS[kind].t +
+          ' · ' +
+          esc(name) +
+          ' <span class="mu">' +
+          new Date().toLocaleTimeString() +
+          '</span>';
+        l.insertBefore(d, l.firstChild);
+      }
+      function info(pcc) {
+        var x = new XMLHttpRequest();
+        x.open('GET', '/api/uploads?pcc=' + encodeURIComponent(pcc));
+        x.onload = function () {
+          var r = JSON.parse(x.responseText),
+            a = ZONES[pcc + '|drawing'],
+            b = ZONES[pcc + '|bom'];
+          INFO[pcc] = r;
+          if (a) {
+            if (r.drawing) a.has(r.drawing);
+            else if (a.classList.contains('bad')) a.idle();
+          }
+          if (b) {
+            if (r.bom.length) b.has(r.bom[r.bom.length - 1]);
+            else if (b.classList.contains('bad')) b.idle();
+          }
+          bstat(pcc);
+          poui();
+        };
+        x.send();
+      }
+      function cards() {
+        var h = $('cards');
+        var keep = {};
+        chips.forEach(function (c) {
+          keep[c] = 1;
+        });
+        [].slice.call(h.children).forEach(function (e) {
+          if (!keep[e.getAttribute('data-p')]) h.removeChild(e);
+        });
+        chips.forEach(function (c) {
+          if (h.querySelector('[data-p="' + c.replace(/"/g, '') + '"]')) return;
+          var e = document.createElement('div');
+          e.className = 'card pc';
+          e.setAttribute('data-p', c);
+          e.innerHTML =
+            '<div class="row" style="margin-bottom:10px"><h3>PCC ' +
+            esc(c) +
+            '</h3></div><div class="grid2"></div><div class="bal" data-b="' +
+            esc(c) +
+            '"></div><div class="rel"></div>';
+          var g = e.querySelector('.grid2');
+          ['drawing', 'bom'].forEach(function (k) {
+            var z = zone(k, c);
+            ZONES[c + '|' + k] = z;
+            g.appendChild(z);
+          });
+          h.appendChild(e);
+          info(c);
+          relui(c);
+        });
+      }
+
+      /* ---------- whole-folder ballooning: runs in this browser, result is one zip (originals + _FO copies) ---------- */
+      var FL = [],
+        FRUN = false,
+        FOUT = [];
+      function fPaperUi() {
+        var h = $('fpaper');
+        if (!h) return;
+        h.innerHTML = ['A4', 'A3', 'A2', 'A1']
+          .map(function (q) {
+            return (
+              '<button type="button" class="pp' +
+              (balPaper() === q ? ' sel' : '') +
+              '" data-q="' +
+              q +
+              '"><b>' +
+              q +
+              '</b></button>'
+            );
+          })
+          .join('');
+        [].slice.call(h.querySelectorAll('.pp')).forEach(function (b) {
+          b.onclick = function () {
+            setBalPaper(b.getAttribute('data-q'));
+            fPaperUi();
+          };
+        });
+      }
+      fPaperUi();
+      function crcT() {
+        var t = [],
+          c,
+          n,
+          k;
+        for (n = 0; n < 256; n++) {
+          c = n;
+          for (k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+          t[n] = c >>> 0;
+        }
+        return t;
+      }
+      var CT = crcT();
+      function crc(b) {
+        var c = 0xffffffff;
+        for (var i = 0; i < b.length; i++) c = CT[(c ^ b[i]) & 255] ^ (c >>> 8);
+        return (c ^ 0xffffffff) >>> 0;
+      }
+      function zipBlob(files) {
+        var parts = [],
+          cd = [],
+          off = 0,
+          d = new Date(),
+          dt = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xffff,
+          tm = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xffff;
+        function u16(v) {
+          return [v & 255, (v >> 8) & 255];
+        }
+        function u32(v) {
+          return [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >> 24) & 255];
+        }
+        files.forEach(function (f) {
+          var nm = new TextEncoder().encode(f.name),
+            cr = crc(f.data),
+            n = f.data.length;
+          var h = new Uint8Array(
+            [].concat(
+              u32(0x04034b50),
+              u16(20),
+              u16(0x0800),
+              u16(0),
+              u16(tm),
+              u16(dt),
+              u32(cr),
+              u32(n),
+              u32(n),
+              u16(nm.length),
+              u16(0)
+            )
+          );
+          parts.push(h, nm, f.data);
+          cd.push(
+            new Uint8Array(
+              [].concat(
+                u32(0x02014b50),
+                u16(20),
+                u16(20),
+                u16(0x0800),
+                u16(0),
+                u16(tm),
+                u16(dt),
+                u32(cr),
+                u32(n),
+                u32(n),
+                u16(nm.length),
+                u16(0),
+                u16(0),
+                u16(0),
+                u16(0),
+                u32(0),
+                u32(off)
+              )
+            ),
+            nm
+          );
+          off += 30 + nm.length + n;
+        });
+        var cl = 0;
+        cd.forEach(function (x) {
+          cl += x.length;
+        });
+        var e = new Uint8Array(
+          [].concat(
+            u32(0x06054b50),
+            u16(0),
+            u16(0),
+            u16(files.length),
+            u16(files.length),
+            u32(cl),
+            u32(off),
+            u16(0)
+          )
+        );
+        return new Blob(parts.concat(cd, [e]), { type: 'application/zip' });
+      }
+      function fAdd(list) {
+        var n = 0;
+        list.forEach(function (f) {
+          var nm = f.name,
+            p = f.webkitRelativePath || nm;
+          if (!/\.pdf$/i.test(nm) || /_FO\.pdf$/i.test(nm)) return;
+          FL.push({ f: f, path: p, st: 'wait', msg: 'Waiting' });
+          n++;
+        });
+        if (!n) {
+          $('fst').innerHTML = '<span class="mu">No PDF drawings found in that folder.</span>';
+          return;
+        }
+        fRender();
+        fPump();
+      }
+      $('fdrop').onclick = function () {
+        $('fpick').click();
+      };
+      $('fpick').onclick = function (e) {
+        e.stopPropagation();
+      };
+      $('fpick').onchange = function () {
+        fAdd([].slice.call(this.files));
+        this.value = '';
+      };
+      $('fdrop').ondragover = function (e) {
+        e.preventDefault();
+      };
+      $('fdrop').ondrop = function (e) {
+        e.preventDefault();
+        var it = e.dataTransfer.items,
+          out = [],
+          pend = 0;
+        if (it && it.length && it[0].webkitGetAsEntry) {
+          function walk(en, pre) {
+            if (en.isFile) {
+              pend++;
+              en.file(
+                function (f) {
+                  try {
+                    Object.defineProperty(f, 'webkitRelativePath', { value: pre + f.name });
+                  } catch (x) {}
+                  out.push(f);
+                  if (!--pend) fAdd(out);
+                },
+                function () {
+                  if (!--pend) fAdd(out);
+                }
+              );
+            } else if (en.isDirectory) {
+              pend++;
+              var r = en.createReader(),
+                all = [];
+              (function rd() {
+                r.readEntries(function (es) {
+                  if (es.length) {
+                    all = all.concat([].slice.call(es));
+                    rd();
+                  } else {
+                    all.forEach(function (x) {
+                      walk(x, pre + en.name + '/');
+                    });
+                    if (!--pend && !out.length) fAdd(out);
+                  }
+                });
+              })();
+            }
+          }
+          for (var i = 0; i < it.length; i++) {
+            var en = it[i].webkitGetAsEntry();
+            if (en) walk(en, '');
+          }
+        } else fAdd([].slice.call(e.dataTransfer.files));
+      };
+      function fPump() {
+        if (FRUN) return;
+        var j = null;
+        for (var i = 0; i < FL.length; i++)
+          if (FL[i].st === 'wait') {
+            j = FL[i];
+            break;
+          }
+        if (!j) {
+          fRender();
+          return;
+        }
+        FRUN = true;
+        j.st = 'run';
+        j.msg = 'Reading…';
+        fRender();
+        libs()
+          .then(function (L) {
+            return j.f.arrayBuffer().then(function (buf) {
+              return Balloon.run(
+                buf,
+                L,
+                PDFLib,
+                function (m, p) {
+                  j.msg = m;
+                  j.p = p;
+                  fRender();
+                },
+                { paper: balPaper() }
+              ).then(function (out) {
+                j.orig = new Uint8Array(buf);
+                j.fo = out.bytes;
+                j.count = out.count;
+                j.st = 'ok';
+              });
+            });
+          })
+          .catch(function (e) {
+            j.st = 'bad';
+            j.msg = String((e && e.message) || e);
+          })
+          .then(function () {
+            FRUN = false;
+            fRender();
+            fPump();
+          });
+      }
+      function fRender() {
+        var ok = FL.filter(function (x) {
+            return x.st === 'ok';
+          }).length,
+          bad = FL.filter(function (x) {
+            return x.st === 'bad';
+          }).length,
+          left = FL.length - ok - bad;
+        var h =
+          '<b>' +
+          ok +
+          ' of ' +
+          FL.length +
+          ' ballooned</b>' +
+          (bad ? ' · <span style="color:var(--warn)">' + bad + ' failed</span>' : '') +
+          (left ? ' · working…' : '');
+        h +=
+          '<div style="margin:8px 0;max-height:260px;overflow:auto;font-size:13px">' +
+          FL.map(function (x) {
+            return (
+              '<div style="padding:3px 0;border-bottom:1px solid rgba(255,255,255,.1)">' +
+              (x.st === 'ok' ? '✓ ' : x.st === 'bad' ? '✗ ' : x.st === 'run' ? '⏳ ' : '· ') +
+              esc(x.path) +
+              ' <span class="mu">' +
+              (x.st === 'ok' ? x.count + ' balloons' : esc(x.msg || '')) +
+              '</span></div>'
+            );
+          }).join('') +
+          '</div>';
+        if (ok)
+          h +=
+            '<button class="btn" id="fzip" style="font-size:16px;padding:12px 18px">Download all as zip (' +
+            ok +
+            ' drawings + originals)</button> <button class="btn" id="fclr">Clear list</button>';
+        $('fst').innerHTML = h;
+        var z = $('fzip');
+        if (z) z.onclick = fZip;
+        var c = $('fclr');
+        if (c)
+          c.onclick = function () {
+            if (!FRUN) {
+              FL = [];
+              $('fst').innerHTML = '';
+            }
+          };
+      }
+      function fZip() {
+        var used = {},
+          files = [];
+        function uniq(n) {
+          var k = n.toLowerCase(),
+            b = n,
+            i = 1;
+          while (used[k]) {
+            i++;
+            n = b.replace(/(\.pdf)$/i, ' (' + i + ')$1');
+            k = n.toLowerCase();
+          }
+          used[k] = 1;
+          return n;
+        }
+        FL.forEach(function (x) {
+          if (x.st !== 'ok') return;
+          var nm = x.f.name,
+            o = uniq(nm),
+            fo = o.replace(/\.pdf$/i, '') + '_FO.pdf';
+          used[fo.toLowerCase()] = 1;
+          files.push({ name: o, data: x.orig }, { name: fo, data: x.fo });
+        });
+        var bl = zipBlob(files),
+          a = document.createElement('a');
+        a.href = URL.createObjectURL(bl);
+        a.download = 'Ballooned-drawings-' + new Date().toISOString().slice(0, 10) + '.zip';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () {
+          document.body.removeChild(a);
+          URL.revokeObjectURL(a.href);
+        }, 5000);
+      }
+
+      /* ---------- ballooning: starts by itself right after a drawing is uploaded and keeps going while the next PCCs are loaded ---------- */
+      var INFO = {},
+        BQ = [],
+        BRUN = null,
+        BS = {},
+        BLIB = null;
+      function libs() {
+        if (BLIB) return BLIB;
+        function sc(u) {
+          return new Promise(function (ok, no) {
+            var e = document.createElement('script');
+            e.src = u;
+            e.onload = ok;
+            e.onerror = function () {
+              no(new Error('Could not load ' + u));
+            };
+            document.head.appendChild(e);
+          });
+        }
+        BLIB = Promise.all([
+          import('/vendor/pdf.min.mjs'),
+          sc('/vendor/pdf-lib.min.js'),
+          sc('/balloon.js')
+        ]).then(function (r) {
+          r[0].GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs';
+          return r[0];
+        });
+        BLIB.catch(function () {
+          BLIB = null;
+        });
+        return BLIB;
+      }
+      function balPaper() {
+        try {
+          return localStorage.getItem('balPaper') || 'A3';
+        } catch (e) {
+          return 'A3';
+        }
+      }
+      function pickPaper(el, q) {
+        setBalPaper(q);
+        var b = el.parentNode.querySelectorAll('.pp');
+        for (var i = 0; i < b.length; i++) b[i].className = 'pp' + (b[i] === el ? ' sel' : '');
+        var m = document.getElementById('ppmsg');
+        if (m) m.textContent = 'Paper set to ' + q + '. Tap Balloon again to redraw.';
+      }
+      function setBalPaper(v) {
+        try {
+          localStorage.setItem('balPaper', v);
+        } catch (e) {}
+      }
+      function paperTxt(p) {
+        return '';
+        if (!p || !p.adv) return '';
+        var rows = p.adv
+          .filter(function (a) {
+            return (a.paper !== 'A0' && a.paper !== 'A4') || a.paper === 'A4';
+          })
+          .map(function (a) {
+            return (
+              '<span style="display:inline-block;margin:2px 8px 0 0;padding:1px 8px;border-radius:10px;border:1px solid ' +
+              (a.ok ? '#3fb37f' : '#e08a2c') +
+              ';color:' +
+              (a.ok ? '#7fe0b0' : '#f2b36a') +
+              '">' +
+              a.paper +
+              ' ' +
+              a.scale +
+              '% · text ' +
+              a.small +
+              ' mm · balloon digits ' +
+              a.bal +
+              ' mm' +
+              (a.ok ? ' ✓' : '') +
+              '</span>'
+            );
+          })
+          .join('');
+        return (
+          '<div style="margin-top:8px;font-size:14px"><div style="font-weight:700;margin-bottom:6px">What paper will you print this on?</div><div class="ppick">' +
+          ['A4', 'A3', 'A2', 'A1']
+            .map(function (q) {
+              var a = p.adv.filter(function (x) {
+                return x.paper === q;
+              })[0];
+              return (
+                '<button type="button" class="pp' +
+                (balPaper() === q ? ' sel' : '') +
+                '" onclick="pickPaper(this,\'' +
+                q +
+                '\')"><b>' +
+                q +
+                '</b><small>' +
+                (a ? (a.ok ? 'all readable' : 'small text') : '') +
+                '</small></button>'
+              );
+            })
+            .join('') +
+          '</div><div class="mu" id="ppmsg" style="margin-top:4px">Tap the paper size, then tap Balloon again. Balloons are drawn big enough to read on that paper.</div> <b>Print size.</b> Sheet is ' +
+          esc(p.page) +
+          ', text ' +
+          p.textMm +
+          ' mm (smallest ' +
+          p.smallMm +
+          ' mm). ' +
+          (p.rec
+            ? '<b>Smallest paper where every dimension and balloon number is readable (text 2.5 mm or more, balloon digits 2 mm or more): ' +
+              p.rec +
+              '.</b>'
+            : 'No paper up to A0 gets the smallest text to 2.5 mm.') +
+          '<div>' +
+          rows +
+          '</div></div>'
+        );
+      }
+      function rulesGet() {
+        return new Promise(function (ok) {
+          var x = new XMLHttpRequest();
+          x.open('GET', '/api/balloonrules');
+          x.onload = function () {
+            try {
+              ok(JSON.parse(x.responseText));
+            } catch (e) {
+              ok(null);
+            }
+          };
+          x.onerror = function () {
+            ok(null);
+          };
+          x.send();
+        });
+      }
+      function foName(n) {
+        return String(n || 'drawing.pdf').replace(/\.pdf$/i, '') + '_FO.pdf';
+      }
+      function balloonReuse(pcc) {
+        return new Promise(function (ok) {
+          var x = new XMLHttpRequest();
+          x.open('GET', '/api/balloonlib?pcc=' + encodeURIComponent(pcc));
+          x.onload = function () {
+            var r = {};
+            try {
+              r = JSON.parse(x.responseText);
+            } catch (e) {}
+            if (!r.found) return ok(false);
+            var y = new XMLHttpRequest();
+            y.open(
+              'POST',
+              '/api/balloonlib/reuse?pcc=' +
+                encodeURIComponent(pcc) +
+                '&po=' +
+                encodeURIComponent($('po').value) +
+                '&station=UPLOAD'
+            );
+            y.onload = function () {
+              var q = {};
+              try {
+                q = JSON.parse(y.responseText);
+              } catch (e) {}
+              if (q.ok) {
+                BS[pcc] = {
+                  st: 'ok',
+                  name: q.name,
+                  count: 0,
+                  note:
+                    'same part and revision as PCC ' + q.src + ': its balloons were reused, numbers unchanged'
+                };
+                logit(pcc, 'ballooned', q.name);
+                info(pcc);
+                ok(true);
+              } else ok(false);
+            };
+            y.onerror = function () {
+              ok(false);
+            };
+            y.send();
+          };
+          x.onerror = function () {
+            ok(false);
+          };
+          x.send();
+        });
+      }
+      function balloonStart(f, pcc) {
+        BS[pcc] = { st: 'queued', msg: 'Checking the part history…', name: foName(f.name) };
+        bstat(pcc);
+        balloonReuse(pcc).then(function (done) {
+          if (done) return;
+          BS[pcc].msg = 'Waiting to start…';
+          bstat(pcc);
+          balloonStart2(f, pcc);
+        });
+      }
+      function balloonStart2(f, pcc) {
+        f.arrayBuffer()
+          .then(function (buf) {
+            BQ.push({ pcc: pcc, name: f.name, buf: buf });
+            bpump();
+          })
+          .catch(function (e) {
+            BS[pcc] = { st: 'bad', msg: 'Could not read the file: ' + ((e && e.message) || e) };
+            bstat(pcc);
+          });
+      }
+      function balloonAgain(pcc, fresh) {
+        if (fresh) {
+          BS[pcc] = { st: 'queued', msg: 'Checking the part history…' };
+          bstat(pcc);
+          return balloonReuse(pcc).then(function (d) {
+            if (d) bstat(pcc);
+            else balloonFetch(pcc, 0);
+          });
+        }
+        if (
+          !confirm(
+            'Balloon this drawing again?\n\nThe balloon numbers can change. Inspection and CMM results already recorded refer to the CURRENT numbers. Only do this if the drawing itself changed.'
+          )
+        )
+          return;
+        balloonFetch(pcc, 1);
+      }
+      function balloonFetch(pcc, again) {
+        BS[pcc] = { st: 'queued', msg: 'Fetching the stored drawing…' };
+        bstat(pcc);
+        var x = new XMLHttpRequest();
+        x.open('GET', '/files/drawings/' + encodeURIComponent(pcc) + '.pdf');
+        x.responseType = 'arraybuffer';
+        x.onload = function () {
+          if (x.status !== 200) {
+            BS[pcc] = { st: 'bad', msg: 'The stored drawing could not be fetched.' };
+            return bstat(pcc);
+          }
+          var i = INFO[pcc] && INFO[pcc].drawing,
+            bb = INFO[pcc] && INFO[pcc].ballooned,
+            on = (i && i.origName) || (bb && bb.name.replace(/_FO\.pdf$/i, '.pdf')) || pcc + '.pdf';
+          BS[pcc].name = foName(on);
+          BQ.push({ pcc: pcc, name: on, buf: x.response, again: again });
+          bpump();
+        };
+        x.onerror = function () {
+          BS[pcc] = { st: 'bad', msg: 'Could not reach the server.' };
+          bstat(pcc);
+        };
+        x.send();
+      }
+      /* critical dimensions are marked straight away from the ballooning: tight tolerances, fits, GD&T frames, 3-decimal sizes. A supervisor can review them in the balloon editor, nobody has to assign them */
+      function looksCrit(t, kind) {
+        t = String(t || '');
+        if (kind === 'gdt') return true;
+        if (!t) return false;
+        t = t.replace(/\bM\d+(?:[.,]\d+)?(?:\s*[xX×]\s*[\d.,]+)?/g, '');
+        if (!t) return false;
+        var m = /(?:±|\+\/-)\s*(\d*[.,]\d+)/.exec(t);
+        if (m && parseFloat(m[1].replace(',', '.')) <= 0.05) return true;
+        if (/\b[A-Za-z]{1,2}\s?[5-9]\b/.test(t) && /\b[HhGgFfJjKkMmNnPpRr][5-9]\b/.test(t)) return true;
+        if (/[\u23E4\u23E5\u25CB\u25CE\u2316\u232D\u2313\u23CA\u2225\u27C2\u2220\u2197\u232F]/.test(t))
+          return true;
+        m = /\d[.,](\d{3,})/.exec(t);
+        return !!m;
+      }
+      function autoCrit(pcc, out) {
+        try {
+          var L = [];
+          (out.items || []).forEach(function (pg, pi) {
+            (pg || []).forEach(function (i) {
+              L.push({
+                no: i.no,
+                pg: (out.pns && out.pns[pi]) || pi + 1,
+                fx: i.fx,
+                fy: i.fy,
+                ar: i.ar,
+                crit: looksCrit(i.s, i.kind),
+                txt: i.s || ''
+              });
+            });
+          });
+          if (!L.length) return;
+          var x = new XMLHttpRequest();
+          x.open('POST', '/api/crit?pcc=' + encodeURIComponent(pcc) + '&auto=1');
+          x.setRequestHeader('Content-Type', 'application/json');
+          x.send(JSON.stringify({ items: L, by: 'Admin (auto)' }));
+        } catch (e) {}
+      }
+      function bpump() {
+        if (BRUN || !BQ.length) return;
+        var j = BQ.shift();
+        BRUN = j.pcc;
+        var pcc = j.pcc,
+          fo = foName(j.name),
+          po = $('po').value;
+        BS[pcc] = { st: 'run', msg: 'Starting…', p: 0, name: fo };
+        bstat(pcc);
+        tell();
+        libs()
+          .then(function (L) {
+            return rulesGet().then(function (ru) {
+              return Balloon.run(
+                j.buf,
+                L,
+                PDFLib,
+                function (m, p) {
+                  BS[pcc].msg = m;
+                  BS[pcc].p = p;
+                  bstat(pcc);
+                },
+                { rules: ru }
+              );
+            });
+          })
+          .then(function (out) {
+            BS[pcc].msg = 'Saving ' + fo + '…';
+            BS[pcc].p = 0.97;
+            bstat(pcc);
+            return new Promise(function (ok, no) {
+              post(
+                '/api/upload?kind=ballooned&pcc=' +
+                  encodeURIComponent(pcc) +
+                  '&po=' +
+                  encodeURIComponent(po) +
+                  '&name=' +
+                  encodeURIComponent(fo) +
+                  '&station=UPLOAD' +
+                  (j.again ? '&replace=1' : '') +
+                  '&x=1',
+                new Blob([out.bytes], { type: 'application/pdf' }),
+                null,
+                function (good, r) {
+                  good ? ok(out) : no(new Error(r.err || 'Save failed'));
+                }
+              );
+            });
+          })
+          .then(function (out) {
+            BS[pcc] = {
+              st: 'ok',
+              name: fo,
+              count: out.count,
+              pages: out.pages,
+              paper: out.paper,
+              errors: out.errors || []
+            };
+            logit(pcc, 'ballooned', fo);
+            autoCrit(pcc, out);
+          })
+          .catch(function (e) {
+            BS[pcc] = { st: 'bad', msg: String((e && e.message) || e) };
+          })
+          .then(function () {
+            BRUN = null;
+            bstat(pcc);
+            info(pcc);
+            tell();
+            bpump();
+          });
+      }
+      function tell() {
+        try {
+          parent.postMessage({ bal: { run: BRUN ? 1 : 0, queued: BQ.length } }, '*');
+        } catch (e) {}
+      }
+      function bstat(pcc) {
+        var h = document.querySelector('.bal[data-b="' + String(pcc).replace(/"/g, '') + '"]');
+        if (!h) return;
+        var s = BS[pcc],
+          r = INFO[pcc],
+          i = r && r.drawing,
+          b = r && r.ballooned;
+        function dl(f) {
+          return (
+            ' <a class="btn" href="/files/ballooned/' +
+            encodeURIComponent(f) +
+            '" style="text-decoration:none">Download</a>'
+          );
+        }
+        if (s && (s.st === 'queued' || s.st === 'run')) {
+          h.className = 'bal on';
+          h.innerHTML =
+            '<b>⏳ Ballooning</b> <span class="mu">' +
+            esc(s.name || '') +
+            '</span><div class="pg"><div style="width:' +
+            Math.round((s.p || 0.02) * 100) +
+            '%"></div></div><small class="mu">' +
+            esc(s.msg || '') +
+            (s.st === 'queued' ? '' : ' You can keep loading other PCCs.') +
+            '</small>';
+          return;
+        }
+        if (s && s.st === 'bad') {
+          h.className = 'bal on bad';
+          h.innerHTML =
+            '<b>Ballooning failed</b><div class="err">' +
+            esc(s.msg) +
+            '</div><button class="btn" data-a="b">Try again</button>';
+          h.querySelector('[data-a=b]').onclick = function () {
+            balloonAgain(pcc, 1);
+          };
+          return;
+        }
+        if (b) {
+          h.className = 'bal on ok';
+          h.innerHTML =
+            '<b>✓ Ballooned</b> <span class="mu">' +
+            esc(b.name) +
+            ' · ' +
+            mb(b.size) +
+            (s && s.note ? ' · ' + esc(s.note) : '') +
+            (s && s.count
+              ? ' · ' +
+                s.count +
+                ' balloons' +
+                (s.pages ? ' on ' + s.pages + ' page' + (s.pages > 1 ? 's' : '') : '') +
+                (s.errors && s.errors.length
+                  ? ' · <span style="color:var(--warn)">page(s) not read: ' +
+                    esc(s.errors.join('; ')) +
+                    '</span>'
+                  : '')
+              : '') +
+            '</span>' +
+            (s && s.paper ? paperTxt(s.paper) : '') +
+            dl(b.file) +
+            ' <a class="btn" target="_blank" href="/balloon-edit?pcc=' +
+            encodeURIComponent(pcc) +
+            '" style="text-decoration:none">Edit balloons</a> <button class="btn" data-a="b">Balloon again</button>';
+          h.querySelector('[data-a=b]').onclick = function () {
+            balloonAgain(pcc);
+          };
+          return;
+        }
+        if (i) {
+          h.className = 'bal on';
+          h.innerHTML =
+            'Not ballooned yet. <button class="btn" data-a="b" style="margin-left:0">Balloon this drawing</button>';
+          h.querySelector('[data-a=b]').onclick = function () {
+            balloonAgain(pcc, 1);
+          };
+          return;
+        }
+        h.className = 'bal';
+      }
+      function poui() {
+        var h = $('postrip');
+        if (!h) return;
+        var n = chips.length,
+          d = 0,
+          k = 0,
+          b = 0,
+          po = $('po').value.trim();
+        chips.forEach(function (c) {
+          var r = INFO[c];
+          if (!r) return;
+          if (r.drawing) d++;
+          if (r.bom && r.bom.length) k++;
+          if (r.ballooned) b++;
+        });
+        var run = BRUN || BQ.length,
+          all = n && d === n && k === n && b === n && !run;
+        h.className = 'postrip' + (all ? ' done' : '');
+        h.innerHTML =
+          '<div class="t"><b>' +
+          (po ? 'PO ' + esc(po) : 'This PO') +
+          '</b></div><div class="t">Drawings <b>' +
+          d +
+          '/' +
+          n +
+          '</b></div><div class="t">Ballooned <b>' +
+          b +
+          '/' +
+          n +
+          '</b></div><div class="t">BOMs <b>' +
+          k +
+          '/' +
+          n +
+          '</b></div>' +
+          '<button class="btn" id="zipb"' +
+          (po && b ? '' : ' disabled') +
+          (all ? ' style="background:var(--acc);color:#06101f;font-weight:800"' : '') +
+          '>' +
+          (all ? '✓ All done: ' : '') +
+          'Download ' +
+          (po ? esc(zipName(po)) : 'the PO zip') +
+          '</button>' +
+          (!po
+            ? '<span class="note" style="margin-left:12px">Enter the PO number in step 1.</span>'
+            : b && b < n
+              ? '<span class="note" style="margin-left:12px">' +
+                b +
+                ' of ' +
+                n +
+                ' ballooned drawings so far.</span>'
+              : '');
+        var z = $('zipb');
+        if (z)
+          z.onclick = function () {
+            location.href = '/api/zip?po=' + encodeURIComponent($('po').value.trim());
+          };
+      }
+      function zipName(po) {
+        return (/^po\b/i.test(po) ? po : 'PO-' + po).replace(/[^A-Za-z0-9_.-]/g, '_') + '.zip';
+      }
+      $('po').oninput = poui;
+      window.addEventListener('storage', function (ev) {
+        if (ev.key === 'balSaved' && ev.newValue) {
+          var p = String(ev.newValue).split('|')[0];
+          if (p) info(p);
+        }
+      });
+      window.addEventListener('focus', function () {
+        chips.forEach(function (c) {
+          info(c);
+        });
+      });
+
+      /* ---- release to the floor: a PCC becomes a job (part, qty, due date, routing) that the machinist tablets pick up ---- */
+      var JM = {};
+      function loadJobs(cb) {
+        var x = new XMLHttpRequest();
+        x.open('GET', '/api/jobs');
+        x.onload = function () {
+          try {
+            JM = {};
+            JSON.parse(x.responseText).forEach(function (j) {
+              JM[j.no] = j;
+            });
+          } catch (e) {}
+          cb && cb();
+        };
+        x.send();
+      }
+      function relui(c, edit) {
+        var box = document.querySelector('[data-p="' + c.replace(/"/g, '') + '"] .rel');
+        if (!box) return;
+        var j = JM[c];
+        if (j && !edit) {
+          box.innerHTML =
+            '<span class="pill">On the floor</span> <span class="mu" style="margin-left:8px">' +
+            esc(j.part) +
+            ' · qty ' +
+            j.qty +
+            ' · due ' +
+            esc(j.dueDate || j.due) +
+            ' · ' +
+            j.route.length +
+            ' operation' +
+            (j.route.length > 1 ? 's' : '') +
+            '</span><div class="row" style="margin-top:10px">' +
+            (j.released
+              ? '<button class="btn" data-a="e">Edit routing</button> <button class="btn" data-a="w" style="margin-left:8px">Take off the floor</button>'
+              : '<span class="note">This is sample data built into the system.</span>') +
+            '</div><div class="err" id="re"></div>';
+          var b = box.querySelector('[data-a=e]');
+          if (b)
+            b.onclick = function () {
+              relui(c, true);
+            };
+          b = box.querySelector('[data-a=w]');
+          if (b)
+            b.onclick = function () {
+              if (!confirm('Take PCC ' + c + ' off the floor? Logged time is kept.')) return;
+              post(
+                '/api/job?withdraw=1&by=' + encodeURIComponent(by.value),
+                JSON.stringify({ pcc: c }),
+                null,
+                function (ok, r) {
+                  if (ok)
+                    loadJobs(function () {
+                      relui(c);
+                    });
+                  else box.querySelector('#re').textContent = r.err || 'Failed';
+                }
+              );
+            };
+          return;
+        }
+        j =
+          j ||
+          (REO
+            ? {
+                po: $('po').value,
+                cust: $('cust').value,
+                pn: REO.pn,
+                rev: REO.rev,
+                part: REO.part,
+                qty: REO.qty,
+                dueDate: '',
+                route: REO.route.map(function (r) {
+                  return Object.assign({}, r);
+                })
+              }
+            : {
+                po: $('po').value,
+                cust: $('cust').value,
+                pn: '',
+                rev: '',
+                part: '',
+                qty: '',
+                dueDate: '',
+                route: [{ n: 20, wc: 'Mill', name: '', h: '' }]
+              });
+        var rows = j.route.map(function (r) {
+          return { n: r.n, wc: r.wc, mc: r.mc || '', name: r.name, h: r.h, cam: r.cam || '' };
+        });
+        function paint() {
+          var h =
+            '<div class="kt" style="margin-bottom:10px">Release to the floor</div><div class="f"><div><div class="lb">Part number</div><input data-k="pn" value="' +
+            esc(j.pn) +
+            '"></div><div><div class="lb">Rev</div><input data-k="rev" value="' +
+            esc(j.rev === '-' ? '' : j.rev) +
+            '"></div><div><div class="lb">Qty</div><input data-k="qty" type="number" min="1" value="' +
+            esc(j.qty) +
+            '"></div><div><div class="lb">Due date</div><input data-k="dueDate" type="date" value="' +
+            esc(j.dueDate) +
+            '"></div></div><div class="f2"><div><div class="lb">Description</div><input data-k="part" value="' +
+            (j.part === j.pn ? '' : esc(j.part)) +
+            '"></div></div><div class="hist" id="hist" style="display:none"></div><div class="lb" style="margin-top:6px">Routing</div><div class="hint">Pick the machine type, then the machine this operation is allocated to. "Any" lets the first machine of that type that starts it claim it (no other machine will show it after that). A chosen machine is the only one that will show it, unless it is shared from the programming screen or the Monitor. Op numbers decide the order.</div><div class="rh"><div>Op no.</div><div>Machine type</div><div>Machine</div><div>Operation name</div><div>Hours</div><div title="Optional: CAM cycle time per part, minutes">CAM min/part</div><div></div></div>';
+          rows.forEach(function (r, i) {
+            h +=
+              '<div class="rr"><input data-r="' +
+              i +
+              'n" type="number" value="' +
+              esc(r.n) +
+              '" title="Op no."><select data-r="' +
+              i +
+              'wc">' +
+              ['Mill', 'Lathe', 'Wire', 'Heat treat']
+                .map(function (w) {
+                  return '<option' + (w === r.wc ? ' selected' : '') + '>' + w + '</option>';
+                })
+                .join('') +
+              '</select><select data-r="' +
+              i +
+              'mc"><option value="">Any ' +
+              esc(r.wc) +
+              '</option>' +
+              ((window.ML || {})[r.wc] || [])
+                .map(function (m) {
+                  return '<option' + (m === r.mc ? ' selected' : '') + '>' + esc(m) + '</option>';
+                })
+                .join('') +
+              '</select><input data-r="' +
+              i +
+              'name" placeholder="Operation name" value="' +
+              esc(r.name) +
+              '"><input data-r="' +
+              i +
+              'h" type="number" step="0.1" min="0" placeholder="Hrs" value="' +
+              esc(r.h) +
+              '"><input data-r="' +
+              i +
+              'cam" type="number" step="0.1" min="0" placeholder="CAM min/part" title="CAM cycle time per part in minutes (optional). The machine flags itself if real parts run slower." value="' +
+              esc(r.cam || '') +
+              '"><button class="btn" data-x="' +
+              i +
+              '" title="Remove">×</button></div>';
+          });
+          h +=
+            '<div class="row" style="margin-top:6px"><button class="btn" data-a="add">+ Add operation</button><button class="btn" data-a="go" style="margin-left:10px;background:var(--acc);color:#06101f;font-weight:800">Release to the floor</button>' +
+            (edit ? '<button class="btn" data-a="no" style="margin-left:10px">Cancel</button>' : '') +
+            '</div><div class="err" id="re"></div>';
+          box.innerHTML = h;
+          [].forEach.call(box.querySelectorAll('[data-k=pn],[data-k=rev]'), function (e) {
+            e.onchange = function () {
+              grab();
+              look(true);
+            };
+          });
+          if (j.pn) look(false);
+          [].forEach.call(box.querySelectorAll('[data-x]'), function (b) {
+            b.onclick = function () {
+              grab();
+              rows.splice(+b.getAttribute('data-x'), 1);
+              if (!rows.length) rows.push({ n: 10, wc: 'Mill', name: '', h: '' });
+              paint();
+            };
+          });
+          [].forEach.call(box.querySelectorAll('select[data-r$=wc]'), function (s) {
+            s.onchange = function () {
+              grab();
+              var i = +s.getAttribute('data-r').replace('wc', '');
+              rows[i].mc = '';
+              paint();
+            };
+          });
+          box.querySelector('[data-a=add]').onclick = function () {
+            grab();
+            var m = 0;
+            rows.forEach(function (r) {
+              m = Math.max(m, +r.n || 0);
+            });
+            rows.push({ n: m + 10, wc: 'Mill', name: '', h: '' });
+            paint();
+          };
+          var n = box.querySelector('[data-a=no]');
+          if (n)
+            n.onclick = function () {
+              relui(c);
+            };
+          box.querySelector('[data-a=go]').onclick = go;
+        }
+        function pristine() {
+          return rows.length === 1 && !rows[0].name && !rows[0].h;
+        }
+        function useRoute(rt) {
+          rows = rt.map(function (r) {
+            return { n: r.n, wc: r.wc, mc: r.mc || '', name: r.name, h: r.h, cam: r.cam || '' };
+          });
+        }
+        function look(auto) {
+          var hb = box.querySelector('#hist');
+          if (!hb || !j.pn || !String(j.pn).trim()) {
+            if (hb) hb.style.display = 'none';
+            return;
+          }
+          var x = new XMLHttpRequest();
+          x.open(
+            'GET',
+            '/api/part/lookup?pn=' + encodeURIComponent(j.pn) + '&rev=' + encodeURIComponent(j.rev || '-')
+          );
+          x.onload = function () {
+            var r;
+            try {
+              r = JSON.parse(x.responseText);
+            } catch (e) {
+              return;
+            }
+            hb = box.querySelector('#hist');
+            if (!hb) return;
+            hb.style.display = 'block';
+            var d = function (t) {
+              return t ? new Date(t).toISOString().slice(0, 10) : '';
+            };
+            if (!r.known) {
+              hb.className = 'hist new';
+              hb.innerHTML =
+                '<b>First time this part number is seen.</b> Nothing to copy: build the routing below. It is saved against the part number for next time.';
+              return;
+            }
+            var revs = r.revs
+              .map(function (v) {
+                return esc(v.rev) + ' (PCC ' + esc(v.pcc) + ', PO ' + esc(v.po) + ', ' + d(v.at) + ')';
+              })
+              .join(' · ');
+            var fill = false;
+            if (auto || pristine()) {
+              if (!String(j.part || '').trim() && r.description) {
+                j.part = r.description;
+                fill = true;
+              }
+              if (!$('cust').value.trim() && r.customer) {
+                $('cust').value = r.customer;
+              }
+            }
+            if (r.newRev) {
+              hb.className = 'hist rev';
+              hb.innerHTML =
+                '<b>NEW REVISION.</b> Part ' +
+                esc(r.part_no) +
+                ' (' +
+                esc(r.description || 'no description') +
+                ', ' +
+                esc(r.customer || 'no customer') +
+                ') has been made before, but never as Rev ' +
+                esc(j.rev || '-') +
+                '.<br>Made as: ' +
+                revs +
+                '.<br>The routing was <b>not</b> copied because the drawing changed. <button class="btn" data-a="cp" style="margin-top:8px">Copy the routing from Rev ' +
+                esc(r.last.rev) +
+                ' (PCC ' +
+                esc(r.last.pcc) +
+                ') to start from</button>' +
+                (r.notes
+                  ? ' <span class="note">' +
+                    r.notes +
+                    ' note' +
+                    (r.notes > 1 ? 's' : '') +
+                    ' on file for this part are shown on the tablets.</span>'
+                  : '');
+              var b = hb.querySelector('[data-a=cp]');
+              if (b)
+                b.onclick = function () {
+                  grab();
+                  useRoute(r.last.route);
+                  paint();
+                };
+              if (fill) paint();
+              return;
+            }
+            hb.className = 'hist same';
+            var cp = false;
+            if ((auto || pristine()) && pristine() && r.same.route.length) {
+              useRoute(r.same.route);
+              cp = true;
+            }
+            hb.innerHTML =
+              '<b>Made before, same revision.</b> Rev ' +
+              esc(j.rev || '-') +
+              ' was last released as PCC ' +
+              esc(r.same.pcc) +
+              ' on PO ' +
+              esc(r.same.po) +
+              ' (' +
+              d(r.same.at) +
+              '). ' +
+              (cp ? 'The routing has been copied from it: check it, change what you need.' : '') +
+              '<br>Other revisions: ' +
+              revs +
+              (r.notes
+                ? '<br><span class="note">' +
+                  r.notes +
+                  ' note' +
+                  (r.notes > 1 ? 's' : '') +
+                  ' on file for this part carry over to the tablets automatically.</span>'
+                : '');
+            if (cp || fill) paint();
+          };
+          x.send();
+        }
+        function grab() {
+          [].forEach.call(box.querySelectorAll('[data-k]'), function (e) {
+            j[e.getAttribute('data-k')] = e.value;
+          });
+          rows.forEach(function (r, i) {
+            ['n', 'wc', 'mc', 'name', 'h', 'cam'].forEach(function (k) {
+              var e = box.querySelector('[data-r="' + i + k + '"]');
+              if (e) r[k] = e.value;
+            });
+          });
+        }
+        function go() {
+          grab();
+          var er = box.querySelector('#re');
+          if (!$('po').value.trim()) {
+            er.textContent = 'Enter the PO number in step 1.';
+            return;
+          }
+          var body = {
+            pcc: c,
+            po: $('po').value,
+            cust: $('cust').value,
+            pn: j.pn,
+            rev: j.rev,
+            part: j.part,
+            qty: j.qty,
+            dueDate: j.dueDate,
+            route: rows.map(function (r) {
+              return { n: +r.n, wc: r.wc, mc: r.mc || '', name: r.name, h: +r.h, cam: +r.cam || 0 };
+            })
+          };
+          post('/api/job?by=' + encodeURIComponent(by.value), JSON.stringify(body), null, function (ok, r) {
+            if (!ok) {
+              er.textContent = r.err || 'Release failed';
+              return;
+            }
+            loadJobs(function () {
+              relui(c);
+            });
+          });
+        }
+        paint();
+      }
+
+      /* one click: a dummy PCC (TEST-001, TEST-002 ...) is made and put on the floor so a drawing can be tried on the tablets */
+      $('mktest').onclick = function () {
+        loadJobs(function () {
+          var n = 1;
+          while (JM['TEST-' + ('00' + n).slice(-3)] || chips.indexOf('TEST-' + ('00' + n).slice(-3)) >= 0)
+            n++;
+          var no = 'TEST-' + ('00' + n).slice(-3),
+            d = new Date();
+          d.setDate(d.getDate() + 7);
+          var dd =
+            d.getFullYear() +
+            '-' +
+            ('0' + (d.getMonth() + 1)).slice(-2) +
+            '-' +
+            ('0' + d.getDate()).slice(-2);
+          post(
+            '/api/job?by=' + encodeURIComponent(by.value),
+            JSON.stringify({
+              pcc: no,
+              po: 'TEST',
+              cust: 'Test customer',
+              pn: 'TEST-PART',
+              rev: 'A',
+              part: 'Test part (dummy)',
+              qty: 5,
+              dueDate: dd,
+              route: [
+                { n: 20, wc: 'Mill', name: 'Test mill operation', h: 2 },
+                { n: 30, wc: 'Lathe', name: 'Test lathe operation', h: 1 }
+              ]
+            }),
+            null,
+            function (ok, r) {
+              if (!ok) {
+                $('pomsg').textContent = r.err || 'Failed';
+                return;
+              }
+              $('pomsg').textContent =
+                no +
+                ' is on the floor (Mill OP20, Lathe OP30). Drop a drawing on it below, then open the Drawing tab on a Mill or Lathe tablet.';
+              loadJobs(function () {
+                addChips(no);
+              });
+            }
+          );
+        });
+      };
+      function coBadge() {
+        var x = new XMLHttpRequest();
+        x.open('GET', '/api/closeout');
+        x.onload = function () {
+          try {
+            var d = JSON.parse(x.responseText),
+              n = 0;
+            d.pos.forEach(function (p) {
+              p.pccs.forEach(function (c) {
+                if (c.ready) n++;
+              });
+            });
+            $('coBtn').textContent = n ? 'Close-out (' + n + ' ready)' : 'Close-out';
+            $('coBtn').style.background = n ? 'rgba(255,179,71,.25)' : '';
+          } catch (e) {}
+        };
+        x.send();
+      }
+      coBadge();
+      setInterval(coBadge, 30000);
+      /* REORDER: /upload?reorder=PARTNO&rev=B&qty=50 comes from Part history. The routing of the completed runs is copied, hours are re-priced for the new quantity (setup + first article + qty x cycle), the revision and quantity can be changed here, and the new PCC number is typed in step 1 like any other order. */
+      var REO = null;
+      (function () {
+        var Q = {};
+        location.search
+          .replace(/^\?/, '')
+          .split('&')
+          .forEach(function (x) {
+            var kv = x.split('=');
+            if (kv[0]) Q[kv[0]] = decodeURIComponent((kv[1] || '').replace(/\+/g, ' '));
+          });
+        if (!Q.reorder) return;
+        var x = new XMLHttpRequest();
+        x.open(
+          'GET',
+          '/api/part/routing?pn=' +
+            encodeURIComponent(Q.reorder) +
+            (Q.rev ? '&rev=' + encodeURIComponent(Q.rev) : '') +
+            (Q.sig ? '&sig=' + encodeURIComponent(Q.sig) : '')
+        );
+        x.onload = function () {
+          var r;
+          try {
+            r = JSON.parse(x.responseText);
+          } catch (e) {
+            return;
+          }
+          if (!r || r.none) {
+            $('pomsg').textContent = 'No completed runs of ' + Q.reorder + ' were found.';
+            return;
+          }
+          var qty = +Q.qty || (r.qtys[0] && r.qtys[0].qty) || '';
+          REO = {
+            pn: r.part_no,
+            rev: r.rev,
+            part: r.description,
+            qty: qty,
+            route: r.route.map(function (o) {
+              var known = o.cycle_min > 0,
+                h = known ? o.setup_h + o.fa_h + ((+qty || 0) * o.cycle_min) / 60 : o.planned_h;
+              return {
+                n: o.n,
+                wc: o.wc,
+                mc: o.mc || '',
+                name: o.name,
+                h: Math.round(h * 10) / 10,
+                cam: o.cycle_min > 0 ? Math.round(o.cycle_min * 10) / 10 : ''
+              };
+            })
+          };
+          if (r.customer && !$('cust').value.trim()) $('cust').value = r.customer;
+          var b = document.createElement('div');
+          b.className = 'card';
+          b.style.borderColor = 'var(--acc)';
+          b.innerHTML =
+            '<div class="kt">Reorder</div><b>' +
+            esc(r.part_no) +
+            '</b> Rev ' +
+            esc(r.rev) +
+            ' · ' +
+            esc(r.description || '') +
+            ' · ' +
+            esc(r.customer || '') +
+            '<div class="mu" style="margin-top:4px">Enter the PO and the NEW PCC number below. The routing and machines from the last completed run (PCC ' +
+            esc(r.last_pcc) +
+            ') are copied and the hours are worked out for qty ' +
+            qty +
+            '. Change the revision or quantity in the release form if they differ; a new revision shows a warning.</div>' +
+            (r.ways.length > 1
+              ? '<div style="margin-top:8px">Routing to use: ' +
+                r.ways
+                  .map(function (w) {
+                    return (
+                      '<a class="btn" style="text-decoration:none;margin:0 6px 4px 0;padding:3px 10px;font-size:13px' +
+                      (w.sig === r.sig ? ';border-color:var(--acc);color:var(--acc)' : '') +
+                      '" href="/upload?reorder=' +
+                      encodeURIComponent(r.part_no) +
+                      '&rev=' +
+                      encodeURIComponent(r.rev) +
+                      '&qty=' +
+                      qty +
+                      '&sig=' +
+                      encodeURIComponent(w.sig) +
+                      '">' +
+                      esc(
+                        w.label ||
+                          (w.role === 'default'
+                            ? 'Default'
+                            : w.role === 'alt'
+                              ? 'Alternate'
+                              : 'Way ' + (r.ways.indexOf(w) + 1))
+                      ) +
+                      ' · ' +
+                      w.ops +
+                      ' ops · ' +
+                      w.n +
+                      '×</a>'
+                    );
+                  })
+                  .join('') +
+                '</div>'
+              : '');
+          var w = $('ci').closest ? $('ci').closest('.card') : null;
+          (w || $('ci').parentNode).parentNode.insertBefore(b, w || $('ci').parentNode);
+          try {
+            $('ci').focus();
+          } catch (e) {}
+          chips.forEach(function (c) {
+            relui(c);
+          });
+        };
+        x.send();
+      })();
+      applyTest();
+      poui();
+      loadJobs(function () {
+        draw();
+        poui();
+        chips.forEach(function (c) {
+          relui(c);
+        });
+      });
+    </script>
+    <script>
+      /* ---------- PO FOLDER DROP: part detection, quote match, review, then PCCs + files ---------- */
+      (function () {
+        var MODX = /\.(step|stp|igs|iges|x_t|x_b|sldprt|sldasm|sat|ipt|prt|3dm|dxf|dwg|stl)$/i,
+          PO = { files: [], po: '', rows: [], busy: false };
+        function E(s) {
+          return esc(s);
+        }
+        function pkey(s) {
+          return String(s || '')
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, '');
+        }
+        function stemOf(n) {
+          return n.replace(/\.[^.]+$/, '');
+        }
+        function splitRev(stem) {
+          var m = /^(.*?)[\s_.-]*(?:rev(?:ision)?|issue)[\s_.-]*([A-Za-z0-9]{1,3})$/i.exec(stem);
+          if (m && m[1]) return { pn: m[1].trim(), rev: m[2].toUpperCase() };
+          m = /^(.*\d)[\s_]*-?([A-Z])$/.exec(stem);
+          if (m && /\d/.test(m[1])) return { pn: m[1].trim().replace(/[-_ ]+$/, ''), rev: m[2] };
+          return { pn: stem.trim(), rev: '' };
+        }
+        function walk(entry, path, out, done) {
+          if (entry.isFile) {
+            entry.file(
+              function (f) {
+                f.__rel = path + f.name;
+                out.push(f);
+                done();
+              },
+              function () {
+                done();
+              }
+            );
+          } else if (entry.isDirectory) {
+            var r = entry.createReader(),
+              all = [];
+            (function rd() {
+              r.readEntries(
+                function (es) {
+                  if (!es.length) {
+                    var n = all.length;
+                    if (!n) return done();
+                    var left = n;
+                    all.forEach(function (x) {
+                      walk(x, path + entry.name + '/', out, function () {
+                        if (--left === 0) done();
+                      });
+                    });
+                  } else {
+                    all = all.concat([].slice.call(es));
+                    rd();
+                  }
+                },
+                function () {
+                  done();
+                }
+              );
+            })();
+          } else done();
+        }
+        function fromDrop(ev) {
+          var its = ev.dataTransfer && ev.dataTransfer.items,
+            out = [];
+          if (its && its[0] && its[0].webkitGetAsEntry) {
+            var es = [].map
+                .call(its, function (i) {
+                  return i.webkitGetAsEntry();
+                })
+                .filter(Boolean),
+              left = es.length;
+            if (!left) return;
+            es.forEach(function (en) {
+              walk(en, '', out, function () {
+                if (--left === 0) load(out);
+              });
+            });
+          } else load([].slice.call(ev.dataTransfer.files));
+        }
+        function load(files) {
+          files.forEach(function (f) {
+            if (!f.__rel) f.__rel = f.webkitRelativePath || f.name;
+          });
+          PO.files = files;
+          analyse();
+        }
+        function analyse() {
+          var fs = PO.files,
+            docs = [],
+            models = [],
+            skipped = 0,
+            po = '';
+          fs.forEach(function (f) {
+            var n = f.name;
+            if (/\.pdf$/i.test(n)) {
+              if (
+                /(^|[\s_-])(po|purchase[\s_-]*order|order)([\s_-]|\d|\.|$)/i.test(n) &&
+                !/_FO\.pdf$/i.test(n)
+              ) {
+                var m = /(\d{3,}[A-Za-z0-9-]*)/.exec(n);
+                if (!po && m) po = m[1];
+                PO.poFile = f;
+                return;
+              }
+              if (/_FO\.pdf$/i.test(n)) {
+                skipped++;
+                return;
+              }
+              docs.push(f);
+            } else if (MODX.test(n)) models.push(f);
+            else skipped++;
+          });
+          if (!po) {
+            var root = ((fs[0] && fs[0].__rel) || '').split('/')[0];
+            var m2 = /(\d{3,}[A-Za-z0-9-]*)/.exec(root);
+            if (m2 && fs[0].__rel.indexOf('/') > -1) po = m2[1];
+          }
+          PO.po = po;
+          var P = {};
+          function slot(k, pn, rev) {
+            return P[k] || (P[k] = { pn: pn, rev: rev, drawing: null, models: [] });
+          }
+          docs.forEach(function (f) {
+            var parts = f.__rel.split('/'),
+              sub = parts.length > 2 ? parts[1] : '',
+              sr = splitRev(stemOf(f.name)),
+              pn = sub && !/drawing|dwg|pdf/i.test(sub) ? sub : sr.pn;
+            var k = pkey(pn),
+              s = slot(k, pn, sr.rev);
+            if (!s.drawing || /rev|_[A-Z]\b/i.test(f.name)) s.drawing = f;
+            if (!s.rev) s.rev = sr.rev;
+          });
+          models.forEach(function (f) {
+            var parts = f.__rel.split('/'),
+              sub = parts.length > 2 ? parts[1] : '',
+              k = pkey(sub && !/model|cad|step/i.test(sub) ? sub : splitRev(stemOf(f.name)).pn),
+              hit = null;
+            if (P[k]) hit = P[k];
+            else
+              Object.keys(P).forEach(function (q) {
+                if (!hit && (q.indexOf(k) === 0 || k.indexOf(q) === 0) && Math.min(q.length, k.length) >= 4)
+                  hit = P[q];
+              });
+            if (!hit) {
+              var sr = splitRev(stemOf(f.name));
+              hit = slot(pkey(sr.pn), sr.pn, sr.rev);
+            }
+            hit.models.push(f);
+          });
+          PO.rows = Object.keys(P).map(function (k) {
+            var s = P[k];
+            return {
+              pn: s.pn,
+              rev: s.rev,
+              desc: '',
+              qty: '',
+              due: '',
+              cust: '',
+              drawing: s.drawing,
+              models: s.models,
+              route: [],
+              quote: null,
+              st: '',
+              use: true
+            };
+          });
+          PO.skipped = skipped;
+          PO.rows.sort(function (a, b) {
+            return a.pn < b.pn ? -1 : 1;
+          });
+          matchAll();
+        }
+        function wd(n) {
+          var d = new Date();
+          d.setHours(12, 0, 0, 0);
+          var c = 0;
+          while (c < n) {
+            d.setDate(d.getDate() + 1);
+            if (d.getDay() !== 0 && d.getDay() !== 6) c++;
+          }
+          return d.toISOString().slice(0, 10);
+        }
+        function matchAll() {
+          var left = PO.rows.length;
+          if (!left) {
+            renderA();
+            return;
+          }
+          PO.rows.forEach(function (r) {
+            var x = new XMLHttpRequest();
+            x.open(
+              'GET',
+              '/api/quote-match?pn=' +
+                encodeURIComponent(r.pn) +
+                '&rev=' +
+                encodeURIComponent(r.rev) +
+                (AUTO ? '&id=' + encodeURIComponent(AUTO) : '')
+            );
+            x.onload = function () {
+              try {
+                var d = JSON.parse(x.responseText);
+                r.lib = d.library || [];
+                var q = d.quote;
+                if (q) {
+                  r.quote = q;
+                  r.desc = q.desc || r.desc;
+                  r.cust = q.cust || '';
+                  var s = q.summary && q.summary[0];
+                  r.qty = +q.orderQty > 0 ? +q.orderQty : s ? s.n : (q.qtys && q.qtys[0]) || '';
+                  if (s && s.wd) r.due = wd(s.wd);
+                  if (AUTO && !r.due) {
+                    r.due = wd(14);
+                    r.dueGuess = 1;
+                  }
+                  if (!r.rev && q.rev) r.rev = q.rev;
+                  r.route = routeOf(q, r.qty);
+                }
+              } catch (e) {}
+              if (--left === 0) renderA();
+            };
+            x.onerror = function () {
+              if (--left === 0) renderA();
+            };
+            x.send();
+          });
+        }
+        function routeOf(q, qty) {
+          var W = { lathe: 'Lathe', mill: 'Mill', wire: 'Wire', ht: 'Heat treat' },
+            out = [],
+            n = 10;
+          (q.ops || []).forEach(function (o) {
+            var wc = W[o.mkind];
+            if (!wc || o.kind === 'outside') return;
+            var h = (+o.setupH || 0) + ((+o.runMin || 0) * (+qty || 1)) / 60;
+            if (!(h > 0)) h = 0.1;
+            var mc = ((window.ML || ML || {})[wc] || []).indexOf(o.mc) > -1 ? o.mc : '';
+            out.push({ n: n, wc: wc, mc: mc, name: o.name || wc, h: Math.round(h * 100) / 100 });
+            n += 10;
+          });
+          return out;
+        }
+        function render() {
+          var h = $('pors');
+          if (!PO.files.length) {
+            h.innerHTML = '';
+            return;
+          }
+          var x =
+            '<div class="f" style="margin-bottom:8px"><div><div class="lb">PO number</div><input id="pon" value="' +
+            E(PO.po) +
+            '"></div><div><div class="lb">Customer</div><input id="poc" value="' +
+            E(($('cust') && $('cust').value) || (PO.rows[0] && PO.rows[0].cust) || '') +
+            '"></div></div>';
+          x +=
+            '<div class="note">' +
+            PO.files.length +
+            ' files found' +
+            (PO.poFile
+              ? ' · PO document: ' + E(PO.poFile.name)
+              : ' · no PO document found (type the PO number)') +
+            (PO.skipped ? ' · ' + PO.skipped + ' other files ignored' : '') +
+            '</div>';
+          x +=
+            '<table style="width:100%;border-collapse:collapse;margin-top:8px"><tr class="mu"><th></th><th>Part</th><th>Rev</th><th>Description</th><th>Qty</th><th>Due</th><th>Files</th><th>Routing</th></tr>';
+          PO.rows.forEach(function (r, i) {
+            x +=
+              '<tr data-i="' +
+              i +
+              '"><td><input type="checkbox" data-f="use"' +
+              (r.use ? ' checked' : '') +
+              '></td><td><input data-f="pn" value="' +
+              E(r.pn) +
+              '" size="14"></td><td><input data-f="rev" value="' +
+              E(r.rev) +
+              '" size="3"></td><td><input data-f="desc" value="' +
+              E(r.desc) +
+              '" size="22"></td><td><input data-f="qty" type="number" value="' +
+              E(r.qty) +
+              '" style="width:70px"></td><td><input data-f="due" type="date" value="' +
+              E(r.due) +
+              '"></td><td class="mu">' +
+              (r.drawing ? '📐' : '<span style="color:#f6c453">no drawing</span>') +
+              ' ' +
+              (r.models.length
+                ? '🧊 ' + r.models.length
+                : r.lib && r.lib.length
+                  ? '🧊 in library'
+                  : '<span style="color:#f6c453">no model</span>') +
+              '</td><td class="mu">' +
+              (r.quote
+                ? E(r.quote.id) + ' (' + E(r.quote.status || 'draft') + ') · ' + r.route.length + ' ops'
+                : '<span style="color:#f6c453">no quote: set routing on the PCC card</span>') +
+              '</td></tr>' +
+              (r.st ? '<tr><td></td><td colspan="7" class="note">' + E(r.st) + '</td></tr>' : '');
+          });
+          x +=
+            '</table><div class="row" style="margin-top:12px"><button class="btn" id="pogo" style="background:var(--acc);color:#06101f;font-weight:800"' +
+            (PO.busy ? ' disabled' : '') +
+            '>Create PCCs for the ticked parts</button><span class="note" id="ponext" style="margin-left:12px"></span></div>';
+          h.innerHTML = x;
+          [].forEach.call(h.querySelectorAll('[data-f]'), function (el) {
+            el.onchange = function () {
+              var r = PO.rows[+el.closest('tr').getAttribute('data-i')],
+                k = el.getAttribute('data-f');
+              r[k] = el.type === 'checkbox' ? el.checked : el.value;
+              if (k === 'qty' && r.quote) r.route = routeOf(r.quote, r.qty);
+            };
+          });
+          var gx = new XMLHttpRequest();
+          gx.open('GET', '/api/pcc-next?peek=1');
+          gx.onload = function () {
+            try {
+              var d = JSON.parse(gx.responseText);
+              $('ponext').textContent = 'Next PCC number: ' + d.next;
+            } catch (e) {}
+          };
+          gx.send();
+          $('pogo').onclick = go;
+        }
+        function postJ(url, body, cb) {
+          post(url, body, null, cb);
+        }
+        function go() {
+          var rows = PO.rows.filter(function (r) {
+              return r.use;
+            }),
+            po = ($('pon').value || '').trim();
+          if (!rows.length) return;
+          if (!po && !confirm('No PO number typed. Create the PCCs as "No PO"?')) return;
+          var bad = rows.filter(function (r) {
+            return !r.pn.trim();
+          });
+          if (bad.length) {
+            alert('Every ticked part needs a part number.');
+            return;
+          }
+          PO.busy = true;
+          $('po').value = po;
+          if ($('cust')) $('cust').value = $('poc').value;
+          var cust = $('poc').value;
+          var x = new XMLHttpRequest();
+          x.open('GET', '/api/pcc-next?count=' + rows.length + '&why=' + encodeURIComponent('PO ' + po));
+          x.onload = function () {
+            var d;
+            try {
+              d = JSON.parse(x.responseText);
+            } catch (e) {}
+            if (!d || !d.ok) {
+              PO.busy = false;
+              alert((d && d.err) || 'Could not get PCC numbers');
+              return;
+            }
+            rows.forEach(function (r, i) {
+              r.pcc = d.pccs[i];
+              r.st = 'PCC ' + r.pcc + ': waiting…';
+            });
+            render();
+            var i = 0;
+            (function next() {
+              if (i >= rows.length) {
+                PO.busy = false;
+                render();
+                if (AUTO) autoDone(rows, po);
+                return;
+              }
+              var r = rows[i++];
+              one(r, po, cust, function () {
+                render();
+                next();
+              });
+            })();
+          };
+          x.send();
+        }
+        function say(r, t) {
+          r.st = 'PCC ' + r.pcc + ': ' + t;
+          render();
+        }
+        function one(r, po, cust, cb) {
+          var dummy = {
+            show: function () {},
+            querySelector: function () {
+              return null;
+            }
+          };
+          function files() {
+            var fl = [];
+            if (!r.drawing && AUTO)
+              fl.push(function (k) {
+                say(r, 'taking the files of the earlier order…');
+                post(
+                  '/api/inherit?pcc=' +
+                    encodeURIComponent(r.pcc) +
+                    '&pn=' +
+                    encodeURIComponent(r.pn) +
+                    '&rev=' +
+                    encodeURIComponent(r.rev || ''),
+                  '{}',
+                  null,
+                  function (ok, res) {
+                    if (ok && res && res.from) {
+                      r.inh = res.from;
+                      try {
+                        balloonReuse(r.pcc);
+                      } catch (e) {}
+                    }
+                    k();
+                  }
+                );
+              });
+            if (r.drawing)
+              fl.push(function (k) {
+                say(r, 'uploading drawing…');
+                post(
+                  '/api/upload?kind=drawing&pcc=' +
+                    encodeURIComponent(r.pcc) +
+                    '&name=' +
+                    encodeURIComponent(r.drawing.name) +
+                    '&by=&po=' +
+                    encodeURIComponent(po) +
+                    '&station=UPLOAD',
+                  r.drawing,
+                  null,
+                  function (ok, res) {
+                    if (!ok) {
+                      r.err = (r.err || '') + ' Drawing: ' + (res.err || 'failed') + '.';
+                      return k();
+                    }
+                    try {
+                      pages(r.drawing, r.pcc, dummy);
+                      balloonStart(r.drawing, r.pcc);
+                    } catch (e) {}
+                    k();
+                  }
+                );
+              });
+            r.models.forEach(function (m) {
+              fl.push(function (k) {
+                say(r, 'uploading model ' + m.name + '…');
+                post(
+                  '/api/upload?kind=model&pn=' +
+                    encodeURIComponent(r.pn) +
+                    '&rev=' +
+                    encodeURIComponent(r.rev || '-') +
+                    '&pcc=' +
+                    encodeURIComponent(r.pcc) +
+                    '&name=' +
+                    encodeURIComponent(m.name) +
+                    '&po=' +
+                    encodeURIComponent(po) +
+                    '&station=UPLOAD',
+                  m,
+                  null,
+                  function (ok, res) {
+                    if (!ok) r.err = (r.err || '') + ' Model ' + m.name + ': ' + (res.err || 'failed') + '.';
+                    k();
+                  }
+                );
+              });
+            });
+            var j = 0;
+            (function nx() {
+              if (j >= fl.length) return fin();
+              fl[j++](nx);
+            })();
+          }
+          function fin() {
+            addChips(r.pcc);
+            try {
+              loadJobs(function () {
+                relui(r.pcc);
+              });
+            } catch (e) {}
+            var msg = r.err || '';
+            if (r.attach && !msg) msg = 'files added.';
+            else if (r.released && !msg) msg = 'created, on the floor.';
+            else if (!r.attach && !r.released && !msg)
+              msg = 'created. Set the routing on the PCC card below, then release.';
+            r.st = 'PCC ' + r.pcc + ': ' + msg + (r.drawing ? ' Ballooning runs in the background.' : '');
+            if (!AUTO && r.quote && r.released) {
+              var g = new XMLHttpRequest();
+              g.open('GET', '/api/quote-get?id=' + encodeURIComponent(r.quote.id));
+              g.onload = function () {
+                try {
+                  var q = JSON.parse(g.responseText);
+                  q.status = 'won';
+                  q.po = po;
+                  q.pcc = r.pcc;
+                  post('/api/quote-save', JSON.stringify(q), null, function () {});
+                } catch (e) {}
+              };
+              g.send();
+            }
+            cb();
+          }
+          var okRoute = !r.attach && r.route.length && +r.qty >= 1 && /^\d{4}-\d{2}-\d{2}$/.test(r.due || '');
+          if (okRoute) {
+            say(r, 'releasing to the floor…');
+            post(
+              '/api/job?by=',
+              JSON.stringify({
+                pcc: r.pcc,
+                po: po,
+                cust: cust,
+                pn: r.pn,
+                rev: r.rev,
+                part: r.desc || r.pn,
+                qty: +r.qty,
+                dueDate: r.due,
+                route: r.route
+              }),
+              null,
+              function (ok, res) {
+                if (ok) r.released = true;
+                else r.err = 'Not released: ' + (res.err || 'failed') + '. ';
+                files();
+              }
+            );
+          } else {
+            r.err = r.err || '';
+            files();
+          }
+        }
+
+        /* ---- v1.0 AUTO MODE: /upload?auto=<quotation id>&po=<PO>  Releases an ACCEPTED quotation to the floor with no uploads: its drawing and STEP model were uploaded once at quoting;
+   a repeat part takes the files of its earlier PCC. The Management board opens this page when "Release to floor" is pressed. ---- */
+        var AUTO = (/[?&]auto=([^&]+)/.exec(location.search) || [])[1],
+          APO = decodeURIComponent((/[?&]po=([^&]*)/.exec(location.search) || [])[1] || '');
+        function renderA() {
+          render();
+          if (AUTO && !PO.started && PO.rows.length) {
+            PO.started = 1;
+            setTimeout(function () {
+              var b = $('pogo');
+              if (b) b.click();
+            }, 80);
+          }
+        }
+        function autoGet(url, name, type) {
+          return fetch(url, { credentials: 'same-origin' })
+            .then(function (r) {
+              if (!r.ok) throw new Error(r.status);
+              return r.blob();
+            })
+            .then(function (b) {
+              var f = new File([b], name, { type: type || b.type || '' });
+              f.__rel = name;
+              return f;
+            });
+        }
+        function autoMsg(t, bad) {
+          var a = $('automsg');
+          if (a) {
+            a.innerHTML = t;
+            a.style.borderColor = bad ? '#ff8a80' : '';
+          }
+        }
+        function autoDone(rows, po) {
+          fetch('/api/quote-get?id=' + encodeURIComponent(AUTO), { credentials: 'same-origin' })
+            .then(function (r) {
+              return r.json();
+            })
+            .then(function (q) {
+              var ok = rows.filter(function (r) {
+                return r.released;
+              }).length;
+              if (ok === rows.length) {
+                q.status = 'won';
+                q.po = po || q.po || '';
+                q.parts = (q.parts || []).map(function (p, i) {
+                  var r = rows[i];
+                  return r && r.pcc ? Object.assign({}, p, { pcc: r.pcc }) : p;
+                });
+                q.pcc = rows.length === 1 ? rows[0].pcc : q.pcc || '';
+                post('/api/quote-save', JSON.stringify(q), null, function () {
+                  autoMsg(
+                    '<b>Done.</b> ' +
+                      rows.length +
+                      ' PCC' +
+                      (rows.length === 1 ? '' : 's') +
+                      ' released to the floor. Ballooning of new drawings continues in the background: keep this page open until the balloon status below says finished. <a class="btn" href="/quote" style="margin-left:10px">Back to the quotations</a>'
+                  );
+                });
+              } else
+                autoMsg(
+                  '<b>' +
+                    ok +
+                    ' of ' +
+                    rows.length +
+                    ' released.</b> The ones that were not released are marked below (a routing or due date is missing): set it on the PCC card, then release it there. <a class="btn" href="/quote" style="margin-left:10px">Back to the quotations</a>',
+                  true
+                );
+            });
+        }
+        function autoRun() {
+          ['pocard', 'manual', 'fcard'].forEach(function (i) {
+            var e = $(i);
+            if (e) e.style.display = 'none';
+          });
+          var h = document.querySelector('.wrap h1');
+          if (h) {
+            h.textContent = 'Releasing quotation ' + AUTO;
+            var n = h.nextElementSibling;
+            if (n) n.style.display = 'none';
+          }
+          var box = document.createElement('div');
+          box.id = 'automsg';
+          box.className = 'card';
+          box.style.margin = '0 0 14px';
+          box.innerHTML = 'Fetching the quotation and the files uploaded at quoting…';
+          h.parentNode.insertBefore(box, h.nextSibling);
+          fetch('/api/quote-get?id=' + encodeURIComponent(AUTO), { credentials: 'same-origin' })
+            .then(function (r) {
+              return r.json();
+            })
+            .then(function (q) {
+              if (!q || q.ok === false) throw new Error('quotation not found');
+              var parts = q.parts && q.parts.length ? q.parts : [q],
+                rows = [],
+                files = [],
+                chain = Promise.resolve();
+              parts.forEach(function (p0, pi) {
+                var p = p0;
+                if (pi === (q.cur || 0)) {
+                  p = Object.assign({}, p0);
+                  if (!p.draw && q.draw) p.draw = q.draw;
+                  if (!(p.auto && p.auto.model) && q.auto && q.auto.model) p.auto = q.auto;
+                }
+                chain = chain.then(function () {
+                  var pn = p.pn || q.pn || '',
+                    rev = p.rev || q.rev || '',
+                    row = {
+                      pn: pn,
+                      rev: rev,
+                      desc: p.desc || '',
+                      qty: '',
+                      due: '',
+                      cust: q.cust || '',
+                      drawing: null,
+                      models: [],
+                      route: [],
+                      quote: null,
+                      st: '',
+                      use: !!pn
+                    };
+                  rows.push(row);
+                  var jobs = [];
+                  if (p.draw && p.draw.file)
+                    jobs.push(
+                      autoGet(
+                        '/api/quote-pdf?id=' + encodeURIComponent(p.draw.file),
+                        p.draw.name && /\.pdf$/i.test(p.draw.name)
+                          ? p.draw.name
+                          : pn + (rev ? ' rev ' + rev : '') + '.pdf',
+                        'application/pdf'
+                      )
+                        .then(function (f) {
+                          row.drawing = f;
+                          files.push(f);
+                        })
+                        .catch(function () {})
+                    );
+                  var m = p.auto && p.auto.model;
+                  if (m && m.id)
+                    jobs.push(
+                      autoGet(
+                        '/api/quote-model-file?id=' + encodeURIComponent(m.id),
+                        m.file && /\.(step|stp)$/i.test(m.file) ? m.file : pn + '.step'
+                      )
+                        .then(function (f) {
+                          row.models.push(f);
+                          files.push(f);
+                        })
+                        .catch(function () {})
+                    );
+                  return Promise.all(jobs);
+                });
+              });
+              return chain.then(function () {
+                PO.files = files.length ? files : [new File([], 'none')];
+                PO.po = APO;
+                PO.skipped = 0;
+                PO.rows = rows;
+                autoMsg(
+                  'Releasing ' +
+                    rows.length +
+                    ' part' +
+                    (rows.length === 1 ? '' : 's') +
+                    '… the drawing and model come from the quotation, repeat parts take the files of their earlier order.'
+                );
+                matchAll();
+              });
+            })
+            .catch(function (e) {
+              autoMsg(
+                'Could not start the release: ' +
+                  ((e && e.message) || e) +
+                  '. <a class="btn" href="/quote" style="margin-left:10px">Back to the quotations</a>',
+                true
+              );
+            });
+        }
+        if (AUTO) {
+          AUTO = decodeURIComponent(AUTO);
+          var AUTOGO = 0;
+          var autoOnce = function () {
+            if (AUTOGO) return;
+            AUTOGO = 1;
+            autoRun();
+          };
+          document.addEventListener('DOMContentLoaded', autoOnce);
+          if (document.readyState !== 'loading') autoOnce();
+        }
+
+        /* ---- TEMPORARY TEST BENCH: /upload?bench=1 (Admin). Adds files to a PCC that is already on the floor, so every feature can be tested: drawing -> page pictures + ballooning
+   (then edit it on Balloon check), STEP model (3D PDF), BOM, STL, video, furnace log. Uses the same server routes and the same ballooning as a real release. ---- */
+        var BENCH = /[?&]bench=1/.test(location.search);
+        function benchRun() {
+          ['pocard', 'manual', 'fcard'].forEach(function (i) {
+            var e = $(i);
+            if (e) e.style.display = 'none';
+          });
+          var h = document.querySelector('.wrap h1');
+          if (h) {
+            h.textContent = 'Test bench';
+            var n = h.nextElementSibling;
+            if (n) n.style.display = 'none';
+          }
+          var c = document.createElement('div');
+          c.className = 'card';
+          c.style.marginTop = '14px';
+          c.innerHTML =
+            '<div style="background:#3a2a00;border:1px solid #ffb300;border-radius:8px;padding:8px 12px;margin-bottom:12px"><b>TEMPORARY</b> test tool: adds files to a PCC that is already open. It is removed before the real rollout. Files go to the same places a real release uses.</div>' +
+            '<div class="kt"><span class="step">1</span>Pick the PCC</div><input id="bq" placeholder="Search PCC, part number, PO" style="width:100%;max-width:480px;padding:10px;font:inherit"><div id="bl" style="margin:8px 0;max-height:220px;overflow:auto"></div><div id="bsel" style="font-weight:700;margin:6px 0 14px">No PCC picked.</div>' +
+            '<div class="kt"><span class="step">2</span>Add the files (any of them, in any order)</div>' +
+            '<table id="bt" style="border-collapse:collapse;width:100%"></table><div id="bmsg" style="margin-top:12px"></div>';
+          h.parentNode.insertBefore(c, h.nextSibling);
+          var J = [],
+            cur = null,
+            rows = [
+              [
+                'drw',
+                'Drawing PDF',
+                'application/pdf,.pdf',
+                'Makes the page pictures and starts the ballooning. Then edit the balloons on the Balloon check page.'
+              ],
+              [
+                'mdl',
+                '3D model (STEP)',
+                '.step,.stp',
+                'Goes to the part library; the 3D PDF is made from it.'
+              ],
+              ['bom', 'BOM (Excel)', '.xls,.xlsx,.xlsm', ''],
+              ['stl', 'STL model', '.stl', 'Shown on the tablets at the operation you type.'],
+              [
+                'vid',
+                'Machining video',
+                '.mp4,.webm,.m4v',
+                'Shown on the tablets at the operation you type.'
+              ],
+              ['htl', 'Furnace log (PDF)', 'application/pdf,.pdf', 'Kept with the part.']
+            ];
+          $('bt').innerHTML = rows
+            .map(function (r) {
+              var op =
+                r[0] === 'stl' || r[0] === 'vid' || r[0] === 'htl'
+                  ? ' &nbsp;op <input id="op_' +
+                    r[0] +
+                    '" value="10" style="width:56px;padding:6px;font:inherit">'
+                  : '';
+              return (
+                '<tr style="border-top:1px solid rgba(255,255,255,.12)"><td style="padding:10px 8px;width:190px"><b>' +
+                r[1] +
+                '</b></td><td><input type="file" id="f_' +
+                r[0] +
+                '" accept="' +
+                r[2] +
+                '">' +
+                op +
+                ' <button class="btn" id="b_' +
+                r[0] +
+                '">Add</button><div class="mut" style="font-size:14px">' +
+                r[3] +
+                '</div><div id="m_' +
+                r[0] +
+                '" style="font-size:15px"></div></td></tr>'
+              );
+            })
+            .join('');
+          function m(k, t, bad) {
+            var e = $('m_' + k);
+            e.textContent = t;
+            e.style.color = bad ? '#ff8a80' : '#7ee787';
+          }
+          function list() {
+            var t = $('bq').value.toLowerCase(),
+              L = J.filter(function (j) {
+                return (
+                  !t ||
+                  (j.no + ' ' + (j.pn || '') + ' ' + (j.po || '') + ' ' + (j.part || ''))
+                    .toLowerCase()
+                    .indexOf(t) > -1
+                );
+              }).slice(0, 40);
+            $('bl').innerHTML =
+              L.map(function (j) {
+                return (
+                  '<div class="bj" data-p="' +
+                  j.no +
+                  '" style="padding:8px 10px;border:1px solid rgba(255,255,255,.15);border-radius:6px;margin:3px 0;cursor:pointer"><b>' +
+                  j.no +
+                  '</b> &nbsp;' +
+                  (j.pn || '') +
+                  (j.rev ? ' rev ' + j.rev : '') +
+                  ' <span class="mut">' +
+                  (j.po || '') +
+                  ' · ' +
+                  (j.part || '') +
+                  '</span></div>'
+                );
+              }).join('') || '<span class="mut">None found.</span>';
+            Array.prototype.forEach.call(document.querySelectorAll('.bj'), function (d) {
+              d.onclick = function () {
+                cur = J.filter(function (j) {
+                  return j.no === d.getAttribute('data-p');
+                })[0];
+                $('bsel').textContent =
+                  'PCC ' +
+                  cur.no +
+                  ' · ' +
+                  (cur.pn || '?') +
+                  (cur.rev ? ' rev ' + cur.rev : '') +
+                  (cur.po ? ' · PO ' + cur.po : '');
+              };
+            });
+          }
+          var x = new XMLHttpRequest();
+          x.open('GET', '/api/jobs');
+          x.onload = function () {
+            try {
+              J = JSON.parse(x.responseText);
+            } catch (e) {}
+            list();
+          };
+          x.send();
+          $('bq').oninput = list;
+          function pick(k) {
+            if (!cur) {
+              m(k, 'Pick the PCC first (step 1).', 1);
+              return null;
+            }
+            var f = $('f_' + k).files[0];
+            if (!f) {
+              m(k, 'Choose a file first.', 1);
+              return null;
+            }
+            return f;
+          }
+          function enc(v) {
+            return encodeURIComponent(v == null ? '' : v);
+          }
+          function ok(k) {
+            return function (good, res) {
+              m(k, good ? 'Added.' : (res && res.err) || 'Failed.', !good);
+            };
+          }
+          $('b_drw').onclick = function () {
+            var f = pick('drw');
+            if (!f) return;
+            m('drw', 'Uploading…');
+            var r = {
+              pn: cur.pn,
+              rev: cur.rev || '',
+              pcc: cur.no,
+              drawing: f,
+              models: [],
+              route: [],
+              qty: '',
+              due: '',
+              attach: 1
+            };
+            one(r, cur.po || '', cur.cust || '', function () {
+              m(
+                'drw',
+                r.err
+                  ? r.err
+                  : 'Drawing added. Page pictures and ballooning run in the background: keep this page open until the balloon status says finished, then open Balloon check.',
+                !!r.err
+              );
+            });
+          };
+          $('b_mdl').onclick = function () {
+            var f = pick('mdl');
+            if (!f) return;
+            m('mdl', 'Uploading…');
+            post(
+              '/api/upload?kind=model&pn=' +
+                enc(cur.pn) +
+                '&rev=' +
+                enc(cur.rev || '-') +
+                '&pcc=' +
+                enc(cur.no) +
+                '&name=' +
+                enc(f.name) +
+                '&po=' +
+                enc(cur.po) +
+                '&station=UPLOAD',
+              f,
+              null,
+              ok('mdl')
+            );
+          };
+          $('b_bom').onclick = function () {
+            var f = pick('bom');
+            if (!f) return;
+            m('bom', 'Uploading…');
+            post(
+              '/api/upload?kind=bom&pcc=' +
+                enc(cur.no) +
+                '&name=' +
+                enc(f.name) +
+                '&po=' +
+                enc(cur.po) +
+                '&station=UPLOAD',
+              f,
+              null,
+              ok('bom')
+            );
+          };
+          ['stl', 'vid'].forEach(function (k) {
+            $('b_' + k).onclick = function () {
+              var f = pick(k);
+              if (!f) return;
+              m(k, 'Uploading…');
+              post(
+                '/api/upload?kind=' +
+                  (k === 'stl' ? 'stl' : 'video') +
+                  '&pn=' +
+                  enc(cur.pn) +
+                  '&rev=' +
+                  enc(cur.rev || '-') +
+                  '&op=' +
+                  enc($('op_' + k).value || '10') +
+                  '&pcc=' +
+                  enc(cur.no) +
+                  '&name=' +
+                  enc(f.name) +
+                  '&station=UPLOAD',
+                f,
+                null,
+                ok(k)
+              );
+            };
+          });
+          $('b_htl').onclick = function () {
+            var f = pick('htl');
+            if (!f) return;
+            m('htl', 'Uploading…');
+            post(
+              '/api/htlog?pcc=' +
+                enc(cur.no) +
+                '&name=' +
+                enc(f.name) +
+                '&station=BENCH&op=' +
+                enc($('op_htl').value || ''),
+              f,
+              null,
+              ok('htl')
+            );
+          };
+        }
+        if (BENCH) {
+          var BGO = 0,
+            benchOnce = function () {
+              if (BGO) return;
+              BGO = 1;
+              benchRun();
+            };
+          document.addEventListener('DOMContentLoaded', benchOnce);
+          if (document.readyState !== 'loading') benchOnce();
+        }
+        var dz = $('podrop'),
+          pk = $('popick');
+        dz.onclick = function () {
+          pk.click();
+        };
+        pk.onchange = function () {
+          load([].slice.call(pk.files));
+          pk.value = '';
+        };
+        dz.ondragover = function (e) {
+          e.preventDefault();
+          dz.className = 'dz over';
+        };
+        dz.ondragleave = function () {
+          dz.className = 'dz';
+        };
+        dz.ondrop = function (e) {
+          e.preventDefault();
+          dz.className = 'dz';
+          fromDrop(e);
+        };
+      })();
+    </script>
+    <script src="/calendar.js"></script>
+    <script src="/awake.js"></script>
+    <script src="/gear.js"></script>
+  </body>
+</html>

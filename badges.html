@@ -1,0 +1,408 @@
+<!doctype html>
+<!-- PAGE: Operator badges (RFID/QR) printing and management.
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Badges</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #070b14;
+        color: #e8eef7;
+        font-family: Arial, Helvetica, sans-serif;
+        height: 100%;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        padding: 8px 16px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        flex: none;
+      }
+      .bar h1 {
+        font-size: 20px;
+        margin: 0 16px 0 0;
+      }
+      .mu {
+        color: #8da2bd;
+        font-size: 13px;
+      }
+      .wrap {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 14px 18px;
+        max-width: 1100px;
+      }
+      .card {
+        background: #0d1423;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin-bottom: 14px;
+      }
+      .card h2 {
+        font-size: 16px;
+        margin: 0 0 8px;
+      }
+      label {
+        display: block;
+        font-size: 12px;
+        color: #8da2bd;
+        margin: 6px 0 3px;
+      }
+      input {
+        background: rgba(255, 255, 255, 0.07);
+        border: 2px solid rgba(255, 255, 255, 0.25);
+        color: #e8eef7;
+        border-radius: 8px;
+        padding: 9px 11px;
+        font: inherit;
+        font-size: 17px;
+        outline: none;
+        box-sizing: border-box;
+      }
+      input:focus {
+        border-color: #3da5ff;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+      }
+      .row > div {
+        margin-right: 12px;
+      }
+      .b {
+        background: #3da5ff;
+        color: #06101f;
+        border: 0;
+        border-radius: 8px;
+        padding: 10px 18px;
+        font: inherit;
+        font-weight: 700;
+        font-size: 15px;
+        cursor: pointer;
+      }
+      .b.g {
+        background: transparent;
+        color: #fff;
+        border: 2px solid rgba(255, 255, 255, 0.4);
+        padding: 5px 12px;
+        font-size: 13px;
+      }
+      .msg {
+        margin-top: 8px;
+        font-size: 14px;
+        min-height: 18px;
+      }
+      .msg.e {
+        color: #ff8f86;
+      }
+      .msg.o {
+        color: #8fe0b4;
+      }
+      .msg.w {
+        color: #ffd58a;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 15px;
+      }
+      th {
+        text-align: left;
+        color: #8da2bd;
+        font-size: 12px;
+        font-weight: 400;
+        padding: 4px 8px;
+      }
+      td {
+        padding: 7px 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      tr.off td {
+        opacity: 0.5;
+      }
+      code {
+        font-family: Consolas, monospace;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <h1>Badges</h1>
+      <span class="mu"
+        >Register a card, replace a lost one, or switch a card off. Tablets look the card up here when it is
+        scanned.</span
+      >
+    </div>
+    <div class="wrap">
+      <div class="card">
+        <h2>Register or replace a card</h2>
+        <div class="row">
+          <div>
+            <label>1. Scan the card (the box fills by itself)</label
+            ><input
+              id="uid"
+              placeholder="Scan the card"
+              autocomplete="off"
+              style="width: 230px; text-transform: uppercase"
+            />
+          </div>
+          <div>
+            <label>2. Employee number</label><input id="emp" autocomplete="off" style="width: 130px" />
+          </div>
+          <div><label>3. Name</label><input id="nm" autocomplete="off" style="width: 260px" /></div>
+          <div>
+            <label>4. Role</label
+            ><select
+              id="rl"
+              style="
+                background: #0d1423;
+                color: #e8eef7;
+                border: 2px solid rgba(255, 255, 255, 0.25);
+                border-radius: 8px;
+                padding: 9px 11px;
+                font: inherit;
+                font-size: 16px;
+              "
+            >
+              <option value="">No sign-off role</option>
+              <option value="mgmt">Management</option>
+              <option value="super">Supervisor (max 2)</option>
+              <option value="head:Mill">Head of Mills</option>
+              <option value="head:Lathe">Head of Lathes</option>
+              <option value="head:Wire">Head of Wire cut</option>
+            </select>
+          </div>
+          <div><button class="b" id="go">Register card</button></div>
+        </div>
+        <div class="msg" id="msg"></div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content: space-between; align-items: center">
+          <h2 style="margin: 0">Registered cards</h2>
+          <input
+            id="q"
+            placeholder="Search name or number"
+            style="width: 240px; font-size: 14px; padding: 6px 9px"
+          />
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Employee no.</th>
+              <th>Name</th>
+              <th>Card ID</th>
+              <th>Sign-off role</th>
+              <th>Status</th>
+              <th>Last change</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="tb"></tbody>
+        </table>
+      </div>
+      <div class="mu">
+        A lost card: register the new card with the same employee number, then switch the old card off.
+        Sign-off roles: management and the heads of Mills, Lathes and Wire cut (up to 2 heads each) tag a card
+        to approve a schedule update. A replacement card needs the role set again. Cards are identified by the
+        card's own ID; nothing is written to the card.
+      </div>
+    </div>
+    <script>
+      var L = [];
+      function $(i) {
+        return document.getElementById(i);
+      }
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      function say(t, k) {
+        var m = $('msg');
+        m.className = 'msg ' + (k || '');
+        m.textContent = t;
+      }
+      function load() {
+        fetch('/api/badges', { credentials: 'same-origin' })
+          .then(function (r) {
+            return r.json();
+          })
+          .then(function (j) {
+            if (j.ok) {
+              L = j.badges;
+              draw();
+            } else say(j.err || 'Could not load', 'e');
+          })
+          .catch(function () {
+            say('Server not reachable', 'e');
+          });
+      }
+      var RS =
+        '<option value="">No sign-off role</option><option value="mgmt">Management</option><option value="super">Supervisor (max 2)</option><option value="head:Mill">Head of Mills</option><option value="head:Lathe">Head of Lathes</option><option value="head:Wire">Head of Wire cut</option>';
+      function roleOpts(b) {
+        var v = b.role === 'head' ? 'head:' + b.disc : b.role || '';
+        return RS.replace('value="' + v + '"', 'value="' + v + '" selected');
+      }
+      function roleOf(v) {
+        return v.indexOf('head:') === 0 ? { role: 'head', disc: v.slice(5) } : { role: v, disc: '' };
+      }
+      function draw() {
+        var q = $('q').value.toLowerCase(),
+          h = '';
+        L.forEach(function (b) {
+          if (q && (b.name + ' ' + b.emp).toLowerCase().indexOf(q) < 0) return;
+          h +=
+            '<tr class="' +
+            (b.active ? '' : 'off') +
+            '"><td><b>' +
+            esc(b.emp) +
+            '</b></td><td>' +
+            esc(b.name) +
+            '</td><td><code>' +
+            esc(b.uid) +
+            '</code></td><td><select data-r="' +
+            esc(b.uid) +
+            '" style="background:#0d1423;color:#e8eef7;border:1px solid rgba(255,255,255,.3);border-radius:6px;padding:4px 6px;font:inherit;font-size:14px">' +
+            roleOpts(b) +
+            '</select></td><td>' +
+            (b.active ? 'Active' : 'Switched off') +
+            '</td><td class="mu">' +
+            esc(b.by) +
+            ' · ' +
+            new Date(b.at).toLocaleString([], {
+              day: 'numeric',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit'
+            }) +
+            '</td><td><button class="b g" data-u="' +
+            esc(b.uid) +
+            '" data-a="' +
+            (b.active ? 0 : 1) +
+            '">' +
+            (b.active ? 'Switch off' : 'Switch on') +
+            '</button></td></tr>';
+        });
+        $('tb').innerHTML = h || '<tr><td colspan="7" class="mu">No cards registered yet.</td></tr>';
+      }
+      function post(o, done) {
+        fetch('/api/badges', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(o)
+        })
+          .then(function (r) {
+            return r.json();
+          })
+          .then(function (j) {
+            done(j);
+          })
+          .catch(function () {
+            say('Server not reachable', 'e');
+          });
+      }
+      $('tb').addEventListener('click', function (e) {
+        var b = e.target.closest('button');
+        if (!b) return;
+        post({ uid: b.getAttribute('data-u'), active: b.getAttribute('data-a') === '1' }, function (j) {
+          if (j.ok) {
+            say('Saved', 'o');
+            load();
+          } else say(j.err, 'e');
+        });
+      });
+      $('tb').addEventListener('change', function (e) {
+        var s = e.target.closest('select[data-r]');
+        if (!s) return;
+        var o = roleOf(s.value);
+        o.uid = s.getAttribute('data-r');
+        post(o, function (j) {
+          if (j.ok) {
+            say('Role saved', 'o');
+          } else say(j.err, 'e');
+          load();
+        });
+      });
+      $('q').addEventListener('input', draw);
+      function known() {
+        var u = $('uid').value.trim().toUpperCase(),
+          b = null;
+        L.forEach(function (x) {
+          if (x.uid === u) b = x;
+        });
+        return b;
+      }
+      $('uid').addEventListener('input', function () {
+        var b = known();
+        if (b) {
+          say(
+            'This card is registered to ' + b.name + ' (' + b.emp + '). Registering again replaces it.',
+            'w'
+          );
+          if (!$('emp').value) $('emp').value = b.emp;
+          if (!$('nm').value) $('nm').value = b.name;
+          $('rl').value = b.role === 'head' ? 'head:' + b.disc : b.role || '';
+        } else say('');
+      });
+      $('uid').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          $('emp').focus();
+        }
+      });
+      $('emp').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          $('nm').focus();
+        }
+      });
+      $('nm').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          go();
+        }
+      });
+      function go() {
+        var o = {
+          uid: $('uid').value.trim().toUpperCase(),
+          emp: $('emp').value.trim(),
+          name: $('nm').value.trim(),
+          active: true
+        };
+        var ro = roleOf($('rl').value);
+        o.role = ro.role;
+        o.disc = ro.disc;
+        post(o, function (j) {
+          if (j.ok) {
+            say((j.replaced ? 'Card updated: ' : 'Card registered: ') + o.name + ' (' + o.emp + ')', 'o');
+            $('uid').value = '';
+            $('emp').value = '';
+            $('nm').value = '';
+            $('rl').value = '';
+            $('uid').focus();
+            load();
+          } else say(j.err, 'e');
+        });
+      }
+      $('go').onclick = go;
+      load();
+      $('uid').focus();
+    </script>
+    <script src="/calendar.js"></script>
+    <script src="/awake.js"></script>
+    <script src="/gear.js"></script>
+  </body>
+</html>

@@ -1,0 +1,443 @@
+<!doctype html>
+<!-- PAGE: Close-out of finished PCCs (inspection, packing, archive).
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Close-out</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <style>
+      .tb {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 15px;
+      }
+      .tb th {
+        font-size: 12px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--mu);
+        text-align: left;
+        padding: 7px 10px;
+        border-bottom: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      .tb td {
+        padding: 9px 10px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: middle;
+      }
+      .tb .n {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .st {
+        display: inline-block;
+        border-radius: 8px;
+        padding: 5px 11px;
+        font-weight: 700;
+        font-size: 13px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--mu);
+        cursor: default;
+        white-space: nowrap;
+      }
+      .st.ok {
+        background: rgba(39, 209, 127, 0.18);
+        border-color: rgba(39, 209, 127, 0.6);
+        color: #8ff0bd;
+      }
+      button.st {
+        cursor: pointer;
+        font: inherit;
+        font-weight: 700;
+        font-size: 13px;
+      }
+      button.st:hover {
+        border-color: var(--acc);
+        color: var(--ink);
+      }
+      .ph {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 8px;
+      }
+      .ph h2 {
+        margin: 0;
+        font-size: 24px;
+      }
+      .who {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0 0 16px;
+      }
+      .who input {
+        width: 260px;
+      }
+      .sm2 {
+        font-size: 12px;
+        color: var(--mu);
+      }
+      .msg {
+        padding: 10px 14px;
+        border-radius: 10px;
+        margin: 0 0 14px;
+        background: rgba(255, 176, 32, 0.12);
+        border: 1px solid rgba(255, 176, 32, 0.5);
+      }
+      .msg.g {
+        background: rgba(39, 209, 127, 0.12);
+        border-color: rgba(39, 209, 127, 0.5);
+      }
+      .tag2 {
+        background: #ffb347;
+        color: #06101f;
+        border-radius: 5px;
+        padding: 1px 7px;
+        font-size: 11px;
+        font-weight: 800;
+        margin-left: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <a
+        class="btn"
+        href="/"
+        onclick="
+          if (window.top !== window) {
+            try {
+              window.parent.postMessage({ mon: 'overview' }, '*');
+            } catch (e) {}
+            return false;
+          }
+        "
+        style="text-decoration: none; margin-right: 14px"
+        >&larr; Production control</a
+      >
+      <div><span class="brand">Close-out</span><span class="tag">Management</span></div>
+      <span class="sp"></span
+      ><a class="btn" href="/parts" style="text-decoration: none; margin-right: 8px">Part history</a
+      ><a class="btn" href="/export" style="text-decoration: none">Time export</a>
+    </div>
+    <div class="wrap">
+      <h1>Close off finished jobs</h1>
+      <p class="mu" style="margin: 0 0 14px">
+        A PCC is ready to close when QC has accepted the finals, the documents are checked and the pack is
+        complete. QC ticks documents and pack on their tablet (you can tick them here too). Closing moves the
+        whole job into part history and takes it off the live job list, the tablets and the Monitor. A closed
+        job can be reopened from the list at the bottom.
+      </p>
+      <div class="who">
+        <b>Closed by</b><input type="text" id="by" placeholder="your name" maxlength="40" /><span class="sm2"
+          >Recorded with every close, tick and reopen.</span
+        >
+      </div>
+      <div id="msg"></div>
+      <div id="list"></div>
+      <div class="card" id="recent" style="display: none">
+        <div class="kt">Recently closed</div>
+        <table class="tb">
+          <tbody id="rb"></tbody>
+        </table>
+      </div>
+    </div>
+    <script>
+      var $ = function (i) {
+          return document.getElementById(i);
+        },
+        D = null,
+        busy = 0;
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      function dt(t) {
+        if (!t) return '';
+        var d = new Date(t),
+          p = function (n) {
+            return (n < 10 ? '0' : '') + n;
+          };
+        return (
+          d.getFullYear() +
+          '-' +
+          p(d.getMonth() + 1) +
+          '-' +
+          p(d.getDate()) +
+          ' ' +
+          p(d.getHours()) +
+          ':' +
+          p(d.getMinutes())
+        );
+      }
+      try {
+        $('by').value = localStorage.getItem('closeBy') || '';
+      } catch (e) {}
+      $('by').oninput = function () {
+        try {
+          localStorage.setItem('closeBy', this.value);
+        } catch (e) {}
+      };
+      function say(t, good) {
+        $('msg').innerHTML = t ? '<div class="msg' + (good ? ' g' : '') + '">' + t + '</div>' : '';
+      }
+      function api(u, body, cb) {
+        var by = $('by').value.trim();
+        if (body && !by) {
+          say('Type your name in "Closed by" first.');
+          $('by').focus();
+          return;
+        }
+        busy = 1;
+        var o = body
+          ? {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(Object.assign({ by: by }, body))
+            }
+          : {};
+        fetch(u, o)
+          .then(function (r) {
+            return r.json();
+          })
+          .then(function (j) {
+            busy = 0;
+            cb(j);
+          })
+          .catch(function () {
+            busy = 0;
+            say('Could not reach the server.');
+          });
+      }
+      function load() {
+        if (busy) return;
+        api('/api/closeout', null, function (j) {
+          if (j.err) {
+            say(esc(j.err));
+            return;
+          }
+          D = j;
+          draw();
+        });
+      }
+      function chip(x, label, item, pcc) {
+        var on = !!x;
+        return (
+          '<button class="st' +
+          (on ? ' ok' : '') +
+          '" data-i="' +
+          item +
+          '" data-p="' +
+          esc(pcc) +
+          '" data-on="' +
+          (on ? 1 : 0) +
+          '" title="' +
+          (on ? esc(x.by) + ' · ' + dt(x.at) + ' (click to undo)' : 'Click to tick') +
+          '">' +
+          (on ? '✓ ' : '') +
+          label +
+          '</button>'
+        );
+      }
+      function draw() {
+        var h = '';
+        if (!D.pos.length)
+          h =
+            '<div class="card"><b>Nothing is open.</b> <span class="mu">Every released PCC has been closed.</span></div>';
+        D.pos.forEach(function (p, pi) {
+          var ready = p.pccs.filter(function (c) {
+            return c.ready;
+          });
+          h +=
+            '<div class="card"><div class="ph"><h2>PO ' +
+            esc(p.po) +
+            '</h2><span class="mu">' +
+            esc(p.cust) +
+            ' · ' +
+            p.pccs.length +
+            ' open PCC' +
+            (p.pccs.length > 1 ? 's' : '') +
+            ' · ' +
+            ready.length +
+            ' ready</span><span style="flex:1"></span>' +
+            (ready.length
+              ? '<button class="btn on" data-po="' +
+                pi +
+                '">Close the ' +
+                ready.length +
+                ' ready PCC' +
+                (ready.length > 1 ? 's' : '') +
+                ' of this PO</button>'
+              : '') +
+            '</div>' +
+            '<table class="tb"><thead><tr><th>PCC</th><th>Part</th><th class="n">Qty</th><th class="n">Good / scrap</th><th class="n">Hours</th><th>QC finals</th><th>Documents</th><th>Pack</th><th></th></tr></thead><tbody>' +
+            p.pccs
+              .map(function (c) {
+                return (
+                  '<tr><td><a href="/report?pcc=' +
+                  encodeURIComponent(c.pcc) +
+                  '" target="_blank"><b>' +
+                  esc(c.pcc) +
+                  '</b></a>' +
+                  (c.test ? '<span class="tag2">TEST</span>' : '') +
+                  (c.status === 'withdrawn' ? '<span class="tag2">OFF FLOOR</span>' : '') +
+                  '</td><td>' +
+                  esc(c.part || c.pn) +
+                  '<div class="sm2">' +
+                  esc(c.pn) +
+                  ' · Rev ' +
+                  esc(c.rev) +
+                  '</div></td><td class="n">' +
+                  c.qty +
+                  '</td><td class="n">' +
+                  c.good +
+                  ' / ' +
+                  c.scrap +
+                  '</td><td class="n">' +
+                  c.hours.toFixed(2) +
+                  '</td>' +
+                  '<td>' +
+                  (c.finals
+                    ? '<span class="st ok" title="' +
+                      esc(c.finals.by) +
+                      ' · ' +
+                      dt(c.finals.at) +
+                      '">✓ accepted</span>'
+                    : '<span class="st">waiting for QC</span>') +
+                  '</td><td>' +
+                  chip(c.docs, 'Documents checked', 'docs', c.pcc) +
+                  '</td><td>' +
+                  chip(c.pack, 'Pack complete', 'pack', c.pcc) +
+                  '</td>' +
+                  '<td style="text-align:right">' +
+                  (c.ready || c.test
+                    ? '<button class="btn on sm" data-c="' + esc(c.pcc) + '">Close PCC</button>'
+                    : '<button class="btn sm" data-f="' +
+                      esc(c.pcc) +
+                      '" title="Close without all checks (you give a reason)">Close anyway…</button>') +
+                  '</td></tr>'
+                );
+              })
+              .join('') +
+            '</tbody></table></div>';
+        });
+        $('list').innerHTML = h;
+        [].forEach.call($('list').querySelectorAll('[data-i]'), function (b) {
+          b.onclick = function () {
+            var on = b.getAttribute('data-on') !== '1';
+            api(
+              '/api/closeout/set',
+              { pcc: b.getAttribute('data-p'), item: b.getAttribute('data-i'), on: on },
+              function (j) {
+                if (!j.ok) say(esc(j.err || 'Failed'));
+                else load();
+              }
+            );
+          };
+        });
+        [].forEach.call($('list').querySelectorAll('[data-c]'), function (b) {
+          b.onclick = function () {
+            var p = b.getAttribute('data-c');
+            if (!confirm('Close PCC ' + p + '? It moves into part history and leaves the live job list.'))
+              return;
+            close_([p]);
+          };
+        });
+        [].forEach.call($('list').querySelectorAll('[data-f]'), function (b) {
+          b.onclick = function () {
+            var p = b.getAttribute('data-f'),
+              r = prompt(
+                'PCC ' +
+                  p +
+                  ' is missing some checks. Why is it being closed anyway? (this reason is recorded)'
+              );
+            if (!r || !r.trim()) return;
+            close_([p], true, r.trim());
+          };
+        });
+        [].forEach.call($('list').querySelectorAll('[data-po]'), function (b) {
+          b.onclick = function () {
+            var po = D.pos[+b.getAttribute('data-po')],
+              L = po.pccs
+                .filter(function (c) {
+                  return c.ready;
+                })
+                .map(function (c) {
+                  return c.pcc;
+                });
+            if (
+              !confirm(
+                'Close ' +
+                  L.length +
+                  ' PCC' +
+                  (L.length > 1 ? 's' : '') +
+                  ' of PO ' +
+                  po.po +
+                  ' (' +
+                  L.join(', ') +
+                  ')?'
+              )
+            )
+              return;
+            close_(L);
+          };
+        });
+        $('recent').style.display = D.recent.length ? 'block' : 'none';
+        $('rb').innerHTML = D.recent
+          .map(function (r) {
+            return (
+              '<tr><td><a href="/parts" target="_blank"><b>' +
+              esc(r.pcc) +
+              '</b></a></td><td>PO ' +
+              esc(r.po || '') +
+              '</td><td class="mu">closed ' +
+              dt(r.at) +
+              ' by ' +
+              esc(r.by) +
+              '</td><td style="text-align:right"><button class="btn sm" data-r="' +
+              esc(r.pcc) +
+              '">Reopen</button></td></tr>'
+            );
+          })
+          .join('');
+        [].forEach.call($('rb').querySelectorAll('[data-r]'), function (b) {
+          b.onclick = function () {
+            var p = b.getAttribute('data-r');
+            if (!confirm('Reopen PCC ' + p + '? It goes back on the live job list with all its history.'))
+              return;
+            api('/api/closeout/reopen', { pcc: p }, function (j) {
+              say(j.ok ? 'PCC ' + esc(p) + ' is open again.' : esc(j.err || 'Failed'), j.ok);
+              load();
+            });
+          };
+        });
+      }
+      function close_(L, force, reason) {
+        api('/api/closeout/close', { pccs: L, force: !!force, reason: reason || '' }, function (j) {
+          var m = [];
+          if (j.closed && j.closed.length)
+            m.push('Closed ' + j.closed.map(esc).join(', ') + '. They are in part history now.');
+          (j.failed || []).forEach(function (f) {
+            m.push(esc(f.pcc) + ': ' + esc(f.err));
+          });
+          say(m.join('<br>'), j.closed && j.closed.length && !(j.failed || []).length);
+          load();
+        });
+      }
+      load();
+      setInterval(function () {
+        if (!/INPUT/.test((document.activeElement || {}).tagName || '')) load();
+      }, 10000);
+    </script>
+    <script src="/calendar.js"></script>
+    <script src="/awake.js"></script>
+    <script src="/gear.js"></script>
+  </body>
+</html>

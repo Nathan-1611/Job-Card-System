@@ -1,0 +1,268 @@
+<!doctype html>
+<!-- PAGE: Time export: hours per PCC / operation / operator for costing.
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Time export</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <style>
+      .tb {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 14px;
+      }
+      .tb th {
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--mu);
+        text-align: left;
+        padding: 6px 9px;
+        border-bottom: 1px solid var(--line);
+        white-space: nowrap;
+        position: sticky;
+        top: 0;
+        background: #0d1626;
+      }
+      .tb td {
+        padding: 6px 9px;
+        border-bottom: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      .f {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+        grid-gap: 12px;
+        margin-bottom: 12px;
+      }
+      .f label {
+        display: block;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--mu);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 4px;
+      }
+      .f input {
+        width: 100%;
+      }
+      .kinds {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        grid-gap: 12px;
+      }
+      .k {
+        border: 2px solid var(--line);
+        border-radius: 12px;
+        padding: 12px 14px;
+        cursor: pointer;
+        background: rgba(255, 255, 255, 0.03);
+      }
+      .k.on {
+        border-color: var(--acc);
+        background: rgba(61, 165, 255, 0.1);
+      }
+      .k b {
+        font-size: 16px;
+      }
+      .k div {
+        font-size: 13px;
+        color: var(--mu);
+        margin-top: 4px;
+      }
+      .sc {
+        max-height: 48vh;
+        overflow: auto;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <a
+        class="btn"
+        href="/"
+        onclick="
+          if (window.top !== window) {
+            try {
+              window.parent.postMessage({ mon: 'overview' }, '*');
+            } catch (e) {}
+            return false;
+          }
+        "
+        style="text-decoration: none; margin-right: 14px"
+        >&larr; Production control</a
+      >
+      <div><span class="brand">Time export</span><span class="tag">Management</span></div>
+      <span class="sp"></span><a class="btn" href="/parts" style="text-decoration: none">Part history</a>
+    </div>
+    <div class="wrap">
+      <h1>Captured times and serial numbers</h1>
+      <p class="mu" style="margin: 0 0 14px">
+        Choose what to pull out, narrow it down, check the preview and download. The files open in Excel. The
+        final Estitrack layout is still to be confirmed: when it is, only the column list here changes.
+      </p>
+      <div class="card">
+        <div class="kt">1 · Which jobs?</div>
+        <div class="f">
+          <div><label>PO</label><input type="text" id="po" /></div>
+          <div><label>PCC number(s)</label><input type="text" id="pcc" placeholder="comma separated" /></div>
+          <div><label>Part number</label><input type="text" id="pn" /></div>
+          <div><label>Customer</label><input type="text" id="cust" /></div>
+          <div><label>From date</label><input type="date" id="from" /></div>
+          <div><label>To date</label><input type="date" id="to" /></div>
+        </div>
+        <label style="font-size: 14px"><input type="checkbox" id="test" /> include test PCCs</label
+        ><span class="note" style="margin-left: 14px"
+          >Dates select by when the work happened (operation last worked, timer start, serial made).</span
+        >
+      </div>
+      <div class="card">
+        <div class="kt">2 · What to export?</div>
+        <div class="kinds" id="kinds"></div>
+      </div>
+      <div class="card">
+        <div class="row" style="margin-bottom: 10px">
+          <div class="kt" style="margin: 0; flex: 1" id="pt">Preview</div>
+          <button class="btn on" id="dl" style="font-size: 17px; padding: 11px 22px">Download CSV</button>
+        </div>
+        <div class="sc">
+          <table class="tb">
+            <thead id="ph"></thead>
+            <tbody id="pb"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <script>
+      var $ = function (i) {
+          return document.getElementById(i);
+        },
+        K = [
+          [
+            'ops',
+            'Operation times',
+            'One row per PCC operation: planned, setup, first article, run and total hours, parts good / scrap, who worked it.'
+          ],
+          [
+            'segs',
+            'Timer log',
+            'Every timer run: operator, start, end, minutes (also programming time). The detail behind the operation totals.'
+          ],
+          [
+            'serials',
+            'Serial numbers',
+            'One row per serial number per operation: which machine and who made it, and any scrap.'
+          ],
+          [
+            'trace',
+            'Serial traceability',
+            'One row per serial number, one column per operation showing who made it. A part-by-part record.'
+          ]
+        ],
+        cur = 'ops',
+        T = null;
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      function qs() {
+        var o = [];
+        ['po', 'pcc', 'pn', 'cust', 'from', 'to'].forEach(function (k) {
+          var v = $(k).value.trim();
+          if (v) o.push(k + '=' + encodeURIComponent(v));
+        });
+        if ($('test').checked) o.push('test=1');
+        return o.join('&');
+      }
+      function kinds() {
+        $('kinds').innerHTML = K.map(function (k) {
+          return (
+            '<div class="k' +
+            (k[0] === cur ? ' on' : '') +
+            '" data-k="' +
+            k[0] +
+            '"><b>' +
+            k[1] +
+            '</b><div>' +
+            k[2] +
+            '</div></div>'
+          );
+        }).join('');
+        [].forEach.call($('kinds').children, function (e) {
+          e.onclick = function () {
+            cur = e.getAttribute('data-k');
+            kinds();
+            prev();
+          };
+        });
+      }
+      function prev() {
+        fetch('/api/export?kind=' + cur + '&fmt=json&limit=60&' + qs())
+          .then(function (r) {
+            return r.json();
+          })
+          .then(function (x) {
+            if (x.err) {
+              $('pt').textContent = x.err;
+              return;
+            }
+            $('pt').textContent =
+              x.total + ' row' + (x.total === 1 ? '' : 's') + (x.total > 60 ? ' (first 60 shown)' : '');
+            $('dl').disabled = !x.total;
+            $('dl').style.opacity = x.total ? 1 : 0.4;
+            $('ph').innerHTML =
+              '<tr>' +
+              x.cols
+                .map(function (c) {
+                  return '<th>' + esc(c) + '</th>';
+                })
+                .join('') +
+              '</tr>';
+            $('pb').innerHTML = x.rows
+              .map(function (r) {
+                return (
+                  '<tr>' +
+                  r
+                    .map(function (v) {
+                      return '<td>' + esc(v) + '</td>';
+                    })
+                    .join('') +
+                  '</tr>'
+                );
+              })
+              .join('');
+          })
+          .catch(function () {
+            $('pt').textContent = 'Could not reach the server.';
+          });
+      }
+      $('dl').onclick = function () {
+        location.href = '/api/export?kind=' + cur + '&' + qs();
+      };
+      ['po', 'pcc', 'pn', 'cust', 'from', 'to', 'test'].forEach(function (k) {
+        $(k).oninput = $(k).onchange = function () {
+          clearTimeout(T);
+          T = setTimeout(prev, 300);
+        };
+      });
+      location.search
+        .slice(1)
+        .split('&')
+        .forEach(function (p) {
+          var kv = p.split('=');
+          if (kv[0] && $(kv[0]) && kv[1]) $(kv[0]).value = decodeURIComponent(kv[1].replace(/\+/g, ' '));
+        });
+      kinds();
+      prev();
+    </script>
+    <script src="/calendar.js"></script>
+    <script src="/awake.js"></script>
+    <script src="/gear.js"></script>
+  </body>
+</html>

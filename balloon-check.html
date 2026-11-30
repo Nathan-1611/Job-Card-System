@@ -1,0 +1,243 @@
+<!doctype html>
+<!-- PAGE: Balloon check: Supervisor/Management/Admin search a PCC, open the editor, reprint the saved ballooned drawing.
+     Layout: style block (look), then the HTML skeleton, then one script block (state, rendering, server calls). See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Balloon check</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        background: #070b14;
+        color: #e8eef7;
+        font:
+          18px/1.35 Arial,
+          Helvetica,
+          sans-serif;
+      }
+      .wrap {
+        padding: 18px 26px;
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 28px;
+      }
+      .mu {
+        color: #8da2bd;
+      }
+      input {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        color: #e8eef7;
+        border-radius: 8px;
+        padding: 12px 14px;
+        font: inherit;
+        width: 100%;
+        max-width: 520px;
+      }
+      .btn {
+        background: #1d6fb8;
+        color: #fff;
+        border: 0;
+        border-radius: 8px;
+        padding: 10px 16px;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-block;
+        margin-right: 8px;
+      }
+      .btn.g {
+        background: transparent;
+        border: 2px solid rgba(255, 255, 255, 0.4);
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        background: #0e1626;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+        padding: 12px 16px;
+        margin: 8px 0;
+        flex-wrap: wrap;
+      }
+      .row b {
+        font-size: 22px;
+        min-width: 92px;
+      }
+      .row .d {
+        flex: 1;
+        min-width: 220px;
+      }
+      .row .a {
+        white-space: nowrap;
+      }
+      .tag {
+        display: inline-block;
+        border-radius: 6px;
+        padding: 1px 8px;
+        font-size: 14px;
+        background: rgba(255, 255, 255, 0.1);
+        margin-left: 6px;
+      }
+      .how {
+        margin: 12px 0 16px;
+        padding: 10px 14px;
+        border-left: 4px solid #3da5ff;
+        background: rgba(61, 165, 255, 0.08);
+        font-size: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Balloon check</h1>
+      <div class="mu">
+        Check the ballooned drawing of a PCC, fix the balloons, save, and print the drawing again.
+      </div>
+      <div class="how">
+        <b>1.</b> Find the PCC &nbsp; <b>2.</b> <b>Check / fix</b> opens the drawing: add, move, delete or
+        renumber balloons. To correct the <b>critical dimensions</b>, select a balloon and press
+        <b>★ Critical</b> (on or off). &nbsp; <b>3.</b> <b>Save</b> &nbsp; <b>4.</b> <b>Print</b> prints the
+        saved drawing. The fix is kept for later orders of the same part and revision.
+      </div>
+      <input id="q" placeholder="Search PCC, part number, PO or customer" autofocus autocomplete="off" />
+      <div id="n" class="mu" style="margin: 8px 0"></div>
+      <div id="l"></div>
+    </div>
+    <script>
+      var B = [],
+        J = {};
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      function get(u, cb) {
+        var x = new XMLHttpRequest();
+        x.open('GET', u);
+        x.onload = function () {
+          var r = null;
+          try {
+            r = JSON.parse(x.responseText);
+          } catch (e) {}
+          cb(r);
+        };
+        x.onerror = function () {
+          cb(null);
+        };
+        x.send();
+      }
+      function newest() {
+        var s = {},
+          o = [];
+        B.forEach(function (b) {
+          if (!s[b.pcc]) {
+            s[b.pcc] = 1;
+            o.push(b);
+          }
+        });
+        return o;
+      } // the server lists the newest file of a PCC first
+      function show() {
+        var t = document.getElementById('q').value.trim().toLowerCase(),
+          L = newest().filter(function (b) {
+            var j = J[b.pcc] || {};
+            return (
+              !t ||
+              (
+                b.pcc +
+                ' ' +
+                b.po +
+                ' ' +
+                (b.name || '') +
+                ' ' +
+                (j.pn || '') +
+                ' ' +
+                (j.cust || '') +
+                ' ' +
+                (j.part || '')
+              )
+                .toLowerCase()
+                .indexOf(t) > -1
+            );
+          });
+        L.sort(function (a, b) {
+          return b.t - a.t;
+        });
+        var tot = L.length;
+        L = L.slice(0, 60);
+        document.getElementById('n').textContent =
+          tot +
+          ' ballooned drawing' +
+          (tot === 1 ? '' : 's') +
+          (tot > L.length ? ' (showing the newest ' + L.length + ': type to narrow it down)' : '');
+        document.getElementById('l').innerHTML = L.map(function (b) {
+          var j = J[b.pcc] || {},
+            u = '/files/ballooned/' + encodeURIComponent(b.file);
+          return (
+            '<div class="row"><b>' +
+            esc(b.pcc) +
+            '</b><div class="d">' +
+            esc(j.pn || '') +
+            (j.rev ? ' rev ' + esc(j.rev) : '') +
+            (j.cust ? ' <span class="tag">' + esc(j.cust) + '</span>' : '') +
+            (b.po ? ' <span class="tag">PO ' + esc(b.po) + '</span>' : '') +
+            '<div class="mu" style="font-size:15px">' +
+            esc(b.name) +
+            ' · saved ' +
+            new Date(b.t).toLocaleString([], {
+              day: 'numeric',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit'
+            }) +
+            '</div><div class="mu" style="font-size:15px" id="cr' +
+            esc(b.pcc) +
+            '"></div></div>' +
+            '<div class="a"><a class="btn" href="/balloon-edit?pcc=' +
+            encodeURIComponent(b.pcc) +
+            '">Check / fix</a><a class="btn g" href="' +
+            u +
+            '" target="_blank">Print</a></div></div>'
+          );
+        }).join('');
+        L.slice(0, 25).forEach(crit);
+        if (!L.length)
+          document.getElementById('l').innerHTML =
+            '<div class="mu" style="margin-top:14px">No ballooned drawing found. It appears here once the order has been released and the ballooning has finished.</div>';
+      }
+      function crit(b) {
+        get('/api/crit?pcc=' + encodeURIComponent(b.pcc), function (r) {
+          var e = document.getElementById('cr' + b.pcc);
+          if (!e || !r) return;
+          var n = (r.items || []).filter(function (i) {
+            return i.crit;
+          }).length;
+          e.textContent = (r.items || []).length
+            ? '★ ' + n + ' critical dimension' + (n === 1 ? '' : 's') + ' of ' + r.items.length + ' balloons'
+            : '';
+        });
+      }
+      get('/api/jobs', function (r) {
+        (r || []).forEach(function (j) {
+          J[j.pcc] = j;
+        });
+        get('/api/ballooned', function (b) {
+          B = b || [];
+          show();
+        });
+      });
+      document.getElementById('q').oninput = show;
+    </script>
+  </body>
+</html>
