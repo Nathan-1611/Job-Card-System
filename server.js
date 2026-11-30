@@ -23,7 +23,7 @@ var MODELS = process.env.JOBMODELS || path.join(DIR, 'models'),
 
 function pageVer() {
   try {
-    var m = /const VER="([^"]*)"/.exec(fs.readFileSync(PAGE, 'utf8'));
+    var m = /const VER\s*=\s*["']([^"']*)["']/.exec(fs.readFileSync(PAGE, 'utf8'));
     return m ? m[1] : 'NO VERSION FOUND in index.html (old file?)';
   } catch (e) {
     return 'index.html NOT FOUND';
@@ -10189,6 +10189,16 @@ var server = http.createServer(function (req, res) {
           } catch (x) {
             console.log('cycle:', x.message);
           }
+        }
+        if (e.type === 'qc_release' && e.d && e.d.kind === 'finals' && e.pcc) {
+          // finals accepted: start the 3D PDF within seconds (a short wait so the last sizes settle), not at the next 5-minute sweep
+          setTimeout(function () {
+            try {
+              if (!(R3D.health && !R3D.health.ok)) r3dEnqueue(e.pcc);
+            } catch (x) {
+              console.log('3D PDF start:', x.message);
+            }
+          }, 3000);
         }
         send(res, 200, '{"ok":true}');
       } catch (x) {

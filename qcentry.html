@@ -315,6 +315,123 @@
         background: var(--bad);
         color: #2a0501;
       }
+      /* Table view: every balloon down the side, every serial number across the top, type straight into the cells */
+      #tbl {
+        display: none;
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 0 10px 10px;
+      }
+      body.tv #tbl {
+        display: block;
+      }
+      body.tv #main,
+      body.tv #chips {
+        display: none;
+      }
+      .thint {
+        padding: 10px 2px;
+        font-size: 17px;
+        color: var(--mu);
+      }
+      .tb {
+        border-collapse: separate;
+        border-spacing: 0;
+        font-size: 17px;
+      }
+      .tb th {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        background: #0b1424;
+        padding: 8px 10px;
+        border-bottom: 2px solid var(--ln);
+        white-space: nowrap;
+      }
+      .tb td {
+        padding: 4px 5px;
+        border-bottom: 1px solid var(--ln);
+        vertical-align: middle;
+      }
+      .tb .c1 {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: #0b1424;
+        min-width: 72px;
+        width: 72px;
+        font-size: 20px;
+        font-weight: 700;
+        color: var(--warn);
+        white-space: nowrap;
+        cursor: pointer;
+        padding: 4px 10px;
+      }
+      .tb .c2 {
+        position: sticky;
+        left: 72px;
+        z-index: 2;
+        background: #0b1424;
+        min-width: 210px;
+        max-width: 260px;
+        cursor: pointer;
+        border-right: 2px solid var(--ln);
+      }
+      .tb th.c1,
+      .tb th.c2 {
+        z-index: 4;
+        cursor: default;
+      }
+      .tb .c2 b {
+        font-size: 20px;
+      }
+      .tb .c2 small {
+        display: block;
+        font-size: 13px;
+        color: var(--mu);
+        font-weight: 400;
+      }
+      .tb .na {
+        text-align: center;
+        color: #34475f;
+      }
+      .ti {
+        width: 104px;
+        height: 46px;
+        font-size: 22px;
+        font-weight: 700;
+        text-align: right;
+        background: #0b1424;
+        color: var(--ink);
+        border: 2px solid var(--ln);
+        border-radius: 10px;
+        padding: 0 10px;
+        -webkit-user-select: text;
+        user-select: text;
+      }
+      .ti:focus {
+        outline: none;
+        border-color: var(--acc);
+        box-shadow: 0 0 0 3px rgba(61, 165, 255, 0.35);
+      }
+      td.ok .ti,
+      td.ok .tk {
+        border-color: var(--ok);
+      }
+      td.bad .ti,
+      td.bad .tk {
+        border-color: var(--bad);
+        background: #3a1713;
+      }
+      .tk {
+        height: 46px;
+        min-width: 104px;
+        font-size: 16px;
+        font-weight: 700;
+        border: 2px solid var(--ln);
+      }
       #modal {
         position: fixed;
         left: 0;
@@ -416,6 +533,7 @@
         <button id="back" onclick="goBack()">&#9664; QC screen</button>
         <h1 id="ttl">QC size entry</h1>
         <span class="sp"></span><span id="prog" style="font-size: 17px"></span
+        ><button id="vw" onclick="toggleView()">Table view</button
         ><button id="rep" onclick="repOpen()">Inspection PDF</button>
       </div>
       <div id="chips"></div>
@@ -423,6 +541,7 @@
         <div id="draw"></div>
         <div id="side"></div>
       </div>
+      <div id="tbl"></div>
     </div>
     <div id="modal"></div>
     <div id="toast"></div>
@@ -476,7 +595,13 @@
           pend = null,
           lastSaved = null,
           orderBy = null,
-          sampleExtra = 0;
+          sampleExtra = 0,
+          view = 'step',
+          tfocus = null,
+          tnext = null;
+        try {
+          view = localStorage.getItem('qcview') || (window.innerWidth >= 1000 ? 'table' : 'step');
+        } catch (e) {}
         function num(s) {
           return Spec.num(s);
         }
@@ -776,10 +901,230 @@
         }
         function paint() {
           if (!M) return;
+          document.body.className = view === 'table' ? 'tv' : '';
+          $('vw').innerHTML = view === 'table' ? 'Step view' : 'Table view';
           paintChips();
+          if (view === 'table') return paintTable();
           paintDraw();
           paintSide();
         }
+        function setView(v) {
+          view = v;
+          try {
+            localStorage.setItem('qcview', v);
+          } catch (e) {}
+          paint();
+        }
+        window.toggleView = function () {
+          setView(view === 'table' ? 'step' : 'table');
+        };
+
+        /* ---------- table view ---------- */
+        function paintTable() {
+          var box = $('tbl'),
+            sl = box.scrollLeft,
+            st = box.scrollTop,
+            h =
+              '<div class="thint">Type the size and press <b>Enter</b> (next balloon, same part) or <b>Tab</b> (same balloon, next part). Tap a balloon number to see it on the drawing. Typing over a saved value replaces it.</div><table class="tb"><thead><tr><th class="c1">Bal</th><th class="c2">Size / allowed</th>';
+          M.sn.forEach(function (s) {
+            h += '<th>SN ' + s + '</th>';
+          });
+          h += '</tr></thead><tbody>';
+          M.items.forEach(function (it, i) {
+            var l = slist(it);
+            h +=
+              '<tr><td class="c1" data-vi="' +
+              i +
+              '">' +
+              (it.crit ? '&#9733;' : '') +
+              it.no +
+              '</td><td class="c2" data-vi="' +
+              i +
+              '"><b>' +
+              esc(it.txt) +
+              '</b><small>' +
+              limTxt(it.spec) +
+              '</small></td>';
+            M.sn.forEach(function (s) {
+              if (l.indexOf(s) < 0) {
+                h += '<td class="na">&ndash;</td>';
+                return;
+              }
+              var v = val(s, it.no),
+                c = v ? (v.ok === false ? 'bad' : 'ok') : '';
+              if (it.spec.kind === 'num')
+                h +=
+                  '<td class="' +
+                  c +
+                  '"><input class="ti" type="text" inputmode="decimal" autocomplete="off" data-ti="' +
+                  i +
+                  '" data-ts="' +
+                  s +
+                  '" value="' +
+                  cellTxt(v, it.spec) +
+                  '"></td>';
+              else
+                h +=
+                  '<td class="' +
+                  c +
+                  '"><button class="tk" data-ki="' +
+                  i +
+                  '" data-ks="' +
+                  s +
+                  '">' +
+                  (v ? (v.ok === false ? 'NOK' : 'OK') : 'OK / NOK') +
+                  '</button></td>';
+            });
+            h += '</tr>';
+          });
+          box.innerHTML = h + '</tbody></table>';
+          box.scrollLeft = sl;
+          box.scrollTop = st;
+          if (tfocus) {
+            var el = box.querySelector('input[data-ti="' + tfocus.i + '"][data-ts="' + tfocus.s + '"]');
+            if (el) {
+              el.focus();
+              try {
+                el.select();
+              } catch (e) {}
+            }
+            tfocus = null;
+          }
+        }
+        function cellTxt(v, sp) {
+          /* the saved size as typed: never rounded to fewer decimals than were entered (25.05 must not show as 25.1) */
+          if (!v || v.v == null) return '';
+          var f = fmt(v.v, sp.dec),
+            raw = String(+v.v);
+          return dec(raw) > dec(f) ? raw : f;
+        }
+        function tblEditing() {
+          var a = document.activeElement;
+          return !!a && a.className === 'ti' && a.value !== a.defaultValue;
+        }
+        function cellNext(t, dir) {
+          /* the cell to move to: Enter = down (next balloon, same part), Tab = right (same balloon, next part) */
+          var all = [].slice.call($('tbl').querySelectorAll('input.ti')),
+            i = +t.getAttribute('data-ti'),
+            s = t.getAttribute('data-ts'),
+            at = all.indexOf(t),
+            k;
+          if (dir === 'right') k = all[at + 1];
+          else if (dir === 'left') k = all[at - 1];
+          else if (dir === 'down') {
+            for (var a = at + 1; a < all.length; a++)
+              if (all[a].getAttribute('data-ts') === s && +all[a].getAttribute('data-ti') > i) {
+                k = all[a];
+                break;
+              }
+          } else
+            for (var b = at - 1; b >= 0; b--)
+              if (all[b].getAttribute('data-ts') === s && +all[b].getAttribute('data-ti') < i) {
+                k = b >= 0 ? all[b] : null;
+                break;
+              }
+          return k ? { i: +k.getAttribute('data-ti'), s: +k.getAttribute('data-ts') } : null;
+        }
+        function cellFocus(tg) {
+          var el = $('tbl').querySelector('input[data-ti="' + tg.i + '"][data-ts="' + tg.s + '"]');
+          if (el) {
+            el.focus();
+            try {
+              el.select();
+            } catch (e) {}
+          }
+        }
+        function cellGo(t, tg) {
+          var i = +t.getAttribute('data-ti'),
+            s = +t.getAttribute('data-ts'),
+            it = M.items[i],
+            raw = t.value.replace(/,/g, '.').replace(/\s/g, ''),
+            v = val(s, it.no),
+            old = cellTxt(v, it.spec);
+          if (raw === '' || raw === old) {
+            if (tg) cellFocus(tg);
+            return;
+          }
+          if (!/^(\d+\.?\d*|\.\d+)$/.test(raw)) {
+            toast('Numbers only, for example 12.34', true);
+            try {
+              t.select();
+            } catch (e) {}
+            return;
+          }
+          if (busy) {
+            toast('Saving the last value, try again');
+            return;
+          }
+          cur = i;
+          cs = s;
+          buf = raw;
+          pend = pend && pend.again ? pend : null;
+          tfocus = { i: i, s: s };
+          tnext = tg || null;
+          commit();
+        }
+        function showDraw(i) {
+          var it = M.items[i];
+          if (!it) return;
+          var src = '/files/drawings/' + encodeURIComponent(PCC) + '/p' + it.pg + '.jpg';
+          ask({
+            h: 'Balloon ' + it.no + ' &middot; ' + esc(it.txt),
+            p:
+              '<div class="crop" id="pcrop" style="height:52vh"><img id="pimg" src="' +
+              src +
+              '" alt=""><div class="ring"></div></div><p style="color:var(--mu)">Allowed: ' +
+              limTxt(it.spec) +
+              '</p>',
+            b: [{ t: 'Close', c: 'b-acc', f: function () {} }]
+          });
+          var im = $('pimg');
+          function place() {
+            var c = $('pcrop');
+            if (!c) return;
+            var w = c.clientWidth * 2.6,
+              h2 = w * (im.naturalHeight / im.naturalWidth);
+            im.style.width = w + 'px';
+            im.style.left = c.clientWidth / 2 - it.fx * w + 'px';
+            im.style.top = c.clientHeight / 2 - it.fy * h2 + 'px';
+          }
+          if (im.complete && im.naturalWidth) place();
+          else im.onload = place;
+        }
+        $('tbl').addEventListener('keydown', function (e) {
+          var t = e.target;
+          if (!t.getAttribute || t.getAttribute('data-ti') == null) return;
+          var k = e.key,
+            dir = null;
+          if (k === 'Enter') dir = e.shiftKey ? 'up' : 'down';
+          else if (k === 'Tab') dir = e.shiftKey ? 'left' : 'right';
+          else if (k === 'ArrowDown') dir = 'down';
+          else if (k === 'ArrowUp') dir = 'up';
+          else return;
+          e.preventDefault();
+          cellGo(t, cellNext(t, dir));
+        });
+        $('tbl').addEventListener('focusin', function (e) {
+          try {
+            if (e.target.className === 'ti') e.target.select();
+          } catch (x) {}
+        });
+        $('tbl').addEventListener('click', function (e) {
+          var t = e.target;
+          while (
+            t &&
+            t !== $('tbl') &&
+            !(t.getAttribute && (t.getAttribute('data-vi') || t.getAttribute('data-ki')))
+          )
+            t = t.parentNode;
+          if (!t || t === $('tbl') || !M) return;
+          if (t.getAttribute('data-vi')) return showDraw(+t.getAttribute('data-vi'));
+          view = 'step';
+          try {
+            localStorage.setItem('qcview', 'step');
+          } catch (x) {}
+          selectDim(+t.getAttribute('data-ki'), +t.getAttribute('data-ks'));
+        });
         function selectDim(i, sn) {
           cur = Math.max(0, Math.min(M.items.length - 1, i));
           buf = '';
@@ -1254,6 +1599,10 @@
               }
             }
             cs = nx;
+            if (tnext) {
+              tfocus = tnext;
+              tnext = null;
+            }
             paint();
             if (r.pass === false) return;
             if (nx != null) {
@@ -1362,7 +1711,7 @@
           }
         });
         document.addEventListener('keydown', function (e) {
-          if ($('modal').className === 'on' || !M) return;
+          if ($('modal').className === 'on' || !M || view === 'table') return;
           var k = e.key;
           if (/^[0-9]$/.test(k) && buf.length < 9) buf += k;
           else if ((k === '.' || k === ',') && buf.indexOf('.') < 0) buf = (buf || '0') + '.';
@@ -1406,6 +1755,9 @@
               (bad.length > 8 ? ' ...' : '') +
               ' failed. Scrap those parts or raise an Action Request on the QC screen.</p>';
           if (miss) h += '<p>Tap the amber or empty numbers above to finish them.</p>';
+          else if (!bad.length)
+            h +=
+              '<p>Next: accept the final inspection on the QC screen. The 3D inspection PDF then builds by itself (a few minutes), or press <b>Inspection PDF</b> to build it now.</p>';
           ask({
             bad: bad.length,
             h: 'Review',
@@ -1446,7 +1798,7 @@
                 '</p>';
             else if (!r.model)
               msg =
-                '<p>No STEP model is on file for this part and revision, so the 3D PDF cannot be built.</p>';
+                '<p>No STEP model is on file for this part and revision, so the 3D PDF cannot be built. Add the STEP model (quote, Companion page or the test bench) and open this again.</p>';
             else if (!r.drawing) msg = '<p>No customer drawing PDF is on file for this PCC.</p>';
             else if (r.err && !r.built) msg = '<p>' + esc(r.err) + '.</p>';
             else if (r.built)
@@ -1460,7 +1812,8 @@
                   : '. Up to date.') +
                 '</p>';
             else
-              msg = '<p>Not built yet. It is built automatically when the final inspection is accepted.</p>';
+              msg =
+                '<p>Not built yet. It starts by itself within a minute of the QC finals being accepted on the QC screen. Press <b>Build now</b> to make it straight away.</p>';
             if (r.warnings && r.warnings.length)
               msg +=
                 "<p style='color:var(--warn);font-size:16px'>" + r.warnings.map(esc).join('<br>') + '</p>';
@@ -1530,7 +1883,8 @@
                   return;
                 }
                 selectDim(cur);
-              } else if (!buf && $('modal').className !== 'on') paint();
+              } else if (!buf && $('modal').className !== 'on' && !(view === 'table' && tblEditing()))
+                paint();
             });
           }
           if (!BY) {

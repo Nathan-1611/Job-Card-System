@@ -774,7 +774,11 @@
       /* ---- inspect a critical dimension: double click (or double tap) its thumbnail for a big view of the drawing there, a zoom, and the whole page with the spot marked ---- */
       function critInspect(pcc, no) {
         var r = CR[pcc],
-          it = r && (r.items || []).filter(function (i) { return i.no === no; })[0];
+          it =
+            r &&
+            (r.items || []).filter(function (i) {
+              return i.no === no;
+            })[0];
         if (!it) return;
         var cw = 0.15,
           old = document.getElementById('critbox');
@@ -1045,7 +1049,11 @@
             '</div><div style="display:flex;flex-wrap:wrap;gap:3px">' +
             L.map(function (it) {
               return (
-                '<div class="cth" data-pcc="' + esc(j.no) + '" data-no="' + it.no + '" style="cursor:default;margin:0" title="' +
+                '<div class="cth" data-pcc="' +
+                esc(j.no) +
+                '" data-no="' +
+                it.no +
+                '" style="cursor:default;margin:0" title="' +
                 esc(it.txt || '') +
                 '">' +
                 cthumb(j.no, it, 84, 48) +
@@ -1099,7 +1107,46 @@
         });
         if (scn && ops) scn.style.maxHeight = Math.max(220, ops.offsetHeight - 60) + 'px';
       }
+      /* Dragging a critical dimension: the page scrolls by itself when the pointer is near the top or bottom edge (long routings),
+         and the 8-second refresh below is held back, because redrawing the thumbnails mid-drag would cancel the drag. */
+      var DRAGGING = false,
+        DRAGY = null;
+      function dragScroll() {
+        if (!DRAGGING) return;
+        var H = window.innerHeight,
+          EDGE = 110;
+        if (DRAGY != null) {
+          if (DRAGY < EDGE) window.scrollBy(0, -Math.ceil((EDGE - DRAGY) / 3));
+          else if (DRAGY > H - EDGE) window.scrollBy(0, Math.ceil((DRAGY - (H - EDGE)) / 3));
+        }
+        requestAnimationFrame(dragScroll);
+      }
+      document.addEventListener(
+        'dragstart',
+        function (e) {
+          var t = e.target;
+          if (t && t.classList && t.classList.contains('cth')) {
+            DRAGGING = true;
+            DRAGY = null;
+            requestAnimationFrame(dragScroll);
+          }
+        },
+        true
+      );
+      document.addEventListener('dragover', function (e) {
+        DRAGY = e.clientY;
+      });
+      ['dragend', 'drop'].forEach(function (n) {
+        document.addEventListener(
+          n,
+          function () {
+            DRAGGING = false;
+          },
+          true
+        );
+      });
       setInterval(function () {
+        if (DRAGGING) return;
         [].forEach.call(document.querySelectorAll('#main .card'), function (c) {
           var h = c.querySelector('h2');
           if (!h) return;
