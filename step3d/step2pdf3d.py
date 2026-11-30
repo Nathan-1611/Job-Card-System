@@ -40,6 +40,11 @@ THREAD_DRILL = {v: k for k, v in TAP_DRILL.items()}            # "M6" -> 5.0
 THREAD_MAJOR = {"M%d" % m: float(m) for m in (3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24)}
 
 
+def _st(cls, name):
+    """A static OCP method under either of its names: older builds call it Name_s, newer ones plain Name."""
+    return getattr(cls, name + "_s", None) or getattr(cls, name)
+
+
 def f2(x):
     return ("%.3f" % x).rstrip("0").rstrip(".") if abs(x - round(x, 2)) > 1e-6 else "%.2f" % x
 
@@ -81,7 +86,7 @@ def analyse(shape):
     from OCP.gp import gp_Pnt, gp_Vec
 
     box = Bnd_Box()
-    BRepBndLib.AddOptimal_s(shape, box, True, False)
+    _st(BRepBndLib, "AddOptimal")(shape, box, True, False)
     try:
         x0, y0, z0, x1, y1, z1 = box.Get()
     except TypeError:
@@ -90,8 +95,8 @@ def analyse(shape):
         x0, y0, z0, x1, y1, z1 = cmin.X(), cmin.Y(), cmin.Z(), cmax.X(), cmax.Y(), cmax.Z()
     bmin, bmax = np.array([x0, y0, z0]), np.array([x1, y1, z1])
 
-    gp = GProp_GProps(); BRepGProp.VolumeProperties_s(shape, gp); volume = gp.Mass()
-    gs = GProp_GProps(); BRepGProp.SurfaceProperties_s(shape, gs); area = gs.Mass()
+    gp = GProp_GProps(); _st(BRepGProp, "VolumeProperties")(shape, gp); volume = gp.Mass()
+    gs = GProp_GProps(); _st(BRepGProp, "SurfaceProperties")(shape, gs); area = gs.Mass()
 
     solids = []
     ex = TopExp_Explorer(shape, TopAbs_SOLID)
@@ -119,7 +124,7 @@ def analyse(shape):
     cones, tori, planes = [], [], defaultdict(set)
     ex = TopExp_Explorer(shape, TopAbs_FACE)
     while ex.More():
-        face = TopoDS.Face_s(ex.Current()); ex.Next()
+        face = _st(TopoDS, "Face")(ex.Current()); ex.Next()
         ad = BRepAdaptor_Surface(face, True)
         st = ad.GetType()
         u0, u1, v0, v1 = ad.FirstUParameter(), ad.LastUParameter(), ad.FirstVParameter(), ad.LastVParameter()
@@ -681,9 +686,9 @@ def tessellate(shape, centre, defl=None, size=None):
     V, F, E = [], [], []
     ex = TopExp_Explorer(shape, TopAbs_FACE)
     while ex.More():
-        face = TopoDS.Face_s(ex.Current()); ex.Next()
+        face = _st(TopoDS, "Face")(ex.Current()); ex.Next()
         loc = TopLoc_Location()
-        tri = BRep_Tool.Triangulation_s(face, loc)
+        tri = _st(BRep_Tool, "Triangulation")(face, loc)
         if tri is None: continue
         tr = loc.Transformation(); base = len(V)
         for i in range(1, tri.NbNodes() + 1):

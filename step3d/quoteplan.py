@@ -31,6 +31,11 @@ AX = "XYZ"
 # ----------------------------------------------------------------------------
 # 1. Feature extraction (needs cadquery-ocp, same install as step2pdf3d)
 # ----------------------------------------------------------------------------
+def _st(cls, name):
+    """A static OCP method under either of its names: older builds call it Name_s, newer ones plain Name."""
+    return getattr(cls, name + "_s", None) or getattr(cls, name)
+
+
 def extract(step_path):
     sys.path.insert(0, HERE)
     import numpy as np
@@ -52,8 +57,8 @@ def extract(step_path):
     faces = []
     ex = TopExp_Explorer(shape, TopAbs_FACE)
     while ex.More():
-        f = TopoDS.Face_s(ex.Current()); ex.Next()
-        g = GProp_GProps(); BRepGProp.SurfaceProperties_s(f, g)
+        f = _st(TopoDS, "Face")(ex.Current()); ex.Next()
+        g = GProp_GProps(); _st(BRepGProp, "SurfaceProperties")(f, g)
         a = g.Mass()
         if a < 1e-4:
             continue
