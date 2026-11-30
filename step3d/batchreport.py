@@ -994,9 +994,14 @@ def build_report(out, rows, A, model, views, drawing, B, u3d, info, general="m",
         try: w.add_attachment(os.path.basename(path), open(path, "rb").read())
         except Exception as e: progress("  could not attach %s: %s" % (path, e))
     w.pdf_header = b"%PDF-1.7"
-    w.add_metadata({"/Title": "%s - inspection report %s" % (title, report_no), "/Author": brand["company"], "/Creator": "step2pdf3d"})
+    try: w.add_metadata({"/Title": "%s - inspection report %s" % (title, report_no), "/Author": brand["company"], "/Creator": "step2pdf3d"})
+    except Exception as e: print("WARN no PDF title set (%s)" % e)
     w.page_mode = "/UseOutlines"
-    w.compress_identical_objects(remove_identicals=True, remove_orphans=True)
+    try:   # file-size optimisation only; the argument was renamed in pypdf 7, and a failure here must never lose the report
+        try: w.compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)
+        except TypeError: w.compress_identical_objects(remove_identicals=True, remove_orphans=True)
+    except Exception as e:
+        print("WARN could not compress the PDF (%s)" % e)
     with open(out, "wb") as fh:
         w.write(fh)
     return {"pages": total, "verdict": verdict, "report_no": report_no}

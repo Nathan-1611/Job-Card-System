@@ -907,7 +907,8 @@ def build_pdf(out, rows, A, u3d, title, drawing=None, step_name=""):
             w.pages[-1].merge_page(ov)   # merge after the page belongs to the writer (pypdf 7 requires it)
 
     w.pdf_header = b"%PDF-1.7"
-    w.add_metadata({"/Title": title, "/Creator": "step2pdf3d " + VERSION})
+    try: w.add_metadata({"/Title": title, "/Creator": "step2pdf3d " + VERSION})
+    except Exception as e: print("WARN no PDF title set (%s)" % e)
     with open(out, "wb") as fh:
         w.write(fh)
 
