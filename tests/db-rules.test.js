@@ -272,3 +272,41 @@ test('VAULT: one stored copy per file content (SHA-256), every use is a link lin
     });
   });
 });
+
+test('GENERAL TOLERANCE: set per PCC as an event, newest wins, bad input refused, specs follow it', async function (t) {
+  var fs = require('fs'),
+    path = require('path');
+  var app = await H.start();
+  t.after(function () {
+    return app.clean();
+  });
+  await app.post('/api/job', JOB);
+  await app.post('/api/event', {
+    eid: 'gt-s1',
+    type: 'serial_set',
+    station: 'QC1',
+    pcc: '90001',
+    pn: 'T-1',
+    rev: 'A',
+    d: { start: 1, qty: 2 }
+  });
+  fs.mkdirSync(path.join(app.dir, 'uploads', 'crit'), { recursive: true });
+  fs.writeFileSync(
+    path.join(app.dir, 'uploads', 'crit', 'T-1__A.json'),
+    JSON.stringify({ items: [{ no: 1, pg: 1, fx: 0.5, fy: 0.5, ar: 1, txt: '42.59' }], assign: {} })
+  );
+  var a = await app.get('/api/meas?pcc=90001');
+  assert.equal(a.json.rec.gen, 'm');
+  assert.equal(a.json.items[0].spec.gt, 0.3);
+  var r = await app.post('/api/gentol?pcc=90001', { tol: '±0.1' });
+  assert.equal(r.json.gen, '0.1');
+  var b = await app.get('/api/meas?pcc=90001&x=1');
+  assert.equal(b.json.rec.gen, '0.1');
+  assert.equal(b.json.items[0].spec.gt, 0.1);
+  var bad = await app.post('/api/gentol?pcc=90001', { tol: 'abc' });
+  assert.equal(bad.status, 400);
+  var ev = app.lines('events.jsonl').filter(function (l) {
+    return JSON.parse(l).type === 'gen_tol';
+  });
+  assert.equal(ev.length, 1, 'stored as an append-only event');
+});

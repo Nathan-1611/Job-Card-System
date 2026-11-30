@@ -4323,6 +4323,14 @@ function recFor(pcc) {
       }
     });
   } catch (e) {}
+  try {
+    /* a general tolerance set on the drawing / by QC (gen_tol event, newest wins) beats the one chosen on the quote */
+    readAll();
+    (CACHE.byPcc.get(pcc) || []).forEach(function (e) {
+      if (e.type === 'gen_tol' && e.d && /^([mfc]|none|\d*\.?\d+)$/.test(String(e.d.gen)))
+        r.gen = String(e.d.gen);
+    });
+  } catch (e) {}
   return r;
 }
 /* ---------- inspection 3D PDF (the step3d tool: STEP model + customer drawing + QC results -> branded PDF) ----------
@@ -4721,7 +4729,7 @@ function t3Route(req, res, url, q) {
       fs.writeFileSync(
         path.join(dir, 'results-jt.json'),
         JSON.stringify({
-          general: IT.gen === 'none' ? 'm' : IT.gen,
+          general: /^[mfc]$/.test(IT.gen) ? IT.gen : 'm',
           serials: serials.filter(function (s) {
             return results[s];
           }),
@@ -4966,7 +4974,14 @@ function r3dPlan(pcc) {
     P.kind = 'blocked';
     return P;
   }
-  P.payload = { pcc: pcc, general: md.rec.gen, serials: serials, items: md.items, results: results };
+  P.payload = {
+    pcc: pcc,
+    general: /^[mfc]$/.test(md.rec.gen) ? md.rec.gen : 'm',
+    gentol: md.rec.gen,
+    serials: serials,
+    items: md.items,
+    results: results
+  };
   P.hash = require('crypto')
     .createHash('sha1')
     .update(
@@ -8152,6 +8167,44 @@ var server = http.createServer(function (req, res) {
       }
     }
     return send(res, 200, JSON.stringify(xpk));
+  }
+  if (url === '/api/gentol' && req.method === 'POST') {
+    /* the general tolerance for sizes that have none written: a flat +/- in mm (read from the drawing's title block, or typed by QC) or ISO 2768 m / f / c */
+    if (!readDev()[cookieDid(req)] && !process.env.JOB_OPEN_UPLOAD)
+      return send(res, 403, JSON.stringify({ ok: false, err: 'Open this from a registered station.' }));
+    return readBody(req, res, function (b) {
+      var pc = String(q.pcc || b.pcc || '').slice(0, 40),
+        t = String(b.tol == null ? '' : b.tol)
+          .trim()
+          .toLowerCase()
+          .replace(/[±+\-]/g, '')
+          .replace(/,/g, '.')
+          .replace(/^iso\s*2768\s*/, ''),
+        g = null;
+      if (/^[mfc]$/.test(t)) g = t;
+      else if (/^\d*\.?\d+$/.test(t) && parseFloat(t) > 0 && parseFloat(t) <= 5) g = String(parseFloat(t));
+      if (!pc || !g)
+        return send(
+          res,
+          400,
+          JSON.stringify({
+            ok: false,
+            err: 'Type a tolerance such as 0.1 (mm, plus or minus), or m, f or c for ISO 2768.'
+          })
+        );
+      readAll();
+      if (!CACHE.byPcc.get(pc)) return send(res, 404, JSON.stringify({ ok: false, err: 'PCC not found.' }));
+      appendEvent({
+        eid: 'gt-' + Date.now() + '-' + pc,
+        type: 'gen_tol',
+        station: devName(req),
+        pcc: pc,
+        byName: String(b.by || '').slice(0, 40),
+        d: { gen: g, auto: b.auto ? 1 : undefined },
+        serverTime: Date.now()
+      });
+      return send(res, 200, JSON.stringify({ ok: true, gen: g }));
+    });
   }
   if (url === '/api/meas') {
     /* QC finals: measured sizes per serial number, checked against the tolerance read from the drawing (the server re-checks every value) */

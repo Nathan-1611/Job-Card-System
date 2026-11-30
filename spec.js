@@ -25,6 +25,8 @@
     return Math.round(x * f) / f;
   }
   function general(nom, gen, edge) {
+    /* a number as the class = the drawing's own flat +/- general tolerance (e.g. "UNQUOTED TOLERANCES: DIMENSIONS ±0.1") */
+    if (/^\d*\.?\d+$/.test(String(gen || ''))) return parseFloat(gen);
     if (!gen || gen === 'none' || !G[gen]) return null;
     if (edge) return EDGE[gen][nom <= 3 ? 0 : nom <= 6 ? 1 : 2];
     if (nom < 0.5) return null;

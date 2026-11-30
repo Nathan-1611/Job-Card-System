@@ -533,6 +533,7 @@
         <button id="back" onclick="goBack()">&#9664; QC screen</button>
         <h1 id="ttl">QC size entry</h1>
         <span class="sp"></span><span id="prog" style="font-size: 17px"></span
+        ><button id="gt" onclick="setGen()">General tolerance</button
         ><button id="vw" onclick="toggleView()">Table view</button
         ><button id="rep" onclick="repOpen()">Inspection PDF</button>
       </div>
@@ -903,11 +904,30 @@
           if (!M) return;
           document.body.className = view === 'table' ? 'tv' : '';
           $('vw').innerHTML = view === 'table' ? 'Step view' : 'Table view';
+          $('gt').innerHTML = 'General tol: ' + gtLabel(M.rec.gen);
           paintChips();
           if (view === 'table') return paintTable();
           paintDraw();
           paintSide();
         }
+        function gtLabel(g) {
+          return /^\d*\.?\d+$/.test(String(g)) ? '&plusmn;' + g : g === 'none' ? 'none' : 'ISO 2768-' + g;
+        }
+        window.setGen = function () {
+          var cur = /^\d*\.?\d+$/.test(String(M.rec.gen)) ? M.rec.gen : '',
+            t = prompt(
+              'General tolerance for sizes with no tolerance written on the drawing.\nType plus/minus mm (for example 0.1), or m / f / c for ISO 2768:',
+              cur
+            );
+          if (t == null || !String(t).trim()) return;
+          xhr('POST', '/api/gentol?pcc=' + encodeURIComponent(PCC), { tol: t, by: BY }, function (r) {
+            if (!r || !r.ok) return toast((r && r.err) || 'Not saved', true);
+            toast('General tolerance set. Sizes already entered are checked against it again.');
+            load(function () {
+              paint();
+            });
+          });
+        };
         function setView(v) {
           view = v;
           try {

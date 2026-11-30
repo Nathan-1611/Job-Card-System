@@ -1816,6 +1816,62 @@
       pg.node.set(N.of('Annots'), ctx.obj(keep));
     });
   };
+  /* The drawing's own general tolerance, read from its title block ("UNQUOTED TOLERANCES: DIMENSIONS ±0.1", "GENERAL TOLERANCES ISO 2768-m").
+     Returns { lin: 0.1 } (a flat +/- in mm), { iso: 'm' } or null. The angle line is ignored. */
+  function detectGen(pages) {
+    var NUM = /(?:±|\+\s*\/?\s*-)\s*(\d*\.?\d+)/,
+      ANCH = /UNQUOTED|UNSPECIFIED|UNTOLERANCED|GENERAL\s+TOLERANC|TOLERANCES?\s*:?\s*$/i,
+      best = null;
+    pages.forEach(function (p) {
+      var T = ((p.d && p.d.text) || []).filter(function (t) {
+          return t.s && Math.abs(t.ang || 0) < 0.1;
+        }),
+        anch = T.filter(function (t) {
+          return ANCH.test(t.s);
+        });
+      if (!anch.length) return;
+      T.forEach(function (t) {
+        if (!/^\s*(LINEAR\s+)?DIMENSIONS?\b/i.test(t.s) || t.s.length > 40) return;
+        var cx = (t.x0 + t.x1) / 2,
+          cy = (t.y0 + t.y1) / 2,
+          near = Math.min.apply(
+            null,
+            anch.map(function (a) {
+              return Math.hypot((a.x0 + a.x1) / 2 - cx, (a.y0 + a.y1) / 2 - cy);
+            })
+          );
+        if (near > 500) return;
+        var m = NUM.exec(t.s);
+        if (!m) {
+          var row = T.filter(function (o) {
+            return (
+              o !== t &&
+              Math.abs((o.y0 + o.y1) / 2 - cy) < (t.sz || 8) * 0.9 &&
+              o.x0 >= t.x1 - 2 &&
+              NUM.test(o.s)
+            );
+          }).sort(function (x, y) {
+            return x.x0 - y.x0;
+          })[0];
+          m = row ? NUM.exec(row.s) : null;
+        }
+        var v = m ? parseFloat(m[1]) : NaN;
+        if (v > 0 && v <= 2 && (!best || near < best.near)) best = { lin: v, near: near };
+      });
+    });
+    if (best) return { lin: best.lin };
+    for (var i = 0; i < pages.length; i++) {
+      var txt = ((pages[i].d && pages[i].d.text) || [])
+        .map(function (t) {
+          return t.s;
+        })
+        .join(' ');
+      var im = /2768[\s\-–]*([mfcMFC])(?:[kK]|\b)/.exec(txt);
+      if (im) return { iso: im[1].toLowerCase() };
+    }
+    return null;
+  }
+  B.detectGen = detectGen;
   B.run = function (bytes, L, PDFLib, progress, opt) {
     opt = opt || {};
     B.rules = opt.rules || B.rules || null;
@@ -1954,6 +2010,7 @@
               return out.save().then(function (u8) {
                 return {
                   bytes: u8,
+                  gen: detectGen(pages),
                   count: num,
                   paper: pages.length ? paperAdvice(pages[0]) : null,
                   pages: n,

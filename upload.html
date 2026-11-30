@@ -1489,6 +1489,19 @@
               });
             });
           });
+          if (out.gen) {
+            /* the drawing states its own general tolerance: use it for the QC sheet instead of the ISO 2768-m assumption */
+            var xg = new XMLHttpRequest();
+            xg.open('POST', '/api/gentol?pcc=' + encodeURIComponent(pcc));
+            xg.setRequestHeader('Content-Type', 'application/json');
+            xg.send(
+              JSON.stringify({
+                tol: out.gen.lin != null ? out.gen.lin : out.gen.iso,
+                auto: 1,
+                by: 'Admin (auto)'
+              })
+            );
+          }
           if (!L.length) return;
           var x = new XMLHttpRequest();
           x.open('POST', '/api/crit?pcc=' + encodeURIComponent(pcc) + '&auto=1');

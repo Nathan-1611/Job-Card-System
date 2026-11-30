@@ -3889,7 +3889,30 @@
             return `<div class="warnbox" style="margin:6px 0"><b>SN ${n} is out of tolerance</b> on balloon${f.length > 1 ? 's' : ''} ${f.join(', ')}. Measure again, or scrap this part. <button class="btn sm" style="margin-left:8px" onclick="measScrap('${esc(it.pcc)}',${n})">Scrap SN ${n}: raise Action Request</button></div>`;
           })
           .join('');
-        return `<div style="margin:8px 0 14px;padding:10px;border:1px solid rgba(255,255,255,.18);border-radius:10px"><div class="row" style="align-items:center;justify-content:space-between"><b style="font-size:19px">Measured sizes for the customer report</b><span class="num" style="font-size:20px;color:${I.rec >= I.need ? '#27d17f' : '#ffb020'}">${I.rec} / ${I.need} serial${I.need === 1 ? '' : 's'} recorded</span></div><div class="mute" style="font-size:14px;margin:2px 0 6px">${M.rec.mode === 'all' ? "This customer's report covers every serial number." : 'Record every dimension on ' + I.need + ' serial number' + (I.need === 1 ? '' : 's') + ' (any). The 100 % check below still applies to every part.'} Type the size you measure. The sheet checks it against the drawing. For a whole batch, the one-dimension-at-a-time page is quicker and catches typing slips.</div>${bad}<div style="max-height:120px;overflow-y:auto">${chips}</div><div style="margin:6px 0 2px"><b>SN ${cur}</b> <span class="mute">${I.st[cur].c} of ${M.items.length} dimensions entered</span> <a href="/qcentry?pcc=${encodeURIComponent(it.pcc)}&by=${encodeURIComponent(S.op ? S.op.name : '')}" class="btn sm ok" style="text-decoration:none;margin-left:10px">Enter sizes: one dimension at a time</a> <a href="/qcreport?pcc=${encodeURIComponent(it.pcc)}&sn=${cur}" target="_blank" class="btn sm" style="text-decoration:none;margin-left:10px">Report for SN ${cur}</a></div><div style="max-height:360px;overflow-y:auto" id="msc">${rows}</div></div>`;
+        return `<div style="margin:8px 0 14px;padding:10px;border:1px solid rgba(255,255,255,.18);border-radius:10px"><div class="row" style="align-items:center;justify-content:space-between"><b style="font-size:19px">Measured sizes for the customer report</b><span class="num" style="font-size:20px;color:${I.rec >= I.need ? '#27d17f' : '#ffb020'}">${I.rec} / ${I.need} serial${I.need === 1 ? '' : 's'} recorded</span></div><div class="mute" style="font-size:14px;margin:2px 0 6px">${M.rec.mode === 'all' ? "This customer's report covers every serial number." : 'Record every dimension on ' + I.need + ' serial number' + (I.need === 1 ? '' : 's') + ' (any). The 100 % check below still applies to every part.'} Type the size you measure. The sheet checks it against the drawing. For a whole batch, the one-dimension-at-a-time page is quicker and catches typing slips.</div>${bad}<div style="max-height:120px;overflow-y:auto">${chips}</div><div style="margin:6px 0 2px"><b>SN ${cur}</b> <span class="mute">${I.st[cur].c} of ${M.items.length} dimensions entered</span> <a class="btn sm" style="margin-left:10px" onclick="measGen('${esc(it.pcc)}')">General tolerance: ${/^\d*\.?\d+$/.test(String(M.rec.gen)) ? '±' + M.rec.gen : M.rec.gen === 'none' ? 'none' : 'ISO 2768-' + M.rec.gen} ✎</a> <a href="/qcentry?pcc=${encodeURIComponent(it.pcc)}&by=${encodeURIComponent(S.op ? S.op.name : '')}" class="btn sm ok" style="text-decoration:none;margin-left:10px">Enter sizes: one dimension at a time</a> <a href="/qcreport?pcc=${encodeURIComponent(it.pcc)}&sn=${cur}" target="_blank" class="btn sm" style="text-decoration:none;margin-left:10px">Report for SN ${cur}</a></div><div style="max-height:360px;overflow-y:auto" id="msc">${rows}</div></div>`;
+      }
+      function measGen(pcc) {
+        const M = MEAS[pcc];
+        if (!M) return;
+        const t = prompt(
+          'General tolerance for sizes with no tolerance written on the drawing.\nType plus/minus mm (for example 0.1), or m / f / c for ISO 2768:',
+          /^\d*\.?\d+$/.test(String(M.rec.gen)) ? M.rec.gen : ''
+        );
+        if (t == null || !String(t).trim()) return;
+        xhr(
+          'POST',
+          '/api/gentol?pcc=' + encodeURIComponent(pcc),
+          { tol: t, by: S.op ? S.op.name : '' },
+          function (r) {
+            if (r && r.ok) {
+              fetchMeas(pcc, true);
+              toast2('General tolerance set to ' + r.gen);
+            } else toast2((r && r.err) || 'Not saved');
+          },
+          function () {
+            toast2('Not saved: no connection');
+          }
+        );
       }
       function measSave(pcc, sn, no, val, ok) {
         const M = MEAS[pcc];
