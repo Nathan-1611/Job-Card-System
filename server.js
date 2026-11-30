@@ -4432,7 +4432,7 @@ function t3Dir(id) {
   return /^[a-f0-9]{12}$/.test(String(id || '')) ? path.join(T3DIR, id) : null;
 }
 function t3Env() {
-  return Object.assign({}, process.env, {
+  return Object.assign({}, process.env, ONE_THREAD, {
     PYTHONUTF8: '1',
     PYTHONIOENCODING: 'utf-8',
     PYTHONDONTWRITEBYTECODE: '1'
@@ -4488,6 +4488,7 @@ function anaRun(file, cb) {
         ['-X', 'utf8', path.join(S3D, 'jt_report.py'), '--analyse', file],
         { cwd: S3D, env: t3Env(), windowsHide: true }
       );
+      lowPrio(cp);
     } catch (e) {
       return fin('Could not start Python: ' + e.message);
     }
@@ -4653,6 +4654,7 @@ function t3Route(req, res, url, q) {
         ['-X', 'utf8', path.join(S3D, 'jt_report.py'), '--scan', path.join(dir, 'drawing.pdf')],
         { cwd: S3D, env: t3Env(), windowsHide: true }
       );
+      lowPrio(cp);
     } catch (e) {
       return fin('Could not start Python: ' + e.message);
     }
@@ -4806,6 +4808,7 @@ function t3Route(req, res, url, q) {
       }, R3DMIN * 60000);
       try {
         cp = require('child_process').spawn(PYTHON, args, { cwd: S3D, env: t3Env(), windowsHide: true });
+        lowPrio(cp);
       } catch (e) {
         finish(-1, 'Could not start Python: ' + e.message);
         return j({ ok: false, err: S0.err });
@@ -4854,6 +4857,18 @@ function t3Route(req, res, url, q) {
   }
   j({ ok: false }, 404);
 }
+function lowPrio(cp) {
+  /* the 3D / model tools are heavy: run them at idle priority so the tablets and the scheduler never wait for them */
+  try {
+    if (cp && cp.pid) require('os').setPriority(cp.pid, 19);
+  } catch (e) {}
+}
+var ONE_THREAD = {
+  OMP_NUM_THREADS: '1',
+  MKL_NUM_THREADS: '1',
+  OPENBLAS_NUM_THREADS: '1',
+  NUMEXPR_NUM_THREADS: '1'
+}; /* leaves a core free for the server */
 function r3dDir(pcc) {
   return path.join(RPT, safe(pcc));
 }
@@ -5124,7 +5139,7 @@ function r3dPump() {
   r3dWriteSt(pcc, st);
   R3D.busy = pcc;
   var cp,
-    env = Object.assign({}, process.env, {
+    env = Object.assign({}, process.env, ONE_THREAD, {
       PYTHONUTF8: '1',
       PYTHONIOENCODING: 'utf-8',
       PYTHONDONTWRITEBYTECODE: '1'
@@ -5235,6 +5250,7 @@ function r3dPump() {
   }, R3DMIN * 60000);
   try {
     cp = require('child_process').spawn(PYTHON, args, { cwd: S3D, env: env, windowsHide: true });
+    lowPrio(cp);
   } catch (e) {
     return finish(-1, 'Could not start ' + PYTHON + ': ' + e.message);
   }
