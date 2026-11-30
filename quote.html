@@ -963,7 +963,7 @@
         );
       }
       function recCard() {
-        if (!Q.rec) Q.rec = { mode: 'sample', n: 1, gen: 'm' };
+        if (!Q.rec) Q.rec = { mode: 'sample', n: 1, gen: 'std' };
         var R = Q.rec;
         return (
           '<div class="card"><h2>Final inspection report</h2><div class="mut" style="margin-bottom:6px">QC finals always checks every part. This sets on how many serial numbers QC also <b>records the measured sizes</b> for the customer report (every dimension on the ballooned drawing, checked against its tolerance).</div><div style="display:flex;flex-wrap:wrap;align-items:center"><label style="margin-right:14px"><input type="radio" name="recm" value="all"' +
@@ -972,9 +972,9 @@
           (R.mode !== 'all' ? ' checked' : '') +
           '> a sample of</label><input id="recn" type="number" min="1" step="1" style="width:80px" value="' +
           e(R.n) +
-          '"><span style="margin:0 20px 0 6px">serial numbers</span><label style="margin-right:8px">Sizes with no tolerance written use</label><select id="recg"><option value="m"' +
-          (R.gen === 'm' ? ' selected' : '') +
-          '>ISO 2768-m</option><option value="f"' +
+          '"><span style="margin:0 20px 0 6px">serial numbers</span><label style="margin-right:8px">Sizes with no tolerance written use</label><select id="recg"><option value="std"' +
+          (['f', 'c', 'none'].indexOf(R.gen) < 0 ? ' selected' : '') +
+          '>In-house standard (±0.1 mm)</option><option value="f"' +
           (R.gen === 'f' ? ' selected' : '') +
           '>ISO 2768-f</option><option value="c"' +
           (R.gen === 'c' ? ' selected' : '') +
@@ -1033,7 +1033,7 @@
       document.addEventListener('change', function (ev) {
         var t = ev.target;
         if (!t || !Q) return;
-        if (!Q.rec) Q.rec = { mode: 'sample', n: 1, gen: 'm' };
+        if (!Q.rec) Q.rec = { mode: 'sample', n: 1, gen: 'std' };
         if (t.name === 'recm') Q.rec.mode = t.value;
         else if (t.id === 'recn') Q.rec.n = Math.max(1, Math.round(+t.value) || 1);
         else if (t.id === 'recg') Q.rec.gen = t.value;
@@ -1090,7 +1090,7 @@
         });
         if (!Q.fin) Q.fin = {};
         if (!Q.patrol) Q.patrol = { n: '', h: '' };
-        if (!Q.rec) Q.rec = { mode: 'sample', n: 1, gen: 'm' };
+        if (!Q.rec) Q.rec = { mode: 'sample', n: 1, gen: 'std' };
         if (!Q.auto) Q.auto = {};
         SIM = null;
         MATRES = [];
@@ -1319,7 +1319,7 @@
       }
       function blank() {
         return {
-          rec: { mode: 'sample', n: 1, gen: 'm' },
+          rec: { mode: 'sample', n: 1, gen: 'std' },
           patrol: { n: '', h: '' },
           fin: {},
           orderQty: 0,

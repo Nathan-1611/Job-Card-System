@@ -4300,9 +4300,13 @@ function readPlanSheet(buf) {
   });
   return out;
 }
+/* The in-house general tolerance: the +/- (mm) for every size with no tolerance written, unless the drawing states its own, QC sets one for the PCC, or the quote says ISO f / c / none. Change it with JOB_GENTOL (e.g. 0.05). */
+var GENTOL = /^\d*\.?\d+$/.test(String(process.env.JOB_GENTOL || ''))
+  ? String(process.env.JOB_GENTOL)
+  : '0.1';
 function recFor(pcc) {
   // how this PCC's final inspection is reported (set on the quote): sizes recorded on every serial, or on a sample of N; and the general tolerance class of the drawing
-  var r = { mode: 'sample', n: 1, gen: 'm' };
+  var r = { mode: 'sample', n: 1, gen: GENTOL };
   try {
     var qa = qAll();
     Object.keys(qa).forEach(function (k) {
@@ -4318,7 +4322,9 @@ function recFor(pcc) {
         if (rc) {
           if (rc.mode === 'all' || rc.mode === 'sample') r.mode = rc.mode;
           if (+rc.n > 0) r.n = Math.round(+rc.n);
-          if (/^(m|f|c|none)$/.test(rc.gen)) r.gen = rc.gen;
+          if (/^(f|c|none)$/.test(rc.gen))
+            r.gen =
+              rc.gen; /* 'm' was the old default on every quote, so it means: use the in-house standard */
         }
       }
     });
