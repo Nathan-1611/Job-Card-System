@@ -598,10 +598,11 @@
           orderBy = null,
           sampleExtra = 0,
           view = 'step',
+          allSn = false,
           tfocus = null,
           tnext = null;
         try {
-          view = localStorage.getItem('qcview') || (window.innerWidth >= 1000 ? 'table' : 'step');
+          view = localStorage.getItem('qcview') || 'step';
         } catch (e) {}
         function num(s) {
           return Spec.num(s);
@@ -681,7 +682,7 @@
         }
         function slist(it) {
           /* serials to measure for this dimension: all of them, or the sample */
-          if (M.rec.mode === 'all') return M.sn;
+          if (M.rec.mode === 'all' || allSn) return M.sn;
           var n = Math.min(M.sn.length, M.rec.n + sampleExtra),
             sc = M.sn.map(function (s) {
               var r = M.res[s] || {};
@@ -832,7 +833,12 @@
                 : '') +
               '</button>';
           });
-          if (M.rec.mode !== 'all' && sampleExtra < M.sn.length - M.rec.n)
+          if (M.rec.mode !== 'all' && M.sn.length > M.rec.n)
+            h +=
+              '<button class="sn" data-all="1" style="border-style:dashed"><small>switch part</small><b>' +
+              (allSn ? 'Sample only' : 'All parts') +
+              '</b></button>';
+          if (!allSn && M.rec.mode !== 'all' && sampleExtra < M.sn.length - M.rec.n)
             h +=
               '<button class="sn" data-more="1" style="border-style:dashed"><small>more</small><b>+ part</b></button>';
           h += '</div>';
@@ -945,7 +951,13 @@
             sl = box.scrollLeft,
             st = box.scrollTop,
             h =
-              '<div class="thint">Type the size and press <b>Enter</b> (next balloon, same part) or <b>Tab</b> (same balloon, next part). Tap a balloon number to see it on the drawing. Typing over a saved value replaces it.</div><table class="tb"><thead><tr><th class="c1">Bal</th><th class="c2">Size / allowed</th>';
+              '<div class="thint">Type the size and press <b>Enter</b> (next balloon, same part) or <b>Tab</b> (same balloon, next part). Tap a balloon number to see it on the drawing. Typing over a saved value replaces it.' +
+              (M.rec.mode !== 'all' && M.sn.length > M.rec.n
+                ? ' <button class="chip" data-all="1" style="margin-left:10px">' +
+                  (allSn ? 'Sample only' : 'All parts') +
+                  '</button>'
+                : '') +
+              '</div><table class="tb"><thead><tr><th class="c1">Bal</th><th class="c2">Size / allowed</th>';
           M.sn.forEach(function (s) {
             h += '<th>SN ' + s + '</th>';
           });
@@ -966,7 +978,7 @@
               limTxt(it.spec) +
               '</small></td>';
             M.sn.forEach(function (s) {
-              if (l.indexOf(s) < 0) {
+              if (!allSn && l.indexOf(s) < 0) {
                 h += '<td class="na">&ndash;</td>';
                 return;
               }
@@ -1661,6 +1673,7 @@
                 t.getAttribute('data-i') ||
                 t.getAttribute('data-ok') ||
                 t.getAttribute('data-more') ||
+                t.getAttribute('data-all') ||
                 t.id === 'go' ||
                 t.id === 'nxt')
             )
@@ -1691,6 +1704,13 @@
             cs = +t.getAttribute('data-s');
             buf = '';
             paintSide();
+            return;
+          }
+          if (t.getAttribute('data-all')) {
+            allSn = !allSn;
+            cs = firstOpen(it);
+            buf = '';
+            paint();
             return;
           }
           if (t.getAttribute('data-more')) {
