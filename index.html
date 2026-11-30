@@ -5978,6 +5978,13 @@ ${awakeRow()}${pgTestRow()}<div style="position:sticky;bottom:-20px;background:#
           [].forEach.call(document.querySelectorAll('.crb'), (e) => {
             ocr[e.getAttribute('data-k')] = e.scrollTop;
           });
+          /* QC finals size list: keep its scroll position and the box being typed in across a redraw (it jumped to the top before) */
+          const omsc = document.getElementById('msc'),
+            msT = omsc ? omsc.scrollTop : 0,
+            ae = document.activeElement;
+          let msI = -1;
+          if (omsc && ae && ae.tagName === 'INPUT' && omsc.contains(ae))
+            msI = [].indexOf.call(omsc.querySelectorAll('input'), ae);
           const html =
             (PROFILE === 'mon'
               ? QST()
@@ -6016,6 +6023,19 @@ ${awakeRow()}${pgTestRow()}<div style="position:sticky;bottom:-20px;background:#
             const v = ocr[e.getAttribute('data-k')];
             if (v) e.scrollTop = v;
           });
+          const nmsc = document.getElementById('msc');
+          if (nmsc && (omsc || msT)) {
+            nmsc.scrollTop = msT;
+            if (msI >= 0) {
+              const mx = nmsc.querySelectorAll('input')[msI];
+              if (mx) {
+                mx.focus();
+                try {
+                  mx.setSelectionRange(mx.value.length, mx.value.length);
+                } catch (e) {}
+              }
+            }
+          }
           v3mount();
           vmount();
           dwMount();
@@ -7214,11 +7234,12 @@ ${awakeRow()}${pgTestRow()}<div style="position:sticky;bottom:-20px;background:#
         const on = L.active > 0,
           bt =
             'border:2px solid rgba(255,255,255,.5);border-radius:8px;padding:6px 12px;font:inherit;font-weight:700;background:transparent;color:#fff;cursor:pointer',
-          W = (L.windows || []).map(
-            (w) =>
-              `<button style="${bt};margin:0 6px 6px 0;${w.days === LEGDAYS ? 'background:#3da5ff;color:#06101f;' : ''}" onclick="legDays(${w.days})">${w.days ? 'Active in the last ' + w.days + ' days' : 'Everything still open'}: ${w.orders} orders, ${w.hours} h left</button>`
-          )
-          .join('');
+          W = (L.windows || [])
+            .map(
+              (w) =>
+                `<button style="${bt};margin:0 6px 6px 0;${w.days === LEGDAYS ? 'background:#3da5ff;color:#06101f;' : ''}" onclick="legDays(${w.days})">${w.days ? 'Active in the last ' + w.days + ' days' : 'Everything still open'}: ${w.orders} orders, ${w.hours} h left</button>`
+            )
+            .join('');
         const rows = (LEGLIST || [])
           .map(
             (r) =>
