@@ -714,7 +714,7 @@ def build_report(out, rows, A, model, views, drawing, B, u3d, info, general="m",
             cc.setFillColor(C(PRI)); cc.roundRect(10, Hd - 26, tw + 16, 17, 3, stroke=0, fill=1)
             cc.setFillColor(colors.white); cc.drawString(18, Hd - 20.5, lab)
             cc.save()
-            page.merge_page(PdfReader(io.BytesIO(ob.getvalue())).pages[0]); outw.add_page(page)
+            outw.add_page(page); outw.pages[-1].merge_page(PdfReader(io.BytesIO(ob.getvalue())).pages[0])
         bio = io.BytesIO(); outw.write(bio); return bio.getvalue()
 
     if drawing:
@@ -735,7 +735,7 @@ def build_report(out, rows, A, model, views, drawing, B, u3d, info, general="m",
                 cc.setFont("Helvetica-Bold", 7.5); tw = cc.stringWidth(lab, "Helvetica-Bold", 7.5)
                 cc.setFillColor(C(PRI)); cc.roundRect(Wd - tw - 26, Hd - 20, tw + 16, 13, 3, stroke=0, fill=1)
                 cc.setFillColor(colors.white); cc.drawString(Wd - tw - 18, Hd - 16, lab); cc.save()
-                page.merge_page(PdfReader(io.BytesIO(ob.getvalue())).pages[0]); outw.add_page(page)
+                outw.add_page(page); outw.pages[-1].merge_page(PdfReader(io.BytesIO(ob.getvalue())).pages[0])
             bio = io.BytesIO(); outw.write(bio); sections["cmm:%d" % i] = bio.getvalue()
         except Exception as e:
             progress("  could not append %s: %s" % (path, e))

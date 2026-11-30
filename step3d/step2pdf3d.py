@@ -903,8 +903,8 @@ def build_pdf(out, rows, A, u3d, title, drawing=None, step_name=""):
                     c.setFillColor(col); c.drawString(cx + R + 3, cy - R * 0.3, txt)
             c.save()
             ov = PdfReader(io.BytesIO(ob.getvalue())).pages[0]
-            page.merge_page(ov)
             w.add_page(page)
+            w.pages[-1].merge_page(ov)   # merge after the page belongs to the writer (pypdf 7 requires it)
 
     w.pdf_header = b"%PDF-1.7"
     w.add_metadata({"/Title": title, "/Creator": "step2pdf3d " + VERSION})
