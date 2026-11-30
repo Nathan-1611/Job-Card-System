@@ -100,6 +100,17 @@
         ft || { kind: 'manual', why: 'fit' }
       ); /* H, h, JS, G, g, F, f in grades 5 to 11 are worked out (ISO 286); other fits are ticked by hand */
     }
+    /* a drawing NOTE (e.g. "2. ALL UNSPECIFIED RADII AND CHAMFERS TO BE 0.2 MAX"): the note number and the words are not a size.
+       "<number> MAX" in it is a maximum to measure; any other note is ticked by hand. */
+    var isNote = /^\d+\s*[.)]\s+(?=[A-Za-z])/.test(t) || (t.match(/[A-Za-z]{3,}/g) || []).length >= 3;
+    if (isNote) {
+      var mxn = /(\d*\.?\d+)\s*(?:MM\s*)?(?:MAX|MAXIMUM)\b/i.exec(t.replace(/,/g, '.'));
+      if (mxn) {
+        var mv = parseFloat(mxn[1]);
+        return { kind: 'num', nom: mv, lo: 0, hi: mv, dec: Math.max(1, dec(mxn[1])), src: 'text', max: true };
+      }
+      return { kind: 'manual', why: 'note' };
+    }
     t = t
       .replace(/,/g, '.')
       .replace(/[⌀Øø∅]/g, 'Ø')
@@ -157,6 +168,9 @@
       var dd = Math.max(d, dec(String(up ? up[1] : dn ? dn[1] : zu ? zu[1] : zp[1])));
       return { kind: 'num', nom: nom, lo: rnd(nom - b, dd), hi: rnd(nom + a, dd), dec: dd, src: 'text' };
     }
+    /* "0.2 MAX" / "R0.5 MAX": a maximum, from zero up to the size */
+    if (/^\s*(?:MM\s*)?(?:MAX|MAXIMUM)\b/i.test(after))
+      return { kind: 'num', nom: nom, lo: 0, hi: nom, dec: Math.max(1, d), src: 'text', max: true };
     /* limit dimensions: "10.05 / 9.95" or "10.05 - 9.95" */
     r = /^\s*[\/-]\s*(\d+\.?\d*|\.\d+)\s*$/.exec(after);
     if (r) {
