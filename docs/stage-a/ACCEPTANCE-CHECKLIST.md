@@ -10,7 +10,7 @@
 | `npm run check` (syntax, Chrome 68 rules, no company data) | Pass — also with the device-target rules (tablet/display files only) |
 | `npm test` — Nathan's 9 tests | 9/9 pass |
 | `npm test` — with the 8 Stage A chain tests and 2 device-target tests | 19/19 pass, 0 skipped |
-| `npm run format:check` | **Fails on `server.js` only** with today's Prettier 3.10.1 (one `if` wrapped differently near line 8999). Nathan's CI installs `^3.3.0`, so his next CI run would fail the same way. Formatting drift, not a code change — see R-TOOL-1 |
+| `npm run format:check` | Failed on `server.js` with Prettier 3.9.0+ (`^3.3.0` resolved to 3.10.1). **Passes after pinning Prettier to exactly 3.8.5** (3.6.2–3.8.5 all match the original formatting) — R-TOOL-1 resolved |
 | Runtime used | Node 24.20.0 in WSL Ubuntu-24.04 (`package.json` requires ≥ 22.13; CI uses 22) |
 | Data used | Only temp folders created by `tests/helpers.js`; fictional PCCs/PO/customer/people. No real Job Card data, no Stock-System access |
 
@@ -64,7 +64,7 @@ Run: `npm run check && npm test` (or only the chains: `node --test tests/stage-a
 | R-DEV-1 | **Resolved 1 Dec 2026 (Nicolas):** the floor uses tablets; everything else is built for office PCs. Only floor parts must work on tablets. Enforced by `scripts/browser-targets.json` + `npm run check` | — | — |
 | R-DEV-2 | Tablet pages already use CSS `gap` in places. Chrome 68 supports `gap` only in grid layout, not flexbox, so some spacing may silently collapse on the tablets today | Cosmetic; confirm on a real tablet before restyling floor screens | Nicolas (tablet check) |
 | R-DEV-3 | Wall TV (`plan.html`) browser engine unknown; kept on the Chrome 68 rule | If the TV runs a current browser, `plan.html` can move to `pc` | Nicolas |
-| R-TOOL-1 | Prettier `^3.3.0` now resolves to 3.10.1, which fails `format:check` on unchanged `server.js` | Pin the exact Prettier version in a tooling commit | Nicolas |
+| R-TOOL-1 | **Resolved 1 Dec 2026:** `^3.3.0` resolved to 3.10.1, and Prettier 3.9.0+ formats one `if` in `server.js` differently, failing `format:check` and CI. `package.json` now pins `prettier` to exactly `3.8.5`. Upgrade only deliberately, with a reformat commit | — | Nicolas |
 | R-DOC-1 | `docs/INDEX.md` is stale (says `server.js` 10,424 lines; file has 10,487) | Regenerate with `npm run docs` in a tooling commit | Nicolas |
 
 Related wider questions already prepared for process owners: `airwave-manufacturing-plan/NATHAN-WORKFLOW-QUESTIONS-2026-12-01.html` (26 questions).

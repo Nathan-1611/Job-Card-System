@@ -16,6 +16,6 @@
     "loadtest": "node tools/loadtest.js --url http://localhost:3000 --stations 35 --monitors 3 --seconds 60"
   },
   "devDependencies": {
-    "prettier": "^3.3.0"
+    "prettier": "3.8.5"
   }
 }
