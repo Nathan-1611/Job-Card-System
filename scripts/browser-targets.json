@@ -1,0 +1,39 @@
+{
+  "_about": "Which device each browser file must run on. npm run check applies the Chrome 68 rules only to 'tablet' and 'display' files; 'pc' files may use current desktop-browser features. Every .html page and every browser script must be listed here. A tablet/display page may only load tablet/display scripts. Evidence: docs/SHOP-MANUAL.txt and the links each page actually uses (docs/stage-a/FUNCTION-MAP.md section 1).",
+  "targets": {
+    "tablet": "Android shop tablets, Chrome 68 (some on Android 4.4.4). Machine, QC (QC 01-04) and programming tablets.",
+    "display": "Wall TV browser (engine not yet confirmed). Kept on the Chrome 68 rule until it is.",
+    "pc": "Office and programming PCs with a current desktop browser."
+  },
+  "files": {
+    "index.html": { "target": "tablet", "why": "Floor shell: operator, QC, programmer and monitor profiles run on the tablets. Management PCs also load it." },
+    "qcentry.html": { "target": "tablet", "why": "Opened from the QC tablet profile (measure each dimension on the drawing)." },
+    "qcreport.html": { "target": "tablet", "why": "Opened from the QC tablet profile (inspection report)." },
+    "awake.js": { "target": "tablet", "why": "Keep-awake and screen saver, loaded by index.html." },
+    "calendar.js": { "target": "tablet", "why": "Working calendar, loaded by index.html and the server." },
+    "spec.js": { "target": "tablet", "why": "Tolerance check, loaded by qcentry.html and the server." },
+    "plan.html": { "target": "display", "why": "Planning wall display for the 100-inch TV (manual v0.99)." },
+    "upload.html": { "target": "pc", "why": "Order intake / release worker: not linked from any tablet (manual)." },
+    "quote.html": { "target": "pc", "why": "Quote station and quotation board." },
+    "schedule.html": { "target": "pc", "why": "Scheduler: Management/Supervisor, badge sign-off on a USB reader." },
+    "parts.html": { "target": "pc", "why": "Part history, Management PIN." },
+    "companion.html": { "target": "pc", "why": "Programmer companion, kept open on the programming PC (manual)." },
+    "handoff.html": { "target": "pc", "why": "Saves files to a folder with Chrome on a PC (File System Access)." },
+    "balloon-edit.html": { "target": "pc", "why": "Balloon editor, Management/Supervisor." },
+    "balloon-check.html": { "target": "pc", "why": "Balloon check, Management/Supervisor." },
+    "pack.html": { "target": "pc", "why": "Job pack print, order desk." },
+    "delivery.html": { "target": "pc", "why": "Delivery notes, order desk." },
+    "won.html": { "target": "pc", "why": "Orders on the floor, order desk." },
+    "closeout.html": { "target": "pc", "why": "Close-off, Management PIN." },
+    "export.html": { "target": "pc", "why": "Time export, Management PIN." },
+    "badges.html": { "target": "pc", "why": "Badge registry, Management PIN, USB card reader." },
+    "comms.html": { "target": "pc", "why": "Screen messages editor, Management." },
+    "test3d.html": { "target": "pc", "why": "3D PDF test bench." },
+    "balloon.js": { "target": "pc", "why": "Ballooning engine, runs on a Management PC (AGENTS.md 6.3)." },
+    "assist.js": { "target": "pc", "why": "Quote part assistant (also runs in node)." },
+    "camplan.js": { "target": "pc", "why": "Quote CAM planner add-on." },
+    "gear.js": { "target": "pc", "why": "Settings wheel on standalone office pages." },
+    "methodview.js": { "target": "pc", "why": "Method overview in companion and part history." },
+    "stlview.js": { "target": "pc", "why": "STL viewer for companion and part history (index.html has its own inline copy)." }
+  }
+}

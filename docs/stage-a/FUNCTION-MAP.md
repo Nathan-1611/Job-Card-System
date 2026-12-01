@@ -1,7 +1,7 @@
 # Stage A function map — Job Card System original
 
 **Baseline:** `Nathan-1611/Job-Card-System` `main` at `63093739ad523d2fd2009c000635ca2c15ddbbf9` (unchanged upstream on 1 December 2026).
-**Branch:** `airwave/stage-a-function-map` (Airwave working copy; adds documentation and tests only, no application file changed).
+**Branch:** `airwave/stage-a-function-map` (Airwave working copy; adds documentation, tests and device-target tooling only; no application file changed). Airwave drives this build; Nathan is consulted for shop knowledge.
 **Purpose:** list every capability of the original, where it lives, what it stores and who may use it, so each later refactor step can prove it kept the behaviour. Read with [ACCEPTANCE-CHECKLIST.md](ACCEPTANCE-CHECKLIST.md).
 
 Evidence levels used below:
@@ -9,9 +9,21 @@ Evidence levels used below:
 - **Characterised** — exercised end to end against a real server by `tests/stage-a-chains.test.js` or Nathan's own `tests/*.test.js`.
 - **Mapped** — located in source and Nathan's `AGENTS.md`/`docs/INDEX.md`; not yet exercised by a test. Mapped is not proof.
 
-## 1. Device and browser constraint (do not break)
+## 1. Device targets (decided 1 December 2026)
 
-Nathan's `AGENTS.md` §1 states the floor devices are Android tablets running **Chrome 68**; `npm run check` enforces Chrome 68-safe browser code (no `?.`, `??`, logical assignment, CSS `inset`). Office PCs load the same plain HTML pages. There is no build step and no runtime npm dependency. Every refactor must keep `npm run check` green and keep each page loadable without a bundler until the actual floor/laptop browsers are confirmed (open rule R-DEV-1).
+**Decision (Nicolas):** the shop floor uses tablets; the rest of the system is built for normal office PCs. Only the parts the floor needs must work on the tablets.
+
+`scripts/browser-targets.json` classifies every page and browser script, and `npm run check` enforces it:
+
+| Target | Devices | Files | Rule |
+|---|---|---|---|
+| **tablet** | Android shop tablets, Chrome 68 (some Android 4.4.4): machine stations, QC 01–04 (portrait), programming tablets | `index.html` (floor shell; Management PCs also load it), `qcentry.html`, `qcreport.html`, `awake.js`, `calendar.js`, `spec.js` | Chrome 68 rules enforced; may only load tablet/display scripts |
+| **display** | 100-inch wall TV browser (engine not confirmed) | `plan.html` | Chrome 68 rules until the TV browser is confirmed (R-DEV-3) |
+| **pc** | Office and programming PCs, current desktop browser | All other pages and scripts: quote, upload/release, scheduler, part history, companion, handoff, ballooning, pack, delivery, won, close-out, export, badges, comms, 3D test bench | Current browser features allowed |
+
+Evidence: `docs/SHOP-MANUAL.txt` (tablet setup, QC tablets, "upload… not linked from any tablet", companion "on the programming PC", handoff "Chrome on a PC", `/plan` "for the 100-inch TV") and the links/scripts each page actually loads (the QC tablet profile links to `/qcentry` and `/qcreport`). The Chrome 68 rules now also catch logical assignment, `flat/flatMap`, `Object.fromEntries`, `matchAll`, `replaceAll`, `at()`, `globalThis`, `Promise.allSettled/any`, `structuredClone`, `queueMicrotask`, CSS `aspect-ratio` and `:is()/:where()`. None were in use. `tests/browser-targets.test.js` proves the guard works.
+
+Consequence for later stages: `index.html` serves both the tablets and the Management PCs. Separating the office screens out of it (Stage B) lets them move to PC-only code, while the floor shell stays Chrome 68-safe.
 
 ## 2. Runtime shape
 
