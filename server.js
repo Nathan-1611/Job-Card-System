@@ -8649,6 +8649,20 @@ var server = http.createServer(function (req, res) {
       return send(res, 404, 'page missing');
     }
   }
+  if (url === '/quote-one') {
+    // the one-page quote builder; same access as /quote (Quote station edits, Management/Admin view and mark the status)
+    if (!isMonQA(req))
+      return send(
+        res,
+        403,
+        '<!doctype html><meta charset="utf-8"><body style="background:#070b14;color:#e8eef7;font:18px Arial;padding:60px"><h2>Quoting opens from the Quote station (Management stations can view the quotations)</h2>'
+      );
+    try {
+      return send(res, 200, rfc(path.join(DIR, 'quote-one.html')), 'text/html; charset=utf-8');
+    } catch (e) {
+      return send(res, 404, 'page missing');
+    }
+  }
   if (url === '/api/quote-init') {
     if (!isMonQA(req)) return send(res, 403, JSON.stringify({ ok: false }));
     var qm = rateMap(),

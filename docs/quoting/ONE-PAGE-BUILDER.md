@@ -1,0 +1,34 @@
+# One-page quote builder (`quote-one.html`)
+
+**Status, 1 December 2026:** built and tested against the original backend. Opened from the quotations board (`/quote`): **+ New quote**, **Open**, **View / print** and **Copy as a new quote** now go to `/quote-one`. The board itself, its Sent / Accepted / Rejected buttons and release to floor are unchanged. The previous six-step builder code is still in `quote.html` but no longer reached from the board. Flow agreed with Nicolas from the prototype `docs/quoting/one-page-quote-prototype.html`.
+
+## The flow
+
+1. **Customer and enquiry:** customer, their job / RFQ no., required date, customer PO (filled in on acceptance), valid for (days).
+2. **Pricing:** margin %, rounding, quote currency, exchange rate and buffer. The forex logic is unchanged: costs stay in rand; customer price = rand ÷ (rate × (1 − buffer%)); the rate is kept with the quote.
+3. **Parts list:** one row per part with drawing, part number, rev, description, **quantities** (several allowed: `20, 50`), finish, status and price. Three ways in, which combine:
+   - **Drop several drawings at once:** each PDF becomes a part. Part number, rev and description are filled from the file name only (shop pattern `086002-10-MK2_HEAT_SINK_SUPPORT.pdf`); nothing is read from inside the PDF.
+   - **Paste the client's list** from their email: a copied table with a header row (Part, Rev, Qty, Description, Finish, Material, any order), or lines like `027887-5 Main Body Lower x 10`. The preview is shown before adding.
+   - **+ Add a part** by hand.
+   A drawing dropped after pasting goes onto the line with the same part number; otherwise it starts a new line. Each line has **replace / add** for its own drawing.
+4. **Part card** (Open on a line): material calc (material, material size, part size, bought-in currency, per 1 ft + freight % → per 1 m → per 1 mm, or a typed per 1 mm; mm per part → material cost), coatings, unit tools/jigs/extras, the **Routing** button, the price per quantity and the promised dispatch date.
+5. **Routing drawer:** the original routing rules (op numbers, machines and rates from `machines-ref.json`, set-up and run rates, no set-up on programming / material / heat treatment / outside work, heat treatment per furnace load from `heattreat.json`, outside cost per part or per batch, add / move / remove). New parts start with Programming, Material, Finishing and Inspection; added steps go before Finishing / Inspection.
+6. **Status and release:** Quote station: Mark as sent, Accepted (PO optional), Rejected (reason), Back to draft. Management / Admin: Sent, Accepted, Rejected (status only, server-enforced) and **Release to floor** with the customer PO (the same `/upload?embed=1&auto=…` release as before).
+7. **Customer quotation:** customer, their ref, required date, quote no. and date, valid until, then Part # / Rev / Qty / Description / Finish / Unit price / Total price / Promised dispatch, one row per quantity, prices excluding VAT.
+
+## Removed on purpose
+
+The Drawing step and "What the drawing gave us" (title-block reading, tolerance and cost-raiser detection, dimension counts), the "Start from" step (similar jobs, typical routings), inspection priced from the drawing (always off; enter inspection as a routing step), per-quantity price/margin overrides, the learned default margin (starts at 35%), STEP model planning, the part assistant, and the finishes / patrol / final-report cards (their saved values are kept untouched in the record).
+
+## Record compatibility
+
+`toRecord()` saves this page's fields **plus** the fields other code reads: part 1 copied to the top level; per part `qtys`, `orderQty` (the quantity when exactly one is asked, else 0), `showBreaks`, `ops`, `mat.mode/desc/costPerMm (rand)/partLen`, `margin`, `round`, `qc.on = false`, `draw`; per quote `value`, `summary` (part 1 prices with working days to the dispatch date, used as the due date at release), `done`, `nParts`. Quotes saved by the previous builder open here: a single-part quote becomes one part; material `(length + allowance) × cost/mm × (1 + waste)` or `piece × (1 + waste)` is carried over without changing its cost.
+
+Tested in `tests/quote-one.test.js`: pricing, material calc, forex, heat treatment and per-batch outside work; file-name and email-list parsing; opening previous-builder quotes; and a saved two-part quote read back by the board, quote matching and the release routing.
+
+## Still open
+
+- Materials: link to the Stock-System (Nicolas to decide how).
+- Backend: the server still stores whatever the browser sends, has no edit-conflict check, keeps no frozen copy of what was sent, and the 200 KB limit applies (audit findings F2, F4, F6, F9). That redesign comes next.
+- A part asked in several quantities has no single order quantity until it is accepted, so the board shows 0 for it and release uses the first quantity.
+- Release to floor still keeps only machining and heat-treat steps (audit F1).

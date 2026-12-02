@@ -5343,6 +5343,9 @@
           : Promise.resolve();
       }
       function newQuote() {
+        /* quotes are built on the one-page builder now; this board opens it */
+        location.href = '/quote-one';
+        return;
         Q = blank();
         ensureBase(Q.ops);
         Q.parts = [];
@@ -5394,6 +5397,10 @@
           });
       }
       function qAction(a, id) {
+        /* open, view/print and copy go to the one-page builder (it shows read-only to Management/Admin) */
+        if (a === 'open') return (location.href = '/quote-one?id=' + encodeURIComponent(id));
+        if (a === 'print') return (location.href = '/quote-one?id=' + encodeURIComponent(id) + '#quotation');
+        if (a === 'dup' && !RO) return (location.href = '/quote-one?copy=' + encodeURIComponent(id));
         if (a === 'open') {
           return api('/api/quote-get?id=' + encodeURIComponent(id)).then(function (q) {
             loadQ(q, RO ? 'quote' : 'po');

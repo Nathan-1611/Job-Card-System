@@ -1,0 +1,452 @@
+<title>One-Page Quoting</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one working sheet — enquiry strip, part cards laid out like the material-calc sheet, routing in a side drawer, quotation preview at the foot. Input cells tinted like the spreadsheet's entry cells. */
+:root {
+  --bg: #f3f5f7; --sheet: #ffffff; --ink: #17212b; --muted: #5b6876; --line: #d6dde4;
+  --input: #e6f0fa; --input-line: #a9c3dc; --accent: #1f5f99; --accent-ink: #ffffff;
+  --calc: #f0f3f6; --good: #1d7a46; --warn: #a35a00; --bad: #b3261e; --chip: #e3ebf3;
+  --display: "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
+  --mono: "IBM Plex Mono", Consolas, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11161c; --sheet: #182029; --ink: #e6ecf2; --muted: #9aa8b6; --line: #2b3742;
+  --input: #1d2d3e; --input-line: #3c5a78; --accent: #6aa9e6; --accent-ink: #0d1620;
+  --calc: #1c252f; --good: #5fc68b; --warn: #f0a548; --bad: #f2867f; --chip: #223140; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11161c; --sheet: #182029; --ink: #e6ecf2; --muted: #9aa8b6; --line: #2b3742;
+  --input: #1d2d3e; --input-line: #3c5a78; --accent: #6aa9e6; --accent-ink: #0d1620;
+  --calc: #1c252f; --good: #5fc68b; --warn: #f0a548; --bad: #f2867f; --chip: #223140; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); line-height: 1.45; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 48px; display: grid; gap: 16px; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--sheet); }
+header.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--sheet); border-bottom: 1px solid var(--line); }
+header.bar .in { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 10px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; letter-spacing: .01em; }
+h1 { font-size: 1.45rem; font-weight: 700; }
+h2 { font-size: 1.15rem; font-weight: 600; }
+.qid { font-family: var(--mono); font-size: .85rem; color: var(--muted); }
+.chip { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--chip); font-size: .75rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.spacer { flex: 1; }
+.btn { font: inherit; font-weight: 600; border: 1px solid var(--line); background: var(--sheet); color: var(--ink); border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.small { padding: 4px 10px; font-size: .85rem; }
+.btn.link { border: none; background: none; color: var(--accent); padding: 4px 2px; }
+.btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.panel { background: var(--sheet); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+.panel > .head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; }
+.note { color: var(--muted); font-size: .85rem; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 12px; }
+.f { display: grid; gap: 3px; min-width: 0; }
+.f.wide { grid-column: span 2; }
+.f > span { font-size: .72rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+input, select, textarea { font: inherit; color: var(--ink); background: var(--input); border: 1px solid var(--input-line); border-radius: 4px; padding: 6px 8px; min-width: 0; width: 100%; box-sizing: border-box; }
+input[type="number"] { font-family: var(--mono); text-align: right; }
+.out { font-family: var(--mono); background: var(--calc); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.part { border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); display: grid; gap: 0; min-width: 0; }
+.part .ph { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.part .no { font-family: var(--display); font-weight: 700; font-size: 1.3rem; width: 1.6em; text-align: center; }
+.part .sec { padding: 12px 14px; display: grid; gap: 10px; border-bottom: 1px solid var(--line); }
+.part .sec:last-child { border-bottom: none; }
+.part .sec h3 { font-size: .95rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.routebar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.routesum { color: var(--muted); font-size: .9rem; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+th { font-size: .72rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+td.n, th.n { text-align: right; font-family: var(--mono); }
+.warn { color: var(--warn); }
+.bad { color: var(--bad); }
+.good { color: var(--good); }
+.drop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.drop input[type="file"] { width: auto; max-width: 100%; background: transparent; border: none; padding: 0; }
+/* routing drawer */
+.drawer { position: fixed; inset: 0; z-index: 20; background: rgba(10,16,22,.45); display: flex; justify-content: flex-end; }
+.drawer .box { background: var(--sheet); width: min(980px, 100%); height: 100%; overflow-y: auto; box-sizing: border-box; padding-top: calc(env(safe-area-inset-top, 0px) + 16px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 14px; align-content: start; }
+.ops td input, .ops td select { padding: 4px 6px; }
+.ops td.opn { font-family: var(--mono); font-weight: 500; }
+.ops .noset { font-size: .75rem; color: var(--muted); }
+.ops tr.extra td { border-bottom: 1px dashed var(--line); background: var(--calc); }
+.mini { display: flex; gap: 4px; }
+.mini .btn { padding: 2px 8px; }
+.doc { background: var(--sheet); border: 1px solid var(--line); border-radius: 8px; padding: 20px; display: grid; gap: 12px; min-width: 0; }
+.doc .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 16px; font-size: .9rem; }
+.doc .meta b { display: block; font-size: .72rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+details.changes summary { cursor: pointer; font-weight: 600; }
+details.changes ul { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; }
+.toast { position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--sheet); padding: 8px 16px; border-radius: 6px; z-index: 30; font-weight: 500; }
+@media (max-width: 560px) { .f.wide { grid-column: auto; } h1 { font-size: 1.2rem; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<header class="bar"><div class="in">
+  <h1>Quotation</h1><span class="qid" id="qid">Q-DRAFT</span><span class="chip" id="status">Draft</span>
+  <span class="spacer"></span>
+  <button class="btn" id="bPreview" type="button">Customer quotation ↓</button>
+  <button class="btn primary" id="bSave" type="button">Save draft</button>
+</div></header>
+
+<main class="wrap">
+  <p class="note" style="margin:8px 0 0">Prototype of the streamlined quoting flow. Everything is on this one page: enquiry, parts with their material calculation, routing in a drawer, and the customer quotation. <b>Example data and demo rates</b> — the real system fills machines, rates and exchange rates from the server.</p>
+
+  <section class="panel" aria-labelledby="h-enq">
+    <div class="head"><h2 id="h-enq">Customer and enquiry</h2><span class="note">What the client's email gives us.</span></div>
+    <div class="fields">
+      <label class="f wide"><span>Customer</span><input id="cust" data-k="cust" autocomplete="off"></label>
+      <label class="f"><span>Their job / RFQ no.</span><input id="ref" data-k="ref"></label>
+      <label class="f"><span>Required date</span><input id="req" data-k="req" type="date"></label>
+      <label class="f"><span>Customer PO (on acceptance)</span><input id="po" data-k="po" placeholder="when the order arrives"></label>
+      <label class="f"><span>Valid for (days)</span><input id="valid" data-k="valid" type="number" min="1" step="1"></label>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-pr">
+    <div class="head"><h2 id="h-pr">Pricing</h2><span class="note">Costs are worked out in rand. Only the quotation is converted.</span></div>
+    <div class="fields">
+      <label class="f"><span>Margin %</span><input id="margin" data-k="margin" type="number" min="0" max="90" step="0.5"></label>
+      <label class="f"><span>Round price up to (R)</span><input id="round" data-k="round" type="number" min="0" step="1"></label>
+      <label class="f"><span>Quote currency</span><select id="ccy" data-k="ccy"></select></label>
+      <label class="f"><span>Rate (R per unit)</span><input id="rate" data-k="rate" type="number" min="0" step="0.0001"></label>
+      <label class="f"><span>Exchange buffer %</span><input id="buf" data-k="buf" type="number" min="0" max="20" step="0.5"></label>
+    </div>
+    <p class="note" id="fxnote"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="h-parts">
+    <div class="head"><h2 id="h-parts">Parts</h2><span class="note" id="partsum"></span><span class="spacer"></span>
+      <button class="btn small" id="bPaste" type="button">Paste lines from an email</button>
+      <button class="btn small" id="bAdd" type="button">+ Add part</button></div>
+    <div id="paste" class="panel" hidden style="background:var(--calc)">
+      <div class="note">Paste the client's list. Two layouts are read: a copied table with a header row (Part, Rev, Qty, Description, Finish, Material — any order), or one line per part like <code>027887-5 Main Body Lower x 10</code>. Check the preview before adding.</div>
+      <textarea id="pasteText" rows="5" placeholder="Paste here"></textarea>
+      <div id="pastePrev"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary small" id="bPasteAdd" type="button" disabled>Add these parts</button><button class="btn small" id="bPasteClose" type="button">Close</button></div>
+    </div>
+    <div id="parts" style="display:grid;gap:14px"></div>
+  </section>
+
+  <section class="doc" id="doc" aria-labelledby="h-doc"></section>
+
+  <details class="changes panel">
+    <summary>What changed from the current quote builder</summary>
+    <ul>
+      <li><b>One page.</b> The six tabs (Drawing, Part details, Start from, Routing, Material, Price) are gone. Part details sit on the order page; the routing opens from a button on each part.</li>
+      <li><b>Removed:</b> the Drawing tab and "What the drawing gave us" (title-block reading, tolerance and cost-raiser detection); the "Start from" step (similar jobs and typical routings); inspection priced from the drawing — off by default; enter inspection as a routing step.</li>
+      <li><b>Kept as is:</b> the forex logic (rand costing, rate captured with the quote, buffer, converted customer prices) and the routing logic (op numbers, machines and rates, no set-up on programming, material, heat treatment and outside work, heat treatment by furnace load, outside cost per part or per batch).</li>
+      <li><b>Added from your sheets and client emails:</b> their job/RFQ no., required date, rev, finish, several quantities per part, the material calculation (material and part size, per 1 ft + freight → per 1 m → per 1 mm, mm per part), bought-in costs in another currency, coatings and unit tools/jigs/extras, and a promised dispatch date per part.</li>
+      <li><b>Not decided yet:</b> how materials link to the Stock-System; whether promised dispatch should be suggested from the machine queue; the default margin (the learned figure needs clean sales history first).</li>
+    </ul>
+  </details>
+</main>
+
+<div class="drawer" id="drawer" hidden role="dialog" aria-modal="true" aria-labelledby="dTitle"><div class="box" id="dbox"></div></div>
+
+<script>
+'use strict';
+/* ---------- demo reference data (the real page loads these from /api/quote-init) ---------- */
+var MACH = [
+  { code: 'PRO', desc: 'Programming', kind: 'workcentre', rate: 650 },
+  { code: 'Mat-S', desc: 'Material / stores', kind: 'workcentre', rate: 450 },
+  { code: 'SAW', desc: 'Saw', kind: 'workcentre', rate: 420 },
+  { code: 'L-CNC', desc: 'CNC lathe', kind: 'lathe', rate: 850 },
+  { code: 'L-TM', desc: 'Turn-mill', kind: 'lathe', rate: 1100 },
+  { code: 'M-3A', desc: '3-axis mill', kind: 'mill', rate: 820 },
+  { code: 'M-4A', desc: '4-axis mill', kind: 'mill', rate: 980 },
+  { code: 'M-5A', desc: '5-axis mill', kind: 'mill', rate: 1250 },
+  { code: 'WIRE', desc: 'Wire EDM', kind: 'wire', rate: 700 },
+  { code: 'HT-01', desc: 'Vacuum furnace', kind: 'ht', rate: 600 },
+  { code: 'FINIS', desc: 'Finishing / deburr', kind: 'workcentre', rate: 450 },
+  { code: 'INSP', desc: 'Inspection', kind: 'inspection', rate: 520 },
+  { code: 'CMM', desc: 'CMM inspection', kind: 'inspection', rate: 780 },
+  { code: 'ANOD', desc: 'Anodise (outside)', kind: 'outside', rate: 0, supplier: 'Example Anodising' },
+  { code: 'PASS', desc: 'Passivation (outside)', kind: 'outside', rate: 0, supplier: 'Example Finishing' },
+  { code: 'COAT', desc: 'Coating (outside)', kind: 'outside', rate: 0, supplier: 'Example Coatings' }
+];
+var KINDS = [['workcentre', 'Work centres'], ['lathe', 'Turning'], ['mill', 'Milling'], ['wire', 'Wire cutting'], ['ht', 'Heat treatment'], ['inspection', 'Inspection'], ['outside', 'Outside processes']];
+/* three of the shop's heat-treatment procedures, as in heattreat.json */
+var HT = [
+  { id: 'ti64-sr', name: 'Ti-6Al-4V stress relief', tempC: 605, rampCph: 120, holdH: 1, coolH: 4 },
+  { id: '17-4-h900', name: '17-4PH H900', tempC: 480, rampCph: 150, holdH: 1, coolH: 2 },
+  { id: 'al6082-sr', name: '6082 stress relief', tempC: 170, rampCph: 50, holdH: 6, coolH: 2 }
+];
+var RATES = { ZAR: 1, USD: 17.45, EUR: 20.31, GBP: 23.62 }; /* demo rates, R per unit */
+var MM_PER_FT = 304.8;
+
+function mach(c) { for (var i = 0; i < MACH.length; i++) if (MACH[i].code === c) return MACH[i]; return null; }
+function op(code, setupH, runMin, extra) {
+  var m = mach(code) || {};
+  return Object.assign({ mc: code, name: m.desc || code, kind: m.kind === 'outside' ? 'outside' : m.kind === 'ht' ? 'ht' : '', setupH: setupH || 0, runMin: runMin || 0, rate: m.rate || 0, cost: 0, per: 'part', supplier: m.supplier || '', htId: '', loadQty: 25, handling: 0.25 }, extra || {});
+}
+function startRouting() { return [op('PRO'), op('Mat-S', 0, 2), op('M-3A', 1, 10), op('FINIS', 0, 5), op('INSP', 0.25, 3)]; }
+
+function example() {
+  return {
+    id: '', status: 'draft', cust: 'Kestrel Rigging (example)', ref: 'Job 41870', req: '2026-12-18', po: '', valid: 30, margin: 35, round: 1, ccy: 'USD', rate: 17.45, buf: 2,
+    parts: [
+      { pn: '300-01001-0001', rev: 'NC', desc: 'Turnbuckle eye, 15 x 117, 22.2mm pin, M25x2, 62.5mm stroke', qtys: '2', finish: 'Polished', dispatch: '2026-12-16', drawing: '',
+        mat: { name: 'Ti 6Al-4V', matSize: 'ø45mm', partSize: 'ø42mm', ccy: 'USD', per1ft: 0, freight: 0, per1mm: 0.8, mmPerPart: 160 }, coat: 0, extras: 12,
+        ops: [op('PRO', 0, 0), op('Mat-S', 0, 3), op('L-TM', 2.5, 38), op('M-5A', 1.5, 22), op('FINIS', 0, 12), op('INSP', 0.5, 6)] },
+      { pn: '300-02040-0002', rev: 'NC', desc: 'Double jaw toggle insert, 95.3mm pin, 109.4mm OD', qtys: '1', finish: 'See drawing', dispatch: '2026-12-16', drawing: '',
+        mat: { name: '17-4PH', matSize: 'ø115mm', partSize: 'ø109.4mm', ccy: 'ZAR', per1ft: 2400, freight: 8, per1mm: 0, mmPerPart: 70 }, coat: 0, extras: 0,
+        ops: [op('PRO', 0, 0), op('SAW', 0.25, 6), op('L-CNC', 1.5, 45), op('HT-01', 0, 0, { htId: '17-4-h900' }), op('FINIS', 0, 10), op('INSP', 0.25, 8)] },
+      { pn: '027-90001-3', rev: '3', desc: 'Sensor mount plate', qtys: '20, 50', finish: 'Anodise', dispatch: '', drawing: '',
+        mat: { name: '6082-T6 plate', matSize: '20 x 100', partSize: '18 x 95 x 60', ccy: 'ZAR', per1ft: 310, freight: 8, per1mm: 0, mmPerPart: 64 }, coat: 0, extras: 0,
+        ops: [op('PRO', 0, 0), op('SAW', 0.25, 1.5), op('M-3A', 1, 9), op('M-4A', 0.75, 4), op('ANOD', 0, 0, { cost: 1800, per: 'batch' }), op('FINIS', 0, 3), op('INSP', 0.25, 2)] }
+    ]
+  };
+}
+var S = example();
+try { var saved = localStorage.getItem('onePageQuote.v1'); if (saved) S = JSON.parse(saved); } catch (e) {}
+var OPEN = -1; /* part whose routing drawer is open */
+
+/* ---------- money and units ---------- */
+function n(v) { var x = parseFloat(v); return isFinite(x) ? x : 0; }
+function R(v) { return 'R ' + n(v).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function C(v, ccy) { return ccy + ' ' + n(v).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function qtysOf(p) { return String(p.qtys || '').split(/[,;\s]+/).map(function (x) { return Math.round(n(x)); }).filter(function (x) { return x > 0; }); }
+function rateOf(ccy) { return ccy === S.ccy && ccy !== 'ZAR' ? n(S.rate) || RATES[ccy] || 0 : RATES[ccy] || 0; }
+function toZar(v, ccy) { return ccy === 'ZAR' ? n(v) : n(v) * rateOf(ccy); }
+/* forex as in the current builder: customer price = rand / (rate x (1 - buffer)) */
+function fxOn() { return S.ccy !== 'ZAR' && n(S.rate) > 0; }
+function toQuote(zar) { return fxOn() ? zar / (n(S.rate) * (1 - n(S.buf) / 100)) : zar; }
+function qMoney(zar) { return fxOn() ? C(toQuote(zar), S.ccy) : R(zar); }
+
+/* ---------- material calc (the spreadsheet's MATERIAL CALC block) ---------- */
+function matCalc(p) {
+  var m = p.mat, incl = n(m.per1ft) * (1 + n(m.freight) / 100), per1m = incl / MM_PER_FT * 1000;
+  var per1mm = n(m.per1mm) > 0 ? n(m.per1mm) : per1m / 1000;
+  var costCcy = per1mm * n(m.mmPerPart);
+  return { incl: incl, per1m: n(m.per1mm) > 0 ? per1mm * 1000 : per1m, per1mm: per1mm, cost: costCcy, costZar: toZar(costCcy, m.ccy), typed: n(m.per1mm) > 0 };
+}
+
+/* ---------- routing logic (as in the current builder) ---------- */
+function noSetup(o) { var m = mach(o.mc) || {}; return o.kind === 'outside' || o.kind === 'ht' || m.kind === 'outside' || m.kind === 'ht' || /^(PRO|DES0|Data1|Mat-S|GEN-S|MED-S|HT)/.test(o.mc); }
+function htOf(id) { for (var i = 0; i < HT.length; i++) if (HT[i].id === id) return HT[i]; return null; }
+function htCycle(o) { var p = htOf(o.htId); return p ? Math.round(((p.tempC - 20) / p.rampCph + p.holdH + p.coolH) * 100) / 100 : 0; }
+function htLoads(o, q) { return Math.max(1, Math.ceil(q / Math.max(1, n(o.loadQty) || 25))); }
+function routeCost(p, q) {
+  var su = 0, run = 0, out = 0, ht = 0, hSet = 0, minRun = 0;
+  p.ops.forEach(function (o) {
+    if (o.kind === 'ht') ht += htLoads(o, q) * (htCycle(o) + n(o.handling)) * n(o.rate) / q;
+    else if (o.kind === 'outside') out += o.per === 'batch' ? n(o.cost) / q : n(o.cost);
+    else {
+      if (!noSetup(o)) { su += n(o.setupH) * n(o.rate); hSet += n(o.setupH); }
+      run += n(o.runMin) / 60 * n(o.rate); minRun += n(o.runMin);
+    }
+  });
+  return { setup: su / q, run: run, out: out, ht: ht, hSet: hSet, minRun: minRun };
+}
+function priceOf(p, q) {
+  var r = routeCost(p, q), mc = matCalc(p), coat = toZar(p.coat, p.mat.ccy), extras = toZar(p.extras, p.mat.ccy);
+  var cost = r.setup + r.run + r.out + r.ht + mc.costZar + coat + extras;
+  var m = Math.min(90, Math.max(0, n(S.margin))), price = cost / (1 - m / 100), st = n(S.round);
+  if (st > 0) price = Math.ceil(price / st - 1e-9) * st;
+  return { q: q, cost: cost, price: price, total: price * q, r: r, mat: mc.costZar, coat: coat, extras: extras };
+}
+function partWarnings(p) {
+  var w = [];
+  if (!p.pn) w.push('part number');
+  if (!qtysOf(p).length) w.push('quantity');
+  if (!(matCalc(p).cost > 0)) w.push('material cost');
+  if (!p.ops.some(function (o) { return !noSetup(o) && (n(o.setupH) > 0 || n(o.runMin) > 0) && /lathe|mill|wire/.test((mach(o.mc) || {}).kind); })) w.push('a machining step in the routing');
+  if (!p.dispatch) w.push('promised dispatch date');
+  return w;
+}
+
+/* ---------- rendering ---------- */
+function setHeader() {
+  ['cust', 'ref', 'req', 'po', 'valid', 'margin', 'round', 'rate', 'buf'].forEach(function (k) { var e = document.getElementById(k); if (document.activeElement !== e) e.value = S[k] == null ? '' : S[k]; });
+  var sel = document.getElementById('ccy');
+  sel.innerHTML = Object.keys(RATES).map(function (c) { return '<option' + (c === S.ccy ? ' selected' : '') + '>' + c + '</option>'; }).join('');
+  document.getElementById('rate').disabled = S.ccy === 'ZAR';
+  document.getElementById('buf').disabled = S.ccy === 'ZAR';
+  document.getElementById('qid').textContent = S.id || 'Q-DRAFT';
+  fxNote();
+}
+function fxNote() {
+  document.getElementById('fxnote').innerHTML = fxOn()
+    ? 'Customer prices in <b>' + esc(S.ccy) + '</b> at R ' + n(S.rate).toFixed(4) + ' less a ' + n(S.buf) + '% buffer = R ' + (n(S.rate) * (1 - n(S.buf) / 100)).toFixed(4) + ' per ' + esc(S.ccy) + '. The rate is kept with the quote, so a later rate change does not move this quotation.'
+    : 'Quoting in rand. Pick another currency for an international client; costs stay in rand.';
+}
+function field(i, k, label, val, type, extra) {
+  return '<label class="f' + (extra && extra.wide ? ' wide' : '') + '"><span>' + label + '</span><input data-p="' + i + '" data-k="' + k + '"' + (type ? ' type="' + type + '"' : '') + (type === 'number' ? ' step="any" min="0"' : '') + ' value="' + esc(val) + '"' + (extra && extra.ph ? ' placeholder="' + esc(extra.ph) + '"' : '') + '></label>';
+}
+function outCell(label, id) { return '<div class="f"><span>' + label + '</span><div class="out" id="' + id + '">–</div></div>'; }
+function partHtml(p, i) {
+  var m = p.mat;
+  return '<article class="part" id="part' + i + '">' +
+    '<div class="ph"><span class="no">' + (i + 1) + '</span><b style="font-family:var(--mono)">' + esc(p.pn || 'New part') + '</b><span class="note" id="pw' + i + '"></span><span class="spacer"></span>' +
+    '<button class="btn small" data-act="route" data-p="' + i + '" type="button">Routing ▸</button><button class="btn link" data-act="del" data-p="' + i + '" type="button" aria-label="Remove part ' + (i + 1) + '">Remove</button></div>' +
+    '<div class="sec"><div class="fields">' +
+      field(i, 'pn', 'Part number', p.pn) + field(i, 'rev', 'Rev', p.rev) +
+      field(i, 'desc', 'Part name / description', p.desc, '', { wide: true }) +
+      field(i, 'qtys', 'Quantity (several: 20, 50)', p.qtys) + field(i, 'finish', 'Finish', p.finish, '', { ph: 'Polished, See drawing…' }) +
+    '</div>' +
+    '<div class="drop"><span class="note">Drawing:</span><input type="file" accept="application/pdf" data-p="' + i + '" data-k="drawing" aria-label="Attach drawing PDF for part ' + (i + 1) + '"><span class="note" id="dw' + i + '">' + (p.drawing ? 'Attached: ' + esc(p.drawing) : 'none attached') + '</span></div></div>' +
+    '<div class="sec"><h3>Material calc</h3><div class="fields">' +
+      field(i, 'mat.name', 'Material', m.name) + field(i, 'mat.matSize', 'Material size', m.matSize) + field(i, 'mat.partSize', 'Part size', m.partSize) +
+      '<label class="f"><span>Bought-in costs in</span><select data-p="' + i + '" data-k="mat.ccy">' + Object.keys(RATES).map(function (c) { return '<option' + (c === m.ccy ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></label>' +
+      field(i, 'mat.per1ft', 'Per 1 ft cost', m.per1ft, 'number') + field(i, 'mat.freight', 'Freight %', m.freight, 'number') + outCell('Incl. freight', 'mi' + i) + outCell('Per 1 m', 'mm' + i) +
+      field(i, 'mat.per1mm', 'Per 1 mm (overrides)', m.per1mm || '', 'number', { ph: 'from per 1 ft' }) + field(i, 'mat.mmPerPart', 'mm per part', m.mmPerPart, 'number') + outCell('Material cost / part', 'mc' + i) +
+    '</div></div>' +
+    '<div class="sec"><h3>Extras per part</h3><div class="fields">' +
+      field(i, 'coat', 'Coatings', p.coat, 'number') + field(i, 'extras', 'Unit tools, jigs, extras', p.extras, 'number') +
+      '<div class="f wide"><span>Routing</span><div class="routebar"><span class="routesum" id="rs' + i + '"></span><button class="btn small" data-act="route" data-p="' + i + '" type="button">Open routing</button></div></div>' +
+    '</div><p class="note" style="margin:0">Coatings and extras are in the bought-in currency above. Outside finishes can also go in the routing as an outside step.</p></div>' +
+    '<div class="sec"><h3>Price</h3><div class="tablewrap"><table><thead><tr><th class="n">Qty</th><th class="n">Cost / part</th><th class="n">Price / part</th><th class="n">Total</th><th class="n">Margin</th></tr></thead><tbody id="pt' + i + '"></tbody></table></div>' +
+    '<div class="fields">' + field(i, 'dispatch', 'Promised dispatch date', p.dispatch, 'date') + '</div></div>' +
+  '</article>';
+}
+function renderParts() {
+  document.getElementById('parts').innerHTML = S.parts.map(partHtml).join('') || '<p class="note">No parts yet. Add one or paste the client\'s list.</p>';
+  S.parts.forEach(function (p, i) { updatePart(i); });
+  updateTotals();
+}
+function updatePart(i) {
+  var p = S.parts[i], mc = matCalc(p), cc = p.mat.ccy, sym = cc === 'ZAR' ? 'R ' : cc + ' ';
+  var put = function (id, t) { var e = document.getElementById(id); if (e) e.textContent = t; };
+  put('mi' + i, sym + mc.incl.toFixed(2)); put('mm' + i, sym + mc.per1m.toFixed(2)); put('mc' + i, sym + mc.cost.toFixed(2) + (cc !== 'ZAR' ? ' = ' + R(mc.costZar) : ''));
+  var r = routeCost(p, qtysOf(p)[0] || 1);
+  put('rs' + i, p.ops.length + ' steps · ' + r.hSet.toFixed(2) + ' h set-up · ' + r.minRun.toFixed(1) + ' min/part' + (p.ops.some(function (o) { return o.kind === 'outside'; }) ? ' · outside work' : '') + (p.ops.some(function (o) { return o.kind === 'ht'; }) ? ' · heat treatment' : ''));
+  var rows = qtysOf(p).map(function (q) {
+    var c = priceOf(p, q), mg = c.price > 0 ? (c.price - c.cost) / c.price * 100 : 0;
+    return '<tr><td class="n">' + q + '</td><td class="n">' + R(c.cost) + '</td><td class="n"><b>' + qMoney(c.price) + '</b>' + (fxOn() ? '<br><span class="note">' + R(c.price) + '</span>' : '') + '</td><td class="n">' + qMoney(c.total) + '</td><td class="n">' + mg.toFixed(1) + '%</td></tr>';
+  });
+  var tb = document.getElementById('pt' + i); if (tb) tb.innerHTML = rows.join('') || '<tr><td colspan="5" class="note">Enter a quantity.</td></tr>';
+  var w = partWarnings(p), pw = document.getElementById('pw' + i);
+  if (pw) { pw.className = w.length ? 'note warn' : 'note good'; pw.textContent = w.length ? 'Still needs: ' + w.join(', ') : 'Ready to quote'; }
+}
+function updateTotals() {
+  var ready = S.parts.filter(function (p) { return !partWarnings(p).length; }).length;
+  document.getElementById('partsum').textContent = S.parts.length + ' part' + (S.parts.length === 1 ? '' : 's') + ' · ' + ready + ' ready';
+  renderDoc();
+}
+function addDays(d, k) { var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10); }
+function renderDoc() {
+  var today = new Date().toISOString().slice(0, 10), multi = S.parts.some(function (p) { return qtysOf(p).length > 1; }), total = 0, all = true;
+  var body = S.parts.map(function (p) {
+    var qs = qtysOf(p); if (qs.length !== 1) all = false;
+    return qs.map(function (q, k) {
+      var c = priceOf(p, q); if (qs.length === 1) total += c.total;
+      return '<tr><td>' + (k ? '' : esc(p.pn)) + '</td><td>' + (k ? '' : esc(p.rev)) + '</td><td class="n">' + q + '</td><td>' + (k ? '' : esc(p.desc)) + '</td><td>' + (k ? '' : esc(p.finish)) + '</td><td class="n">' + qMoney(c.price) + '</td><td class="n">' + qMoney(c.total) + '</td><td>' + (k ? '' : esc(p.dispatch || '–')) + '</td></tr>';
+    }).join('');
+  }).join('');
+  document.getElementById('doc').innerHTML =
+    '<div style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline"><h2 id="h-doc">Customer quotation</h2><span class="note">What the client receives — same columns as their enquiry.</span></div>' +
+    '<div class="meta"><div><b>Customer</b>' + esc(S.cust || '–') + '</div><div><b>Your ref</b>' + esc(S.ref || '–') + '</div><div><b>Required date</b>' + esc(S.req || '–') + '</div><div><b>Quotation</b>' + esc(S.id || 'DRAFT') + ' · ' + today + '</div><div><b>Valid until</b>' + addDays(today, Math.max(1, n(S.valid))) + '</div><div><b>Currency</b>' + esc(S.ccy) + (S.po ? '</div><div><b>Your PO</b>' + esc(S.po) : '') + '</div></div>' +
+    '<div class="tablewrap"><table><thead><tr><th>Part #</th><th>Rev</th><th class="n">Qty</th><th>Description</th><th>Finish</th><th class="n">Unit price</th><th class="n">Total price</th><th>Promised dispatch</th></tr></thead><tbody>' + (body || '<tr><td colspan="8" class="note">No parts yet.</td></tr>') + '</tbody></table></div>' +
+    (all && S.parts.length > 1 ? '<p style="margin:0;text-align:right"><b>Order total: ' + qMoney(total) + '</b></p>' : '') +
+    '<p class="note" style="margin:0">Prices exclude VAT.' + (fxOn() ? ' Prices in ' + esc(S.ccy) + '.' : '') + (multi ? ' Prices are shown for each quantity requested.' : '') + '</p>';
+}
+
+/* ---------- routing drawer ---------- */
+function machOptions(sel) {
+  return KINDS.map(function (k) {
+    var ms = MACH.filter(function (m) { return m.kind === k[0]; });
+    return ms.length ? '<optgroup label="' + k[1] + '">' + ms.map(function (m) { return '<option value="' + m.code + '"' + (m.code === sel ? ' selected' : '') + '>' + m.code + ' · ' + esc(m.desc) + '</option>'; }).join('') + '</optgroup>' : '';
+  }).join('');
+}
+function opRow(o, j) {
+  var ns = noSetup(o), cells;
+  if (o.kind === 'outside') cells = '<td colspan="2"><div class="mini"><input type="number" step="any" min="0" data-o="' + j + '" data-k="cost" value="' + esc(o.cost) + '" aria-label="Outside cost" style="width:8em"><select data-o="' + j + '" data-k="per" aria-label="Cost basis"><option value="part"' + (o.per === 'part' ? ' selected' : '') + '>per part</option><option value="batch"' + (o.per === 'batch' ? ' selected' : '') + '>per batch</option></select></div></td><td><input data-o="' + j + '" data-k="supplier" value="' + esc(o.supplier) + '" aria-label="Supplier"></td>';
+  else if (o.kind === 'ht') cells = '<td colspan="2"><select data-o="' + j + '" data-k="htId" aria-label="Procedure"><option value="">Choose procedure…</option>' + HT.map(function (h) { return '<option value="' + h.id + '"' + (h.id === o.htId ? ' selected' : '') + '>' + esc(h.name) + '</option>'; }).join('') + '</select><div class="noset">cycle ' + htCycle(o).toFixed(2) + ' h per load</div></td><td><div class="mini"><input type="number" step="1" min="1" data-o="' + j + '" data-k="loadQty" value="' + esc(o.loadQty) + '" aria-label="Parts per load" title="Parts per load" style="width:5em"><input type="number" step="any" min="0" data-o="' + j + '" data-k="rate" value="' + esc(o.rate) + '" aria-label="Rate R per hour" title="Rate R/h" style="width:6em"></div><div class="noset">parts/load · R/h</div></td>';
+  else cells = '<td>' + (ns ? '<span class="noset">no set-up</span>' : '<input type="number" step="any" min="0" data-o="' + j + '" data-k="setupH" value="' + esc(o.setupH) + '" aria-label="Set-up hours">') + '</td><td><input type="number" step="any" min="0" data-o="' + j + '" data-k="runMin" value="' + esc(o.runMin) + '" aria-label="Run minutes per part"></td><td><input type="number" step="any" min="0" data-o="' + j + '" data-k="rate" value="' + esc(o.rate) + '" aria-label="Rate R per hour"></td>';
+  return '<tr' + (o.kind ? ' class="extra"' : '') + '><td class="opn">OP' + (j + 1) * 10 + '</td><td><select data-o="' + j + '" data-k="mc" aria-label="Machine">' + machOptions(o.mc) + '</select></td><td><input data-o="' + j + '" data-k="name" value="' + esc(o.name) + '" aria-label="Operation name"></td>' + cells +
+    '<td><div class="mini"><button class="btn" type="button" data-oa="up" data-o="' + j + '" aria-label="Move up">↑</button><button class="btn" type="button" data-oa="down" data-o="' + j + '" aria-label="Move down">↓</button><button class="btn" type="button" data-oa="del" data-o="' + j + '" aria-label="Remove step">✕</button></div></td></tr>';
+}
+function renderDrawer() {
+  var p = S.parts[OPEN]; if (!p) return closeDrawer();
+  var qs = qtysOf(p), q = qs[0] || 1, r = routeCost(p, q);
+  document.getElementById('dbox').innerHTML =
+    '<div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline"><h2 id="dTitle">Routing · ' + esc(p.pn || 'part ' + (OPEN + 1)) + '</h2><span class="note">' + esc(p.desc) + '</span><span class="spacer"></span><button class="btn primary" type="button" data-oa="close">Done</button></div>' +
+    '<p class="note" style="margin:0">Steps run in order and renumber themselves. Programming, material, heat treatment and outside work carry no set-up. Heat treatment is costed per furnace load; outside work per part or per batch.</p>' +
+    '<div class="tablewrap"><table class="ops"><thead><tr><th>Op</th><th>Machine / work centre</th><th>Operation</th><th>Set-up h</th><th>Run min / part</th><th>Rate R/h · supplier</th><th></th></tr></thead><tbody>' + p.ops.map(opRow).join('') + '</tbody></table></div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><label class="f" style="min-width:min(320px,100%)"><span>Add a step</span><select id="addOp"><option value="">Choose a machine or process…</option>' + machOptions('') + '</select></label></div>' +
+    '<div class="tablewrap"><table><thead><tr><th class="n">Qty</th><th class="n">Set-up / part</th><th class="n">Run / part</th><th class="n">Heat treat / part</th><th class="n">Outside / part</th><th class="n">Routing / part</th></tr></thead><tbody>' +
+      (qs.length ? qs : [1]).map(function (k) { var c = routeCost(p, k); return '<tr><td class="n">' + k + '</td><td class="n">' + R(c.setup) + '</td><td class="n">' + R(c.run) + '</td><td class="n">' + R(c.ht) + '</td><td class="n">' + R(c.out) + '</td><td class="n"><b>' + R(c.setup + c.run + c.ht + c.out) + '</b></td></tr>'; }).join('') +
+    '</tbody></table></div><p class="note" style="margin:0">Totals: ' + r.hSet.toFixed(2) + ' h set-up, ' + r.minRun.toFixed(1) + ' min run per part.</p>';
+}
+function openDrawer(i) { OPEN = i; renderDrawer(); document.getElementById('drawer').hidden = false; var b = document.querySelector('#dbox [data-oa="close"]'); if (b) b.focus(); }
+function closeDrawer() { var was = OPEN; OPEN = -1; document.getElementById('drawer').hidden = true; if (was >= 0) { updatePart(was); updateTotals(); var b = document.querySelector('#part' + was + ' [data-act="route"]'); if (b) b.focus(); } }
+
+/* ---------- paste from an email ---------- */
+var PASTED = [];
+function parsePaste(t) {
+  var lines = String(t || '').split(/\r?\n/).map(function (l) { return l.replace(/\s+$/, ''); }).filter(Boolean), out = [];
+  if (!lines.length) return out;
+  if (lines[0].indexOf('\t') > -1) {
+    var head = lines[0].split('\t').map(function (h) { return h.trim().toLowerCase(); }), col = {};
+    head.forEach(function (h, k) { if (/^part/.test(h) && !/desc/.test(h) && col.pn == null) col.pn = k; else if (/^rev/.test(h)) col.rev = k; else if (/^q(ty|uantity)/.test(h)) col.qty = k; else if (/desc/.test(h)) col.desc = k; else if (/finish/.test(h)) col.finish = k; else if (/material/.test(h)) col.mat = k; });
+    var hasHead = col.qty != null || col.desc != null;
+    (hasHead ? lines.slice(1) : lines).forEach(function (l) {
+      var c = l.split('\t').map(function (x) { return x.trim(); }); if (!c.join('')) return;
+      out.push({ pn: col.pn != null ? c[col.pn] || '' : '', rev: col.rev != null ? c[col.rev] || '' : '', qtys: col.qty != null ? c[col.qty] || '' : '', desc: col.desc != null ? c[col.desc] || '' : '', finish: col.finish != null ? c[col.finish] || '' : '', mat: col.mat != null ? c[col.mat] || '' : '' });
+    });
+    return out;
+  }
+  lines.forEach(function (l) {
+    var m = /^\s*(\S+)\s+(.*?)\s+x\s*(\d+)\s*$/i.exec(l);
+    if (m) { var pr = /^(.+)-(\d{1,3})$/.exec(m[1]); out.push({ pn: pr ? pr[1] : m[1], rev: pr ? pr[2] : '', qtys: m[3], desc: m[2], finish: '', mat: '' }); }
+  });
+  return out;
+}
+function showPastePreview() {
+  PASTED = parsePaste(document.getElementById('pasteText').value);
+  var b = document.getElementById('bPasteAdd'); b.disabled = !PASTED.length; b.textContent = PASTED.length ? 'Add ' + PASTED.length + ' part' + (PASTED.length === 1 ? '' : 's') : 'Add these parts';
+  document.getElementById('pastePrev').innerHTML = PASTED.length ? '<div class="tablewrap"><table><thead><tr><th>Part #</th><th>Rev</th><th class="n">Qty</th><th>Description</th><th>Finish</th><th>Material</th></tr></thead><tbody>' + PASTED.map(function (r) { return '<tr><td>' + esc(r.pn) + '</td><td>' + esc(r.rev) + '</td><td class="n">' + esc(r.qtys) + '</td><td>' + esc(r.desc) + '</td><td>' + esc(r.finish) + '</td><td>' + esc(r.mat) + '</td></tr>'; }).join('') + '</tbody></table></div>' : (document.getElementById('pasteText').value.trim() ? '<p class="note warn" style="margin:0">Nothing recognised. Copy the table with its header row, or use one line per part ending in "x quantity".</p>' : '');
+}
+function newPart(r) {
+  r = r || {};
+  return { pn: r.pn || '', rev: r.rev || '', desc: r.desc || '', qtys: r.qtys || '', finish: r.finish || '', dispatch: '', drawing: '', mat: { name: r.mat || '', matSize: '', partSize: '', ccy: 'ZAR', per1ft: 0, freight: 0, per1mm: 0, mmPerPart: 0 }, coat: 0, extras: 0, ops: startRouting() };
+}
+
+/* ---------- events ---------- */
+function setPath(obj, path, v) { var ks = path.split('.'); var o = obj; for (var i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks[ks.length - 1]] = v; }
+var NUMK = /^(valid|margin|round|rate|buf|coat|extras|mat\.(per1ft|freight|per1mm|mmPerPart)|setupH|runMin|cost|loadQty|handling)$/;
+document.addEventListener('input', function (e) {
+  var t = e.target, k = t.getAttribute('data-k'); if (!k) return;
+  var v = NUMK.test(k) ? (t.value === '' ? 0 : n(t.value)) : t.value;
+  if (t.hasAttribute('data-o')) { var o = S.parts[OPEN].ops[+t.getAttribute('data-o')]; o[k] = v; if (NUMK.test(k)) updateDrawerTotals(); return; }
+  if (t.hasAttribute('data-p')) { if (k === 'drawing') return; setPath(S.parts[+t.getAttribute('data-p')], k, v); updatePart(+t.getAttribute('data-p')); if (k === 'pn') { var h = document.querySelector('#part' + t.getAttribute('data-p') + ' .ph b'); if (h) h.textContent = v || 'New part'; } updateTotals(); return; }
+  if (t.id === 'pasteText') return showPastePreview();
+  S[k] = v; if (k === 'ccy') { S.rate = RATES[v] || 0; setHeader(); } else fxNote();
+  S.parts.forEach(function (p, i) { updatePart(i); }); updateTotals();
+});
+document.addEventListener('change', function (e) {
+  var t = e.target, k = t.getAttribute('data-k');
+  if (k === 'drawing') { var f = t.files && t.files[0]; var i = +t.getAttribute('data-p'); S.parts[i].drawing = f ? f.name : ''; document.getElementById('dw' + i).textContent = f ? 'Attached: ' + f.name : 'none attached'; return; }
+  if (t.hasAttribute('data-o') && (k === 'mc' || k === 'htId' || k === 'per')) {
+    var o = S.parts[OPEN].ops[+t.getAttribute('data-o')];
+    if (k === 'mc') { var m = mach(t.value) || {}; var fresh = op(t.value); Object.assign(o, { mc: t.value, name: m.desc || t.value, kind: fresh.kind, rate: fresh.rate, supplier: fresh.supplier }); }
+    renderDrawer(); return;
+  }
+  if (t.id === 'addOp' && t.value) { var p = S.parts[OPEN], ins = p.ops.length; for (var j = p.ops.length - 1; j >= 0; j--) if (/^(FINIS|INSP|CMM)$/.test(p.ops[j].mc)) ins = j; p.ops.splice(ins, 0, op(t.value)); renderDrawer(); }
+});
+function updateDrawerTotals() { var p = S.parts[OPEN]; if (!p) return; var keep = document.activeElement && document.activeElement.getAttribute('data-o'), kk = document.activeElement && document.activeElement.getAttribute('data-k'); renderDrawer(); if (keep != null) { var el = document.querySelector('#dbox [data-o="' + keep + '"][data-k="' + kk + '"]'); if (el) { el.focus(); var L = el.value.length; try { el.setSelectionRange(L, L); } catch (x) {} } } }
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  var act = b.getAttribute('data-act'), oa = b.getAttribute('data-oa');
+  if (act === 'route') return openDrawer(+b.getAttribute('data-p'));
+  if (act === 'del') { S.parts.splice(+b.getAttribute('data-p'), 1); renderParts(); return; }
+  if (oa === 'close') return closeDrawer();
+  if (oa) { var L = S.parts[OPEN].ops, j = +b.getAttribute('data-o'); if (oa === 'del') L.splice(j, 1); if (oa === 'up' && j > 0) L.splice(j - 1, 0, L.splice(j, 1)[0]); if (oa === 'down' && j < L.length - 1) L.splice(j + 1, 0, L.splice(j, 1)[0]); renderDrawer(); return; }
+  if (b.id === 'bAdd') { S.parts.push(newPart()); renderParts(); var last = document.getElementById('part' + (S.parts.length - 1)); if (last) { last.scrollIntoView({ block: 'start' }); var f = last.querySelector('input'); if (f) f.focus(); } return; }
+  if (b.id === 'bPaste') { document.getElementById('paste').hidden = false; document.getElementById('pasteText').focus(); return; }
+  if (b.id === 'bPasteClose') { document.getElementById('paste').hidden = true; return; }
+  if (b.id === 'bPasteAdd') { PASTED.forEach(function (r) { S.parts.push(newPart(r)); }); document.getElementById('pasteText').value = ''; showPastePreview(); document.getElementById('paste').hidden = true; renderParts(); toast(PASTED.length + ' parts added — fill in material and routing'); return; }
+  if (b.id === 'bPreview') { document.getElementById('doc').scrollIntoView({ block: 'start' }); return; }
+  if (b.id === 'bSave') { try { localStorage.setItem('onePageQuote.v1', JSON.stringify(S)); toast('Saved on this device (prototype only)'); } catch (x) { toast('This browser blocks saving; nothing was stored'); } return; }
+});
+document.getElementById('drawer').addEventListener('click', function (e) { if (e.target === this) closeDrawer(); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && OPEN >= 0) closeDrawer(); });
+function toast(t) { var d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 2600); }
+
+setHeader();
+renderParts();
+</script>
