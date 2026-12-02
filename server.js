@@ -116,6 +116,8 @@ function readAll() {
   return CACHE.ev;
 }
 // ---- part history catalogue (catalog.js) + daily backups --------------------------------------------
+var QSTOCK = require('./quotestock.js'), // Stock-System inventory reads for quoting (read-only API, key kept on this server)
+  QMAT = require('./quotemat.js'); // exact-decimal material pricing for quotes (material markup rule)
 var CAT = require('./catalog.js'),
   CATFILE = process.env.JOBCATALOG || path.join(DIR, 'catalog.db'),
   BACKUPS = process.env.JOBBACKUP || path.join(DIR, 'backups'),
@@ -5980,6 +5982,8 @@ var server = http.createServer(function (req, res) {
     var wd = cookieDid(req);
     if (wd) LASTW[wd] = Date.now();
   }
+  if (url.indexOf('/api/quote-stock/') === 0)
+    return QSTOCK.route(req, res, url, q, { send: send, canView: isMonQA, quotes: qAll });
   if (url.indexOf('/api/quote-model') === 0) {
     if (!isQuote(req)) return send(res, 403, JSON.stringify({ ok: false, err: 'Quoting stations only.' }));
     if (QM(req, res, url)) return;
@@ -8854,15 +8858,39 @@ var server = http.createServer(function (req, res) {
         });
         id = 'Q-' + yr + '-' + ('000' + (mx + 1)).slice(-4);
       }
+      var prevQ = qa2[id] || null;
+      if (b.base != null) {
+        // the one-page builder sends the version it opened: refuse to overwrite someone else's later save
+        if (prevQ && String(b.base) !== String(prevQ.saved || ''))
+          return send(
+            res,
+            409,
+            JSON.stringify({
+              ok: false,
+              code: 'CHANGED',
+              err: 'Someone saved this quote after you opened it. Reload it to see their changes, then make yours again.'
+            })
+          );
+        delete b.base;
+      }
       b.id = id;
       b.saved = new Date().toISOString();
       b.by = devName(req);
+      try {
+        QMAT.applyToRecord(b, prevQ, b.by || 'station', b.saved); // stock material values worked out here, exactly, not taken from the browser
+      } catch (e) {
+        return send(
+          res,
+          400,
+          JSON.stringify({ ok: false, err: 'Material values could not be worked out: ' + e.message })
+        );
+      }
       try {
         fs.appendFileSync(QFILE, JSON.stringify(b) + '\n');
       } catch (e) {
         return send(res, 500, JSON.stringify({ ok: false, err: 'Could not save the quote.' }));
       }
-      send(res, 200, JSON.stringify({ ok: true, id: id }));
+      send(res, 200, JSON.stringify({ ok: true, id: id, saved: b.saved }));
     });
   }
   /* HAND-OFF: the server is the USB stick. A programmer opens /handoff?pcc=... and saves the PCC's drawing, ballooned drawing and customer model(s) into a folder. When they confirm, the model files leave the server (moved to library/_delivered, purged after 30 days); the programmer's own part library is now the keeper. */
@@ -10421,7 +10449,8 @@ if (require.main === module) {
   setInterval(ratesTick, 6 * 3600 * 1000).unref();
 }
 if (require.main === module)
-  server.listen(PORT, function () {
+  server.listen({ port: PORT, host: process.env.JOB_HOST || undefined }, function () {
+    // JOB_HOST (optional) limits the listener, e.g. 127.0.0.1 for a private test copy; unset = all interfaces as before
     console.log('Job tracker started. PID ' + process.pid);
     console.log('Serving folder : ' + DIR);
     console.log('Page version   : ' + pageVer());

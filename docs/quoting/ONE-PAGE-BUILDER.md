@@ -28,7 +28,7 @@ Tested in `tests/quote-one.test.js`: pricing, material calc, forex, heat treatme
 
 ## Still open
 
-- Materials: link to the Stock-System (Nicolas to decide how).
+- Materials: the Stock-System link (Stage Q1) is built — see [STOCK-LINK.md](STOCK-LINK.md). New parts start with material **From stock** (own markup); **Enter by hand** keeps the calculation described above. Sent/accepted/rejected quotes are now read-only until moved back to draft, and stale saves are refused.
 - Backend: the server still stores whatever the browser sends, has no edit-conflict check, keeps no frozen copy of what was sent, and the 200 KB limit applies (audit findings F2, F4, F6, F9). That redesign comes next.
 - A part asked in several quantities has no single order quantity until it is accepted, so the board shows 0 for it and release uses the first quantity.
 - Release to floor still keeps only machining and heat-treat steps (audit F1).

@@ -10,40 +10,48 @@
     <title>Quote</title>
     <style>
       :root {
-        --bg: #f3f5f7;
-        --sheet: #ffffff;
-        --ink: #17212b;
-        --muted: #5b6876;
-        --line: #d6dde4;
+        --bg: #ebe6de; /* muted warm ground */
+        --sheet: #fbf9f6;
+        --ink: #1f1d1a;
+        --muted: #6a6257;
+        --line: #ddd5c9;
+        --frame: #c4b49c; /* subtle muted border around each section */
         --input: #e6f0fa;
         --input-line: #a9c3dc;
         --accent: #1f5f99;
         --accent-ink: #ffffff;
-        --calc: #f0f3f6;
+        --calc: #f3efe8;
         --good: #1d7a46;
         --warn: #a35a00;
         --bad: #b3261e;
-        --chip: #e3ebf3;
+        --chip: #e7e0d4;
+        --route-bg: #dcecdf; /* Routing button: soft green */
+        --route-line: #7fb08e;
+        --route-ink: #1d5732;
         --display: 'Arial Narrow', 'Segoe UI Semibold', Arial, sans-serif;
         --body: 'Segoe UI', Arial, sans-serif;
         --mono: Consolas, 'Courier New', monospace;
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --bg: #11161c;
-          --sheet: #182029;
-          --ink: #e6ecf2;
-          --muted: #9aa8b6;
-          --line: #2b3742;
+          --bg: #1b1814;
+          --sheet: #231f1a;
+          --ink: #ece6dd;
+          --muted: #a89e90;
+          --line: #3a332a;
+          --frame: #5c503f;
           --input: #1d2d3e;
           --input-line: #3c5a78;
           --accent: #6aa9e6;
           --accent-ink: #0d1620;
-          --calc: #1c252f;
+          --calc: #2a251f;
           --good: #5fc68b;
           --warn: #f0a548;
           --bad: #f2867f;
-          --chip: #223140;
+          --chip: #342d25;
+          --route-bg: #1f3527;
+          --route-line: #3f7d55;
+          --route-ink: #c3e8cf;
           color-scheme: dark;
         }
       }
@@ -166,7 +174,8 @@
       }
       .panel {
         background: var(--sheet);
-        border: 1px solid var(--line);
+        border: 1px solid var(--frame);
+        box-shadow: 0 1px 2px rgba(60, 45, 25, 0.06);
         border-radius: 8px;
         padding: 14px 16px;
         display: grid;
@@ -304,18 +313,29 @@
         vertical-align: middle;
       }
       .detail {
-        border: 1px solid var(--accent);
+        border: 1px solid var(--frame);
+        box-shadow: 0 1px 3px rgba(60, 45, 25, 0.08);
         border-radius: 8px;
         background: var(--sheet);
         display: grid;
       }
       .detail .dh {
-        display: flex;
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: 1fr auto 1fr; /* Routing sits in the exact centre */
         gap: 6px 12px;
         align-items: center;
         padding: 9px 14px;
         border-bottom: 1px solid var(--line);
+      }
+      .detail .dh .dl {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        align-items: baseline;
+        min-width: 0;
+      }
+      .detail .dh .dr {
+        justify-self: end;
       }
       .detail .sec {
         padding: 11px 14px;
@@ -333,6 +353,18 @@
         background: rgba(10, 16, 22, 0.45);
         display: flex;
         justify-content: flex-end;
+      }
+      .btn.route {
+        background: var(--route-bg);
+        border-color: var(--route-line);
+        color: var(--route-ink);
+        padding: 6px 22px;
+      }
+      .btn.route:hover {
+        border-color: var(--route-ink);
+      }
+      .drawer .box.narrow {
+        width: min(640px, 100%);
       }
       .drawer .box {
         background: var(--sheet);
@@ -365,7 +397,8 @@
       }
       .doc {
         background: var(--sheet);
-        border: 1px solid var(--line);
+        border: 1px solid var(--frame);
+        box-shadow: 0 1px 2px rgba(60, 45, 25, 0.06);
         border-radius: 8px;
         padding: 18px;
         display: grid;
@@ -419,6 +452,9 @@
     <main class="wrap" id="main">
       <p class="note" id="loading">Loading…</p>
     </main>
+    <div class="drawer" id="edrawer" hidden role="dialog" aria-modal="true" aria-labelledby="eTitle">
+      <div class="box narrow" id="ebox"></div>
+    </div>
     <div class="drawer" id="drawer" hidden role="dialog" aria-modal="true" aria-labelledby="dTitle">
       <div class="box" id="dbox"></div>
     </div>
@@ -595,9 +631,74 @@
         });
         return L;
       }
+      /* stable id for a quote part: survives reordering; links material choices and price enquiries */
+      function newUid() {
+        var s = '';
+        for (var i = 0; i < 4; i++)
+          s += Math.floor((1 + Math.random()) * 0x10000)
+            .toString(16)
+            .slice(1);
+        return 'qp-' + Date.now().toString(36) + '-' + s;
+      }
+      /* material block, version 1. mode 'stock' = picked from Stock-System with its own markup (pricing 'markup-v1');
+         mode 'manual' = the per-ft / per-mm calc on p.mat, priced inside the quote margin as before */
+      function newMaterial(mode) {
+        return {
+          v: 1,
+          mode: mode,
+          piece: null,
+          recorded: null,
+          landed: { unitCost: '', currency: 'ZAR', basis: 'MM', source: '', reason: '' },
+          required: { amount: '', unit: 'MM' },
+          markupPct: '',
+          zeroConfirmed: false
+        };
+      }
+      var UNIT_BASE = { MM: 'MM', M: 'MM', G: 'G', KG: 'G' },
+        UNIT_X = { MM: 1, M: 1000, G: 1, KG: 1000 };
+      /* stock material for display (the server works out the saved values with exact decimals: quotemat.js) */
+      function stockMat(p) {
+        var m = p.material || {},
+          L = m.landed || {},
+          R = m.required || {},
+          o = { ok: false };
+        if (L.unitCost === '' || L.unitCost == null) {
+          o.err = 'NO_COST';
+          return o;
+        }
+        var basis = L.basis === 'M' ? 'MM' : L.basis === 'KG' ? 'G' : L.basis,
+          per = L.basis === 'M' || L.basis === 'KG' ? num(L.unitCost) / 1000 : num(L.unitCost);
+        if (!(num(R.amount) > 0)) {
+          o.err = 'NO_REQUIRED';
+          return o;
+        }
+        if (UNIT_BASE[R.unit] !== basis) {
+          o.err = 'UNIT_MISMATCH';
+          return o;
+        }
+        var req = num(R.amount) * UNIT_X[R.unit],
+          unitZar = per * rateOf(L.currency || 'ZAR'),
+          cost = req * unitZar;
+        o.ok = true;
+        o.basis = basis;
+        o.req = req;
+        o.unitZar = unitZar;
+        o.cost = cost;
+        o.selling = cost * (1 + num(m.markupPct) / 100);
+        o.avail =
+          m.piece && m.piece.onHand && m.piece.onHand.unit === basis && m.piece.onHand.amount != null
+            ? num(m.piece.onHand.amount)
+            : null;
+        return o;
+      }
+      function isStock(p) {
+        return !!(p && p.material && p.material.mode === 'stock');
+      }
       function blankPart(r) {
         r = r || {};
         return {
+          uid: newUid(),
+          material: newMaterial('stock'),
           pn: r.pn || '',
           rev: r.rev || '',
           desc: r.desc || '',
@@ -683,6 +784,12 @@
         np.coat = num(p.coat);
         np.extras = num(p.extras);
         if (top && np.margin == null) np.margin = top.margin;
+        np.uid = p.uid || newUid();
+        /* parts saved before the stock link keep the by-hand material calc and its pricing */
+        if (p.material && p.material.v === 1) {
+          np.material = JSON.parse(JSON.stringify(p.material));
+          delete np.material.computed;
+        } else np.material = { v: 1, mode: 'manual' };
         return np;
       }
       function normQuote(q) {
@@ -781,24 +888,39 @@
       function priceOf(p, q) {
         q = Math.max(1, q || 1);
         var r = routeCost(p, q),
-          mc = matCalc(p),
           ccy = (p.mat && p.mat.ccy) || 'ZAR',
           coat = toZar(p.coat, ccy),
           extras = toZar(p.extras, ccy),
-          cost = r.setup + r.run + r.out + r.ht + mc.costZar + coat + extras,
           mg = Math.min(90, Math.max(0, num(Q.margin))),
-          price = cost / (1 - mg / 100),
-          st = num(Q.round);
+          st = num(Q.round),
+          other = r.setup + r.run + r.out + r.ht + coat + extras,
+          matCost,
+          matSell,
+          price;
+        if (isStock(p)) {
+          /* markup-v1: material carries its own markup; the quote margin applies to the other costs only */
+          var sm = stockMat(p);
+          matCost = sm.ok ? sm.cost : 0;
+          matSell = sm.ok ? sm.selling : 0;
+          price = matSell + other / (1 - mg / 100);
+        } else {
+          matCost = matCalc(p).costZar;
+          matSell = null;
+          price = (other + matCost) / (1 - mg / 100);
+        }
         if (st > 0) price = Math.ceil(price / st - 1e-9) * st;
+        var cost = other + matCost;
         return {
           q: q,
           cost: cost,
           price: price,
           total: price * q,
           r: r,
-          mat: mc.costZar,
+          mat: matCost,
+          matSelling: matSell,
           coat: coat,
-          extras: extras
+          extras: extras,
+          rule: isStock(p) ? 'markup-v1' : 'margin'
         };
       }
       function isMachining(o) {
@@ -809,7 +931,22 @@
         var w = [];
         if (!p.pn) w.push('part number');
         if (!p.qtys.length) w.push('quantity');
-        if (!(matCalc(p).cost > 0)) w.push('material');
+        if (isStock(p)) {
+          var m = p.material,
+            sm = stockMat(p),
+            L = m.landed || {};
+          if (!m.piece && (L.unitCost === '' || L.unitCost == null)) w.push('material');
+          else if (sm.err === 'NO_COST') w.push('material cost (unknown in Stock)');
+          else if (sm.err === 'NO_REQUIRED') w.push('material required per part');
+          else if (sm.err === 'UNIT_MISMATCH') w.push('material amount in the unit Stock prices it in');
+          if (m.recorded && m.recorded.costStatus === 'ZERO' && num(L.unitCost) === 0 && !m.zeroConfirmed)
+            w.push('confirm the zero material cost');
+          if (L.source === 'MANUAL_OVERRIDE' && !String(L.reason || '').trim())
+            w.push('reason for the changed material cost');
+          if (m.markupPct === '' || m.markupPct == null) w.push('material markup %');
+          if (m.piece && m.piece.available === false)
+            w.push('available material (this piece is not available)');
+        } else if (!(matCalc(p).cost > 0)) w.push('material');
         if (!(p.ops || []).some(isMachining)) w.push('machining in the routing');
         if (!p.dispatch) w.push('dispatch date');
         return w;
@@ -837,16 +974,29 @@
           o.showBreaks = p.qtys.length > 1;
           o.margin = Qx.margin;
           o.round = Qx.round;
-          o.qc = { on: false, dims: 0 };
-          o.factors = [];
+          /* parts from the previous builder keep their inspection / factor / override settings as saved (not applied here) */
+          o.qc = p.qc && p.qc.on ? p.qc : { on: false, dims: 0 };
+          o.factors = p.factors || [];
           o.mat = {};
           for (var mk in p.mat) if (mk !== 'fromOld') o.mat[mk] = p.mat[mk];
-          o.mat.mode = 'mm';
-          o.mat.desc = [p.mat.name, p.mat.matSize].filter(Boolean).join(' ');
-          o.mat.costPerMm = Math.round(toZar(mc.per1mm, p.mat.ccy) * 1e6) / 1e6;
-          o.mat.partLen = num(p.mat.mmPerPart);
-          o.mat.allow = 0;
-          o.mat.waste = 0;
+          if (isStock(p)) {
+            /* compatibility for older readers (job pack): description, and a per-part cost only, never an invented per-mm price */
+            var sm = stockMat(p),
+              pc = p.material.piece || {};
+            o.pricing = 'markup-v1';
+            o.mat.mode = 'piece';
+            o.mat.desc = [pc.mid ? 'MID ' + pc.mid : '', pc.description, pc.size].filter(Boolean).join(' · ');
+            o.mat.pieceCost = sm.ok ? Math.round(sm.cost * 1e6) / 1e6 : 0;
+            o.mat.waste = 0;
+          } else {
+            delete o.pricing;
+            o.mat.mode = 'mm';
+            o.mat.desc = [p.mat.name, p.mat.matSize].filter(Boolean).join(' ');
+            o.mat.costPerMm = Math.round(toZar(mc.per1mm, p.mat.ccy) * 1e6) / 1e6;
+            o.mat.partLen = num(p.mat.mmPerPart);
+            o.mat.allow = 0;
+            o.mat.waste = 0;
+          }
           return o;
         });
         var rec = {};
@@ -899,7 +1049,8 @@
       /* PURE:END */
 
       /* ---------- page ---------- */
-      var EDIT = false,
+      var EDIT = false /* this station may edit quotations */,
+        EDITC = false /* ...and this quote is a draft, so its content may change */,
         OPEN = -1,
         ROUTE = -1,
         DIRTY = false,
@@ -959,7 +1110,7 @@
         $('dirty').textContent = on && EDIT ? 'unsaved changes' : '';
       }
       function dis() {
-        return EDIT ? '' : ' disabled';
+        return EDITC ? '' : ' disabled';
       }
       function inp(path, val, type, ph, extra) {
         return (
@@ -1003,11 +1154,17 @@
           .join('');
       }
       function render() {
-        document.body.className = EDIT ? '' : 'ro';
+        EDITC = EDIT && (Q.status || 'draft') === 'draft';
+        document.body.className = EDITC ? '' : 'ro';
         $('qid').textContent = Q.id || 'new (not saved)';
         $('status').textContent = Q.status || 'draft';
         $('status').className = 'chip ' + (Q.status || '');
         $('main').innerHTML =
+          (EDIT && !EDITC
+            ? '<section class="panel" style="border-color:var(--warn)"><p class="warn" style="margin:0">This quote is <b>' +
+              esc(Q.status) +
+              '</b>, so its prices are locked and stay as the customer saw them. Use <b>Back to draft</b> below to change it, or copy it from the board as a new quote.</p></section>'
+            : '') +
           '<section class="panel"><div class="head"><h2>Customer and enquiry</h2><span class="note">What the client\'s email gives us.</span></div><div class="fields">' +
           fld('Customer', 'cust', Q.cust, '', '', true) +
           fld('Their job / RFQ no.', 'ref', Q.ref) +
@@ -1016,7 +1173,7 @@
           fld('Valid for (days)', 'validDays', Q.validDays, 'number') +
           '</div></section>' +
           '<section class="panel"><div class="head"><h2>Pricing</h2><span class="note">Costs are worked out in rand; only the customer prices are converted.</span></div><div class="fields">' +
-          fld('Margin %', 'margin', Q.margin, 'number') +
+          fld('Margin % (stock material has its own markup)', 'margin', Q.margin, 'number') +
           fld('Round price up to (R)', 'round', Q.round, 'number') +
           '<label class="f"><span>Quote currency</span><select data-k="ccy"' +
           dis() +
@@ -1126,6 +1283,12 @@
             .join('') ||
           '<tr><td colspan="10" class="note">No parts yet: drop the drawings, paste the client\'s list or add a part.</td></tr>';
         $('detail').innerHTML = OPEN >= 0 && Q.parts[OPEN] ? detailHtml(OPEN) : '';
+        if (OPEN >= 0 && Q.parts[OPEN] && isStock(Q.parts[OPEN])) {
+          if (SS.part !== OPEN) resetStockView(OPEN);
+          renderStockTable();
+          renderSelected(OPEN);
+          if ($('sstat')) $('sstat').textContent = SS.status || '';
+        }
         refresh();
       }
       function detailHtml(i) {
@@ -1141,18 +1304,21 @@
         return (
           '<article class="detail" aria-label="Part ' +
           (i + 1) +
-          '"><div class="dh"><h2>Part ' +
+          '"><div class="dh"><div class="dl"><h2>Part ' +
           (i + 1) +
           ' · <span style="font-family:var(--mono)">' +
           esc(p.pn || 'no part number') +
           '</span></h2><span class="note">' +
           esc(p.desc) +
-          '</span><span class="spacer"></span><button class="btn small" type="button" data-act="route" data-p="' +
+          '</span></div><button class="btn route" type="button" data-act="route" data-p="' +
           i +
-          '">Routing &#9656;</button><button class="btn small" type="button" data-act="open" data-p="' +
+          '">Routing &#9656;</button><div class="dr"><button class="btn small" type="button" data-act="open" data-p="' +
           i +
-          '">Close</button></div>' +
-          '<div class="sec"><h3>Material calc</h3><div class="fields">' +
+          '">Close</button></div></div>' +
+          '<div class="sec">' +
+          matHead(i) +
+          (isStock(p) ? stockHtml(i) + '<div hidden>' : '') +
+          '<div class="fields">' +
           fld('Material', b + 'mat.name', m.name) +
           fld('Material size', b + 'mat.matSize', m.matSize, '', 'ø45mm') +
           fld('Part size', b + 'mat.partSize', m.partSize, '', 'ø42mm') +
@@ -1176,19 +1342,721 @@
           i +
           '"></div></div></div>' +
           old +
+          (isStock(p) ? '</div>' : '') +
           '</div><div class="sec"><h3>Extras per part</h3><div class="fields">' +
           fld('Coatings', b + 'coat', p.coat, 'number') +
           fld('Unit tools, jigs, extras', b + 'extras', p.extras, 'number') +
           '<div class="f wide"><span>Routing</span><div class="mini" style="align-items:center;flex-wrap:wrap"><span class="note" id="rs' +
           i +
-          '"></span><button class="btn small" type="button" data-act="route" data-p="' +
+          '"></span><button class="btn route" type="button" data-act="route" data-p="' +
           i +
           '">Open routing</button></div></div></div><p class="note" style="margin:0">Coatings and extras are in the bought-in currency. An outside finish can also be a step in the routing.</p></div>' +
           '<div class="sec"><h3>Price</h3><div class="tablewrap"><table><thead><tr><th class="n">Qty</th><th class="n">Routing / part</th><th class="n">Material / part</th><th class="n">Cost / part</th><th class="n">Price / part</th><th class="n">Total</th><th class="n">Margin</th></tr></thead><tbody id="pt' +
           i +
-          '"></tbody></table></div><div class="fields">' +
+          '"></tbody></table></div><p class="note" style="margin:0" id="ph' +
+          i +
+          '"></p><div class="fields">' +
           fld('Promised dispatch date', b + 'dispatch', p.dispatch, 'date') +
           '</div></div></article>'
+        );
+      }
+      /* ---------- stock material (Stock-System read API through this server; the browser never sees its key) ---------- */
+      var STOCKON = false,
+        SS = {
+          part: -1,
+          view: 'quote',
+          items: [],
+          next: null,
+          params: null,
+          status: '',
+          bad: false,
+          seq: 0,
+          open: {},
+          all: null
+        },
+        CUR = {}; /* part uid -> {piece, at, err}: the selected piece as Stock has it now */
+      function resetStockView(i) {
+        SS = {
+          part: i,
+          view: 'quote',
+          items: [],
+          next: null,
+          params: null,
+          status: '',
+          bad: false,
+          seq: SS.seq + 1,
+          open: {},
+          all: SS.all
+        };
+      }
+      function unitTxt(u) {
+        return { MM: 'mm', M: 'm', G: 'g', KG: 'kg' }[u] || String(u || '').toLowerCase();
+      }
+      /* decimal strings shown as given (no float rounding), thousands grouped, trailing zeros trimmed to at least `min` places */
+      function decTxt(s, min) {
+        if (s == null || s === '') return '';
+        var m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(s));
+        if (!m) return String(s);
+        var f = (m[3] || '').replace(/0+$/, '');
+        while (f.length < (min || 0)) f += '0';
+        return m[1] + m[2].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (f ? '.' + f : '');
+      }
+      function qtyTxt(o) {
+        return o && o.amount != null ? decTxt(o.amount, 0) + ' ' + unitTxt(o.unit) : '–';
+      }
+      function costTxt(v) {
+        if (!v) return '–';
+        if (v.costStatus === 'UNKNOWN' || v.unitCost == null) return '<span class="warn">unknown</span>';
+        var t =
+          (v.currency === 'ZAR' ? 'R ' : v.currency + ' ') +
+          decTxt(v.unitCost, 2) +
+          '/' +
+          unitTxt(v.costPerUnit);
+        return v.costStatus === 'ZERO' ? '<span class="warn">' + t + ' (zero / written off)</span>' : t;
+      }
+      function statusTxt(pc) {
+        if (!pc) return '';
+        var s = String(pc.status || '')
+          .replace(/_/g, ' ')
+          .toLowerCase();
+        return pc.available
+          ? '<span class="good">' + esc(s || 'available') + '</span>'
+          : '<span class="warn">' + esc(s || 'not available') + '</span>';
+      }
+      function snapshot(pc, at) {
+        var mt = pc.material || {};
+        return {
+          sourceSystem: 'stock-system',
+          id: pc.id,
+          version: pc.version,
+          retrievedAt: at || '',
+          mid: pc.mid,
+          batch: pc.batch,
+          heat: pc.heat,
+          materialId: mt.id,
+          description: mt.description,
+          category: mt.category,
+          form: mt.form,
+          categoryScope: mt.categoryScope,
+          sourceScope: pc.sourceScope,
+          size: (pc.dimensions && pc.dimensions.text) || '',
+          status: pc.status,
+          available: !!pc.available,
+          onHand: pc.onHand,
+          checkedOut: pc.checkedOut,
+          valuation: pc.valuation,
+          lastMovementAt: pc.lastMovementAt
+        };
+      }
+      function quoteRecents() {
+        var seen = {},
+          out = [];
+        Q.parts.forEach(function (p, k) {
+          var pc = isStock(p) && p.material.piece;
+          if (!pc || k === SS.part || seen[pc.id]) return;
+          seen[pc.id] = 1;
+          out.push({ piece: pc, note: 'part ' + (k + 1) + (p.pn ? ' · ' + p.pn : ''), snap: true });
+        });
+        return out;
+      }
+      function matHead(i) {
+        var p = Q.parts[i],
+          st = isStock(p);
+        return (
+          '<div class="head"><h3>Material</h3><div class="mini" role="group" aria-label="Where the material price comes from">' +
+          '<button class="btn small' +
+          (st ? ' primary' : '') +
+          '" type="button" data-act="mmode" data-mode="stock" data-p="' +
+          i +
+          '"' +
+          dis() +
+          '>From stock</button><button class="btn small' +
+          (!st ? ' primary' : '') +
+          '" type="button" data-act="mmode" data-mode="manual" data-p="' +
+          i +
+          '"' +
+          dis() +
+          '>Enter by hand</button></div>' +
+          (st
+            ? '<span class="note">Stock price + its own markup</span>'
+            : '<span class="note">Priced inside the quote margin</span>') +
+          '<span class="spacer"></span>' +
+          (st
+            ? '<button class="btn small" type="button" data-act="enq" data-p="' +
+              i +
+              '" title="Ask Bradley for a supplier price">Request Price</button>'
+            : '') +
+          '</div>'
+        );
+      }
+      function stockHtml(i) {
+        return (
+          (STOCKON
+            ? '<div class="mini edit-only" style="flex-wrap:wrap;align-items:flex-end">' +
+              '<label class="f" style="width:13em"><span>MID</span><input id="smid" autocomplete="off" spellcheck="false" placeholder="exact MID"' +
+              dis() +
+              '></label><button class="btn" type="button" data-act="sfind"' +
+              dis() +
+              '>Find</button>' +
+              '<label class="f" style="width:16em;margin-left:10px"><span>or search description / size</span><input id="sq" autocomplete="off" placeholder="e.g. 6082 round"' +
+              dis() +
+              '></label><button class="btn" type="button" data-act="ssearch"' +
+              dis() +
+              '>Search</button>' +
+              '<label class="f" style="width:10em;margin-left:10px"><span>Material class</span><select id="sfc"' +
+              dis() +
+              '><option value="">any</option><option>LOCAL</option><option>INTERNATIONAL</option><option>UNCLASSIFIED</option></select></label>' +
+              '<label class="f" style="width:10em"><span>Actual source</span><select id="sfs"' +
+              dis() +
+              '><option value="">any</option><option>LOCAL</option><option>INTERNATIONAL</option><option>UNCLASSIFIED</option></select></label>' +
+              '<button class="btn link" type="button" data-act="sclear">Clear</button></div>'
+            : '<p class="note warn" style="margin:0">Stock is not connected on this quoting server, so materials cannot be looked up here yet. Enter the landed cost below by hand, or use "Enter by hand".</p>') +
+          '<p class="note" style="margin:0" id="sstat" aria-live="polite"></p><div id="stbl"></div><div id="ssel"></div>'
+        );
+      }
+      function rowsForView() {
+        if (SS.view === 'quote') return quoteRecents();
+        if (SS.view === 'all')
+          return (SS.all || []).map(function (r) {
+            return {
+              piece: r.current || r.snapshot,
+              note: 'used on ' + r.quoteId + (r.pn ? ' · ' + r.pn : ''),
+              snap: !r.current,
+              err: r.error
+            };
+          });
+        return SS.items.map(function (pc) {
+          return { piece: pc };
+        });
+      }
+      function renderStockTable() {
+        var el = $('stbl');
+        if (!el) return;
+        var rows = rowsForView(),
+          tabs =
+            '<div class="mini" role="tablist" style="flex-wrap:wrap">' +
+            '<button class="btn small' +
+            (SS.view === 'quote' ? ' primary' : '') +
+            '" type="button" role="tab" data-act="stab" data-v="quote">Recent in this quote</button>' +
+            (STOCKON
+              ? '<button class="btn small' +
+                (SS.view === 'all' ? ' primary' : '') +
+                '" type="button" role="tab" data-act="stab" data-v="all">Recently used on quotes (all stations)</button>'
+              : '') +
+            (SS.params
+              ? '<button class="btn small' +
+                (SS.view === 'results' ? ' primary' : '') +
+                '" type="button" role="tab" data-act="stab" data-v="results">Search results</button>'
+              : '') +
+            '</div>';
+        var empty =
+          SS.view === 'quote'
+            ? 'Search for a MID to add your first material.'
+            : SS.view === 'all'
+              ? SS.all == null
+                ? 'Loading…'
+                : 'No quote has used stock material yet.'
+              : SS.bad
+                ? ''
+                : 'No available stock found for this search.';
+        var body = rows.length
+          ? '<div class="tablewrap"><table class="stk"><thead><tr><th>MID</th><th>Material</th><th>Size</th><th>Batch</th><th class="n">Available</th><th class="n">Unit cost</th><th>Status</th><th></th></tr></thead><tbody>' +
+            rows
+              .map(function (r, k) {
+                var pc = r.piece || {},
+                  snap = r.snap ? snapshot0(pc) : snapshot(pc, ''),
+                  key = SS.view + ':' + k,
+                  open = SS.open[key];
+                return (
+                  '<tr><td style="font-family:var(--mono)">' +
+                  esc(snap.mid || '–') +
+                  '</td><td>' +
+                  esc(snap.description || '') +
+                  (r.note ? '<div class="note">' + esc(r.note) + '</div>' : '') +
+                  (r.err ? '<div class="note warn">not checked now (' + esc(r.err) + ')</div>' : '') +
+                  '</td><td>' +
+                  esc(snap.size || '') +
+                  '</td><td>' +
+                  esc(snap.batch || '') +
+                  '</td><td class="n">' +
+                  qtyTxt(snap.onHand) +
+                  '</td><td class="n">' +
+                  costTxt(snap.valuation) +
+                  '</td><td>' +
+                  statusTxt(snap) +
+                  '</td><td><div class="mini"><button class="btn small edit-only" type="button" data-act="suse" data-id="' +
+                  esc(snap.id) +
+                  '"' +
+                  dis() +
+                  '>Use</button><button class="btn small" type="button" data-act="sexp" data-key="' +
+                  esc(key) +
+                  '" aria-expanded="' +
+                  (open ? 'true' : 'false') +
+                  '" title="All details">' +
+                  (open ? '&#9662;' : '&#9656;') +
+                  '</button></div></td></tr>' +
+                  (open
+                    ? '<tr><td colspan="8" style="background:var(--calc)">' + detailsTxt(snap) + '</td></tr>'
+                    : '')
+                );
+              })
+              .join('') +
+            '</tbody></table></div>' +
+            (SS.view === 'results' && SS.next
+              ? '<button class="btn small" type="button" data-act="smore">More results</button>'
+              : '')
+          : '<p class="note" style="margin:0">' + esc(empty) + '</p>';
+        el.innerHTML = tabs + body;
+      }
+      function snapshot0(s) {
+        return s; /* already a saved snapshot */
+      }
+      function detailsTxt(s) {
+        var cells = [
+          ['Heat', s.heat],
+          ['Category', s.category],
+          ['Form', s.form],
+          ['Material class', s.categoryScope],
+          ['Actual source', s.sourceScope],
+          ['Checked out', s.checkedOut && s.checkedOut.amount != null ? qtyTxt(s.checkedOut) : 'none'],
+          [
+            'Stock value of this piece',
+            s.valuation && s.valuation.value != null
+              ? 'R ' + decTxt(s.valuation.value, 2) + ' (valuation, not a price)'
+              : '–'
+          ],
+          [
+            'Last movement',
+            s.lastMovementAt
+              ? String(s.lastMovementAt).replace('T', ' ').slice(0, 16) + ' UTC'
+              : 'none recorded'
+          ],
+          ['Piece id / version', s.id + ' / v' + s.version]
+        ];
+        if (s.valuation && s.valuation.warnings && s.valuation.warnings.length)
+          cells.push(['Stock notes', s.valuation.warnings.join(', ')]);
+        return (
+          '<div class="fields" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">' +
+          cells
+            .map(function (c) {
+              return (
+                '<div class="f"><span>' +
+                c[0] +
+                '</span><div>' +
+                esc(c[1] == null || c[1] === '' ? '–' : c[1]) +
+                '</div></div>'
+              );
+            })
+            .join('') +
+          '</div>'
+        );
+      }
+      function renderSelected(i) {
+        var el = $('ssel'),
+          p = Q.parts[i];
+        if (!el || !p || !isStock(p)) return;
+        var m = p.material,
+          pc = m.piece,
+          L = m.landed || {},
+          b = 'parts.' + i + '.material.',
+          cur = CUR[p.uid] || {},
+          h = '<div class="panel" style="background:var(--calc);gap:8px">';
+        if (pc) {
+          h +=
+            '<div class="head"><b>Selected: <span style="font-family:var(--mono)">MID ' +
+            esc(pc.mid || '–') +
+            '</span></b><span>' +
+            esc(pc.description || '') +
+            (pc.size ? ' · ' + esc(pc.size) : '') +
+            '</span>' +
+            statusTxt(pc) +
+            '<span class="note">checked ' +
+            esc(
+              String(pc.retrievedAt || '')
+                .replace('T', ' ')
+                .slice(0, 16)
+            ) +
+            '</span><span class="spacer"></span><button class="btn small" type="button" data-act="srefresh" data-p="' +
+            i +
+            '">Refresh</button><button class="btn small edit-only" type="button" data-act="sremove" data-p="' +
+            i +
+            '"' +
+            dis() +
+            '>Remove</button></div>';
+          if (cur.err)
+            h +=
+              '<p class="note warn" style="margin:0">Stock could not be checked just now (' +
+              esc(cur.err) +
+              '). Showing what was saved when this piece was chosen.</p>';
+          else if (cur.piece) {
+            var c = snapshot(cur.piece, cur.at),
+              diffs = [];
+            if (c.mid !== pc.mid) diffs.push('MID is now ' + (c.mid || 'blank'));
+            if (c.available !== pc.available)
+              diffs.push(
+                c.available
+                  ? 'available again'
+                  : 'no longer available (' + String(c.status || '').toLowerCase() + ')'
+              );
+            if ((c.valuation || {}).unitCost !== (pc.valuation || {}).unitCost)
+              diffs.push('recorded cost now ' + costTxt(c.valuation));
+            if (JSON.stringify(c.onHand) !== JSON.stringify(pc.onHand))
+              diffs.push('on hand now ' + qtyTxt(c.onHand));
+            if (diffs.length)
+              h +=
+                '<p class="warn" style="margin:0">Stock has changed since this piece was chosen: ' +
+                diffs.join('; ') +
+                '. <button class="btn small edit-only" type="button" data-act="scur" data-p="' +
+                i +
+                '"' +
+                dis() +
+                '>Use the current stock details</button></p>';
+          }
+        } else
+          h +=
+            '<p class="note" style="margin:0">No stock piece chosen. Pick one above, or type a landed cost (for example a price Bradley gave you) with its reason.</p>';
+        var basis = L.basis || 'MM',
+          bases = pc ? [basis] : ['MM', 'M', 'G', 'KG'],
+          units = UNIT_BASE[basis] === 'G' ? ['G', 'KG'] : ['MM', 'M'];
+        h +=
+          '<div class="fields">' +
+          '<label class="f"><span>Required per part</span><div class="mini">' +
+          inp(b + 'required.amount', (m.required || {}).amount, 'number', '', ' style="flex:1"') +
+          '<select data-k="' +
+          b +
+          'required.unit" aria-label="Unit"' +
+          dis() +
+          '>' +
+          units
+            .map(function (u) {
+              return (
+                '<option value="' +
+                u +
+                '"' +
+                ((m.required || {}).unit === u ? ' selected' : '') +
+                '>' +
+                unitTxt(u) +
+                '</option>'
+              );
+            })
+            .join('') +
+          '</select></div></label>' +
+          '<label class="f"><span>Landed cost</span><div class="mini">' +
+          inp(
+            b + 'landed.unitCost',
+            L.unitCost,
+            'number',
+            pc ? 'unknown in Stock' : 'R per unit',
+            ' style="flex:1"'
+          ) +
+          '<select data-k="' +
+          b +
+          'landed.basis" aria-label="Cost basis"' +
+          dis() +
+          '>' +
+          bases
+            .map(function (u) {
+              return (
+                '<option value="' +
+                u +
+                '"' +
+                (basis === u ? ' selected' : '') +
+                '>' +
+                (L.currency || 'ZAR') +
+                '/' +
+                unitTxt(u) +
+                '</option>'
+              );
+            })
+            .join('') +
+          '</select></div></label>' +
+          fld('Material markup %', b + 'markupPct', m.markupPct, 'number', 'e.g. 20') +
+          '<div class="f"><span>Material cost / part</span><div class="out" id="smc"></div></div>' +
+          '<div class="f"><span>Material selling / part</span><div class="out" id="sms"></div></div>' +
+          '</div>';
+        var src =
+          L.source === 'STOCK_RECORDED'
+            ? 'Source: Stock recorded cost (a valuation, not a supplier quote).'
+            : L.source === 'MANUAL_OVERRIDE'
+              ? 'Source: changed for this quote' +
+                (m.recorded && m.recorded.unitCost != null
+                  ? ' (Stock recorded ' +
+                    costTxt({
+                      unitCost: m.recorded.unitCost,
+                      currency: m.recorded.currency,
+                      costPerUnit: m.recorded.basis,
+                      costStatus: m.recorded.costStatus
+                    }) +
+                    ')'
+                  : '') +
+                '.'
+              : pc && m.recorded && m.recorded.costStatus === 'UNKNOWN'
+                ? 'Stock has no cost for this piece: enter one, or ask Bradley.'
+                : '';
+        h +=
+          '<p class="note" style="margin:0">' +
+          src +
+          (L.changedAt
+            ? ' Last changed ' +
+              esc(String(L.changedAt).slice(0, 16).replace('T', ' ')) +
+              ' by ' +
+              esc(L.changedBy || '') +
+              '.'
+            : '') +
+          '</p>';
+        if (L.source === 'MANUAL_OVERRIDE')
+          h +=
+            '<div class="fields">' +
+            fld(
+              'Why this cost?',
+              b + 'landed.reason',
+              L.reason,
+              '',
+              'e.g. Bradley reply 3 Dec, supplier quote ABC',
+              true
+            ) +
+            (pc && m.recorded && m.recorded.unitCost != null
+              ? '<div class="f"><span>&nbsp;</span><button class="btn small edit-only" type="button" data-act="sreset" data-p="' +
+                i +
+                '"' +
+                dis() +
+                '>Use the Stock cost again</button></div>'
+              : '') +
+            '</div>';
+        if (m.recorded && m.recorded.costStatus === 'ZERO' && num(L.unitCost) === 0)
+          h +=
+            '<label class="note warn" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-k="' +
+            b +
+            'zeroConfirmed" style="width:auto"' +
+            (m.zeroConfirmed ? ' checked' : '') +
+            dis() +
+            '> Written-off / zero recorded cost. Tick to quote this material at zero cost on purpose, or enter a cost / ask Bradley.</label>';
+        h += '<div id="sneed"></div></div>';
+        el.innerHTML = h;
+      }
+      function refreshStock(i) {
+        var p = Q.parts[i];
+        if (!p || !isStock(p) || !$('ssel')) return;
+        var sm = stockMat(p),
+          put = function (id, t) {
+            var e = $(id);
+            if (e) e.innerHTML = t;
+          };
+        var errTxt = {
+          NO_COST: 'no cost yet',
+          NO_REQUIRED: 'enter the amount per part',
+          UNIT_MISMATCH: 'unit does not match the cost basis'
+        };
+        put('smc', sm.ok ? R(sm.cost) : '<span class="warn">' + (errTxt[sm.err] || '–') + '</span>');
+        put('sms', sm.ok ? R(sm.selling) : '–');
+        var need = $('sneed');
+        if (!need) return;
+        if (!sm.ok || !p.qtys.length) return (need.innerHTML = '');
+        need.innerHTML =
+          '<div class="tablewrap"><table><thead><tr><th class="n">Parts</th><th class="n">Material needed</th><th class="n">On this piece</th><th>Shortfall</th><th class="n">Material cost</th><th class="n">Material selling</th></tr></thead><tbody>' +
+          p.qtys
+            .map(function (q) {
+              var req = sm.req * q,
+                short = sm.avail == null ? null : req - sm.avail;
+              return (
+                '<tr><td class="n">' +
+                q +
+                '</td><td class="n">' +
+                req.toLocaleString('en-ZA', { maximumFractionDigits: 3 }) +
+                ' ' +
+                unitTxt(sm.basis) +
+                '</td><td class="n">' +
+                (sm.avail == null
+                  ? '–'
+                  : sm.avail.toLocaleString('en-ZA', { maximumFractionDigits: 3 }) +
+                    ' ' +
+                    unitTxt(sm.basis)) +
+                '</td><td>' +
+                (short == null
+                  ? ''
+                  : short > 0
+                    ? '<span class="warn">short ' +
+                      short.toLocaleString('en-ZA', { maximumFractionDigits: 3 }) +
+                      ' ' +
+                      unitTxt(sm.basis) +
+                      ' (ask Bradley for the balance)</span>'
+                    : '<span class="good">enough</span>') +
+                '</td><td class="n">' +
+                R(sm.cost * q) +
+                '</td><td class="n">' +
+                R(sm.selling * q) +
+                '</td></tr>'
+              );
+            })
+            .join('') +
+          '</tbody></table></div><p class="note" style="margin:0">Choosing a piece does not reserve it; Stock keeps it available to everyone.</p>';
+      }
+      function stockSearch(params, append) {
+        var my = ++SS.seq,
+          qs = Object.keys(params)
+            .filter(function (k) {
+              return params[k] !== '' && params[k] != null;
+            })
+            .map(function (k) {
+              return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
+            })
+            .join('&');
+        SS.params = params;
+        SS.view = 'results';
+        if (!append) {
+          SS.items = [];
+          SS.next = null;
+        }
+        SS.status = 'Checking Stock…';
+        SS.bad = false;
+        $('sstat').textContent = SS.status;
+        renderStockTable();
+        return api('/api/quote-stock/pieces?' + qs + (append && SS.next ? '&cursor=' + SS.next : ''))
+          .then(function (d) {
+            if (my !== SS.seq) return; /* a newer search has started */
+            if (!d || !d.ok) {
+              SS.bad = true;
+              SS.status = 'Stock could not be checked: ' + ((d && d.err) || 'no answer') + '.';
+            } else {
+              SS.items = SS.items.concat(d.items || []);
+              SS.next = d.nextCursor || null;
+              SS.status = SS.items.length
+                ? SS.items.length +
+                  ' piece' +
+                  (SS.items.length === 1 ? '' : 's') +
+                  (params.mid && SS.items.length > 1 ? ' with this MID: choose one.' : '.') +
+                  ' Checked ' +
+                  String(d.retrievedAt || '').slice(11, 16) +
+                  ' UTC.'
+                : params.mid
+                  ? 'No available or awaiting-return stock with MID "' + params.mid + '".'
+                  : 'No available stock found for this search.';
+            }
+            if ($('sstat')) $('sstat').textContent = SS.status;
+            renderStockTable();
+          })
+          .catch(function () {
+            if (my !== SS.seq) return;
+            SS.bad = true;
+            SS.status = 'Stock could not be checked: the quoting server did not answer.';
+            if ($('sstat')) $('sstat').textContent = SS.status;
+            renderStockTable();
+          });
+      }
+      function refreshPiece(i) {
+        var p = Q.parts[i],
+          pc = p && isStock(p) && p.material.piece;
+        if (!pc || !STOCKON) return Promise.resolve();
+        return api('/api/quote-stock/pieces/' + encodeURIComponent(pc.id)).then(
+          function (d) {
+            CUR[p.uid] =
+              d && d.ok ? { piece: d.piece, at: d.retrievedAt } : { err: (d && d.err) || 'no answer' };
+            if (OPEN === i) (renderSelected(i), refreshStock(i));
+          },
+          function () {
+            CUR[p.uid] = { err: 'the quoting server did not answer' };
+            if (OPEN === i) renderSelected(i);
+          }
+        );
+      }
+      function applyPiece(p, pc, at) {
+        var m = p.material,
+          v = pc.valuation || {};
+        m.piece = snapshot(pc, at);
+        m.recorded = {
+          unitCost: v.unitCost == null ? null : v.unitCost,
+          currency: v.currency || 'ZAR',
+          basis: v.costPerUnit || 'MM',
+          costStatus: v.costStatus || 'UNKNOWN'
+        };
+        m.landed = {
+          unitCost: v.unitCost == null ? '' : v.unitCost,
+          currency: v.currency || 'ZAR',
+          basis: v.costPerUnit || 'MM',
+          source: v.unitCost == null ? '' : 'STOCK_RECORDED',
+          reason: ''
+        };
+        m.zeroConfirmed = false;
+        var base = m.landed.basis;
+        if (UNIT_BASE[(m.required || {}).unit] !== base) m.required = { amount: '', unit: base };
+        if (!num(m.required.amount) && base === 'MM' && num(p.mat && p.mat.mmPerPart) > 0)
+          m.required.amount = String(p.mat.mmPerPart);
+        CUR[p.uid] = { piece: pc, at: at };
+      }
+      function usePiece(id) {
+        var i = SS.part,
+          p = Q.parts[i];
+        if (!p) return;
+        $('sstat').textContent = 'Checking this piece in Stock…';
+        api('/api/quote-stock/pieces/' + encodeURIComponent(id)).then(
+          function (d) {
+            if (!d || !d.ok)
+              return ($('sstat').textContent =
+                'Stock could not be checked: ' + ((d && d.err) || 'no answer') + '. Nothing was changed.');
+            applyPiece(p, d.piece, d.retrievedAt);
+            dirty(true);
+            $('sstat').textContent = d.piece.available
+              ? 'MID ' + (d.piece.mid || '') + ' added to part ' + (i + 1) + '.'
+              : 'MID ' +
+                (d.piece.mid || '') +
+                ' is not available in Stock (' +
+                String(d.piece.status || '').toLowerCase() +
+                '): kept as a reference only.';
+            renderSelected(i);
+            refresh();
+          },
+          function () {
+            $('sstat').textContent =
+              'Stock could not be checked: the quoting server did not answer. Nothing was changed.';
+          }
+        );
+      }
+      function enqHtml(i) {
+        var p = Q.parts[i],
+          m = p.material,
+          pc = m.piece,
+          sm = stockMat(p),
+          q = p.qtys[0] || 1,
+          amount = sm.ok
+            ? (sm.req * q).toLocaleString('en-ZA', { maximumFractionDigits: 3 }) + ' ' + unitTxt(sm.basis)
+            : '',
+          desc = pc
+            ? [pc.description, pc.size].filter(Boolean).join(', ')
+            : [p.mat && p.mat.name, p.mat && p.mat.matSize].filter(Boolean).join(', '),
+          ref = (Q.id || 'new quote') + ' / part ' + (i + 1) + (p.pn ? ' (' + p.pn + ')' : ''),
+          msg =
+            'Please confirm a price for ' +
+            (amount || '[amount]') +
+            ' of ' +
+            (desc || '[material]') +
+            (pc && pc.mid ? ' (MID ' + pc.mid + ')' : '') +
+            ' for ' +
+            q +
+            ' part' +
+            (q === 1 ? '' : 's') +
+            ' (' +
+            ref +
+            ').';
+        return (
+          '<div class="head"><h2 id="eTitle">Request Price</h2><span class="note">to Bradley in Stock-System · part ' +
+          (i + 1) +
+          (p.pn ? ' · ' + esc(p.pn) : '') +
+          '</span><span class="spacer"></span><button class="btn primary" type="button" data-act="enqclose">Done</button></div><div style="display:grid;gap:10px">' +
+          '<div class="fields"><label class="f"><span>MID</span><input id="eqMid" value="' +
+          esc(pc && pc.mid ? pc.mid : '') +
+          '" placeholder="blank if not in stock"></label><label class="f wide"><span>Material (grade, shape, size)</span><input id="eqDesc" value="' +
+          esc(desc) +
+          '"></label><label class="f"><span>Price per</span><select id="eqBasis"><option value="PER_MM"' +
+          (sm.basis === 'MM' ? ' selected' : '') +
+          '>mm</option><option value="PER_METRE">metre</option><option value="PER_GRAM"' +
+          (sm.basis === 'G' ? ' selected' : '') +
+          '>gram</option></select></label><label class="f"><span>Quote reference</span><input id="eqRef" value="' +
+          esc(ref) +
+          '"></label></div><label class="f"><span>Question</span><textarea id="eqMsg" rows="3">' +
+          esc(msg) +
+          '</textarea></label>' +
+          '<div class="mini" style="flex-wrap:wrap;align-items:center"><button class="btn" type="button" data-act="enqcopy">Copy the request</button><button class="btn primary" type="button" disabled title="Needs your own Stock sign-in on this quoting server (next build step)">Send to Bradley</button></div>' +
+          '<p class="note" style="margin:0">Sending straight from here needs your own Stock sign-in on this quoting server, which is the next build step. Until then: Copy the request, paste it into <b>Stock-System &rarr; Price enquiries &rarr; New price enquiry</b>, and when Bradley replies, type his price as the Landed cost here with the reason "Bradley reply" and the date.</p></div>'
         );
       }
       function refresh() {
@@ -1280,6 +2148,21 @@
               })
               .join('') ||
             '<tr><td colspan="7" class="note">Enter the quantities on the part line.</td></tr>';
+        var ph = $('ph' + i);
+        if (ph) {
+          var c1 = priceOf(p, p.qtys[0] || 1);
+          ph.textContent =
+            isStock(p) && c1.matSelling != null
+              ? 'Material uses its own markup (' +
+                num(p.material.markupPct) +
+                '%): material ' +
+                R(c1.mat) +
+                ' cost, ' +
+                R(c1.matSelling) +
+                ' selling per part. The quote margin applies to the other costs.'
+              : 'Material is priced inside the quote margin (entered by hand).';
+        }
+        refreshStock(i);
       }
       function addDays(d, k) {
         var x = new Date(d + 'T12:00:00');
@@ -1743,8 +2626,35 @@
         var t = e.target,
           k = t.getAttribute && t.getAttribute('data-k');
         if (t.id === 'pasteText') return showPastePreview();
-        if (!k || !EDIT) return;
+        if (!k || !EDITC) return;
         dirty(true);
+        var sk = /^parts\.(\d+)\.material\.(.+)$/.exec(k);
+        if (sk) {
+          /* stock material fields are kept as decimal strings exactly as typed; the server works out the saved values */
+          var sp = Q.parts[+sk[1]],
+            sm0 = sp.material;
+          if (sk[2] === 'zeroConfirmed') sm0.zeroConfirmed = !!t.checked;
+          else setPath(k, t.value.trim());
+          if (sk[2] === 'landed.unitCost') {
+            var rc = sm0.recorded && sm0.recorded.unitCost,
+              same = rc != null && t.value.trim() !== '' && Number(t.value) === Number(rc),
+              was = sm0.landed.source;
+            sm0.landed.source = t.value.trim() === '' ? '' : same ? 'STOCK_RECORDED' : 'MANUAL_OVERRIDE';
+            if (sm0.landed.source !== was) {
+              var pos = t.selectionStart;
+              renderSelected(+sk[1]);
+              var el2 = document.querySelector('#ssel [data-k="' + k + '"]');
+              if (el2) {
+                el2.focus();
+                try {
+                  el2.setSelectionRange(pos, pos);
+                } catch (x) {}
+              }
+            }
+          }
+          if (sk[2] === 'landed.basis' || sk[2] === 'required.unit') renderSelected(+sk[1]);
+          return refresh();
+        }
         if (t.hasAttribute('data-o')) {
           var o = Q.parts[ROUTE].ops[+t.getAttribute('data-o')];
           o[k] = NUMK.test(k) ? num(t.value) : t.value;
@@ -1786,7 +2696,7 @@
           t.removeAttribute('data-onto');
           return;
         }
-        if (!EDIT) return;
+        if (!EDITC) return;
         if (t.hasAttribute('data-o') && (k === 'mc' || k === 'htId' || k === 'per')) {
           var o = Q.parts[ROUTE].ops[+t.getAttribute('data-o')];
           if (k === 'mc') {
@@ -1825,8 +2735,12 @@
         }
         if (act === 'open') {
           OPEN = OPEN === pi ? -1 : pi;
+          if (OPEN >= 0) resetStockView(OPEN);
           renderParts();
-          if (OPEN >= 0) $('detail').scrollIntoView({ block: 'nearest' });
+          if (OPEN >= 0) {
+            $('detail').scrollIntoView({ block: 'nearest' });
+            refreshPiece(OPEN);
+          }
           return;
         }
         if (act === 'route') return openDrawer(pi);
@@ -1834,7 +2748,144 @@
         if (st) return statusAction(st);
         if (act === 'release') return release();
         if (act === 'stgo') return statusSave(b.getAttribute('data-to'));
-        if (!EDIT) return;
+        /* stock views and the price request text work on locked quotes too */
+        if (act === 'stab') {
+          SS.view = b.getAttribute('data-v');
+          if (SS.view === 'all' && SS.all == null)
+            api('/api/quote-stock/recent').then(
+              function (d) {
+                SS.all = (d && d.items) || [];
+                renderStockTable();
+              },
+              function () {
+                SS.all = [];
+                renderStockTable();
+              }
+            );
+          return renderStockTable();
+        }
+        if (act === 'sexp') {
+          var kk = b.getAttribute('data-key');
+          SS.open[kk] = !SS.open[kk];
+          return renderStockTable();
+        }
+        if (act === 'srefresh') return refreshPiece(pi);
+        if (act === 'enq') {
+          /* opens as a side panel from the right, like the routing */
+          $('ebox').innerHTML = enqHtml(pi);
+          $('edrawer').hidden = false;
+          return $('eqMsg').focus();
+        }
+        if (act === 'enqclose') return closeEnq();
+        if (act === 'enqcopy') {
+          var txt =
+            'Price enquiry' +
+            ($('eqMid').value.trim() ? '\nMID: ' + $('eqMid').value.trim() : '') +
+            '\nMaterial: ' +
+            $('eqDesc').value.trim() +
+            '\nPrice per: ' +
+            $('eqBasis').value.replace('PER_', '').toLowerCase() +
+            '\nQuote: ' +
+            $('eqRef').value.trim() +
+            '\n\n' +
+            $('eqMsg').value.trim();
+          var done = function () {
+            toast('Request copied: paste it into Stock-System → Price enquiries.');
+          };
+          if (navigator.clipboard && navigator.clipboard.writeText)
+            return navigator.clipboard.writeText(txt).then(done, function () {
+              $('eqMsg').select();
+              toast('Copying was blocked: the question is selected, press Ctrl+C.');
+            });
+          $('eqMsg').select();
+          return toast('Press Ctrl+C to copy the selected question.');
+        }
+        if (!EDITC) return;
+        if (act === 'mmode') {
+          var mp = Q.parts[pi],
+            to = b.getAttribute('data-mode');
+          if (!mp.material || mp.material.v !== 1 || !mp.material.landed) {
+            var keepMode = newMaterial(to);
+            mp.material = keepMode;
+          } else mp.material.mode = to;
+          if (to === 'stock') resetStockView(pi);
+          dirty(true);
+          return renderParts();
+        }
+        if (act === 'sfind') {
+          var mid = ($('smid').value || '').trim();
+          if (!mid)
+            return ($('sstat').textContent =
+              'Type the MID first (as written on the stock, leading zeros included).');
+          return stockSearch({
+            mid: mid,
+            availability: 'ACTIVE',
+            categoryScope: $('sfc').value,
+            sourceScope: $('sfs').value,
+            limit: 50
+          });
+        }
+        if (act === 'ssearch') {
+          var sq = ($('sq').value || '').trim();
+          if (!sq) return ($('sstat').textContent = 'Type part of the description or size first.');
+          return stockSearch({
+            search: sq,
+            availability: 'ACTIVE',
+            categoryScope: $('sfc').value,
+            sourceScope: $('sfs').value,
+            limit: 50
+          });
+        }
+        if (act === 'smore') return stockSearch(SS.params, true);
+        if (act === 'sclear') {
+          SS.seq++;
+          SS.params = null;
+          SS.items = [];
+          SS.view = 'quote';
+          SS.status = '';
+          $('smid').value = '';
+          $('sq').value = '';
+          $('sstat').textContent = '';
+          return renderStockTable();
+        }
+        if (act === 'suse') return usePiece(b.getAttribute('data-id'));
+        if (act === 'sremove') {
+          var rp = Q.parts[pi];
+          rp.material.piece = null;
+          rp.material.recorded = null;
+          rp.material.landed = {
+            unitCost: '',
+            currency: 'ZAR',
+            basis: rp.material.landed.basis || 'MM',
+            source: '',
+            reason: ''
+          };
+          rp.material.zeroConfirmed = false;
+          delete CUR[rp.uid];
+          dirty(true);
+          renderSelected(pi);
+          return refresh();
+        }
+        if (act === 'sreset' || act === 'scur') {
+          var xp = Q.parts[pi];
+          if (act === 'scur' && CUR[xp.uid] && CUR[xp.uid].piece) {
+            var keepLanded = xp.material.landed.source === 'MANUAL_OVERRIDE' ? xp.material.landed : null,
+              keepReq = xp.material.required;
+            applyPiece(xp, CUR[xp.uid].piece, CUR[xp.uid].at);
+            xp.material.required = keepReq;
+            if (keepLanded)
+              xp.material.landed =
+                keepLanded; /* a deliberate quote price is not replaced by a Stock change */
+          } else if (xp.material.recorded) {
+            xp.material.landed.unitCost =
+              xp.material.recorded.unitCost == null ? '' : xp.material.recorded.unitCost;
+            xp.material.landed.source = xp.material.recorded.unitCost == null ? '' : 'STOCK_RECORDED';
+            xp.material.landed.reason = '';
+          }
+          dirty(true);
+          renderSelected(pi);
+          return refresh();
+        }
         if (act === 'drawing') {
           $('files').setAttribute('data-onto', pi);
           return $('files').click();
@@ -1916,9 +2967,25 @@
       $('drawer').addEventListener('click', function (e) {
         if (e.target === this) closeDrawer();
       });
+      function closeEnq() {
+        $('edrawer').hidden = true;
+        var b = document.querySelector('[data-act="enq"]');
+        if (b) b.focus();
+      }
+      $('edrawer').addEventListener('click', function (e) {
+        if (e.target === this) closeEnq();
+      });
       document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !$('edrawer').hidden) return closeEnq();
         if (e.key === 'Escape' && ROUTE >= 0) closeDrawer();
         if (e.key === 'Enter' && e.target && e.target.id === 'drop') $('files').click();
+        if (e.key === 'Enter' && e.target && (e.target.id === 'smid' || e.target.id === 'sq')) {
+          e.preventDefault();
+          var go = document.querySelector(
+            '[data-act="' + (e.target.id === 'smid' ? 'sfind' : 'ssearch') + '"]'
+          );
+          if (go) go.click();
+        }
       });
       window.addEventListener('beforeunload', function (e) {
         if (DIRTY && EDIT) {
@@ -1935,9 +3002,17 @@
           return Promise.resolve();
         }
         var rec = toRecord(Q);
+        if (Q.id)
+          rec.base =
+            Q.saved || ''; /* the version this page opened: the server refuses to overwrite a later save */
         return api('/api/quote-save', rec).then(function (d) {
+          if (d && d.code === 'CHANGED') {
+            toast(d.err);
+            return Promise.reject(new Error(d.err));
+          }
           if (d && d.ok) {
             Q.id = d.id;
+            Q.saved = d.saved || Q.saved;
             dirty(false);
             if (location.search.indexOf('id=' + d.id) < 0)
               history.replaceState(null, '', '/quote-one?id=' + encodeURIComponent(d.id));
@@ -2026,11 +3101,18 @@
           }
         });
       }
-      Promise.all([api('/api/quote-role'), api('/api/quote-init')])
+      Promise.all([
+        api('/api/quote-role'),
+        api('/api/quote-init'),
+        api('/api/quote-stock/status').catch(function () {
+          return {};
+        })
+      ])
         .then(function (a) {
           var role = a[0] || {},
             init = a[1] || {};
           if (!init.ok) throw new Error('This station cannot open quotations.');
+          STOCKON = !!(a[2] && a[2].configured);
           EDIT = !!role.edit;
           M = init.machines || [];
           HTC = init.ht || [];

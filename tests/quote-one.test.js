@@ -40,6 +40,8 @@ function setup(ctx) {
 }
 function turnbuckle(ctx) {
   var p = ctx.blankPart({ pn: 'SYN-300-01001', rev: 'NC', desc: 'Fictional turnbuckle eye', qtys: '2' });
+  p.material =
+    ctx.newMaterial('manual'); /* "Enter by hand": the material calc priced inside the quote margin */
   p.mat = {
     name: 'Ti 6Al-4V',
     matSize: 'ø45mm',
@@ -84,6 +86,7 @@ test('ONE-PAGE pricing: routing + material calc + extras, margin, rounding and f
   assert.equal(c.price, 9547, 'cost / (1 - 35%) rounded up to R1');
   assert.equal(ctx.toQuote(c.price).toFixed(2), '558.27', 'rand / (rate x (1 - 2% buffer))');
   var plate = ctx.blankPart({ pn: 'SYN-PLATE', qtys: '20, 50' });
+  plate.material = ctx.newMaterial('manual');
   plate.mat = { name: '6082', ccy: 'ZAR', per1ft: 310, freight: 8, per1mm: 0, mmPerPart: 64 };
   assert.equal(ctx.matCalc(plate).cost.toFixed(2), '70.30', 'per 1 ft + 8% freight -> per mm x 64 mm');
   plate.ops = [ctx.opFor('ZAN1', { cost: 1800, per: 'batch' })];
@@ -143,7 +146,13 @@ test('ONE-PAGE parts from drawings and from the client list: file names and past
     ['PRO', 'Mat-S', 'FINIS', 'INSP'],
     'a new part starts with the basic routing'
   );
-  assert.deepEqual(plain(ctx.partNeeds(np)), ['material', 'machining in the routing', 'dispatch date']);
+  assert.equal(np.material.mode, 'stock', 'a new part starts with material from stock');
+  assert.deepEqual(plain(ctx.partNeeds(np)), [
+    'material',
+    'material markup %',
+    'machining in the routing',
+    'dispatch date'
+  ]);
 });
 
 test('ONE-PAGE opens quotes saved by the previous builder without changing their material cost', function () {
@@ -183,6 +192,7 @@ test('ONE-PAGE saves a record the board, quote matching and release to floor sti
   var a1 = turnbuckle(ctx);
   a1.draw = { file: '0123456789abcdef', name: 'SYN-300-01001-NC.pdf' };
   var a2 = ctx.blankPart({ pn: 'SYN-027-90001', rev: '3', desc: 'Fictional sensor plate', qtys: '20, 50' });
+  a2.material = ctx.newMaterial('manual');
   a2.mat = { name: '6082', ccy: 'ZAR', per1ft: 310, freight: 8, per1mm: 0, mmPerPart: 64 };
   a2.ops = [
     ctx.opFor('PRO'),
