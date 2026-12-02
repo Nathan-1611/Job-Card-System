@@ -199,7 +199,7 @@ test('CATALOG: catalog.db is only an index: delete it and it is rebuilt from the
   var p2 = await again.get('/api/part?pn=T-1');
   assert.ok(p2.json && !p2.json.none, 'rebuilt from events.jsonl without any data loss');
   await again.stop();
-  fs.rmSync(app.dir, { recursive: true, force: true });
+  fs.rmSync(app.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 test('MASTER LOG: append-only; a new note adds a line, existing lines are untouched', async function (t) {
@@ -262,7 +262,7 @@ test('VAULT: one stored copy per file content (SHA-256), every use is a link lin
           V.verify(function (v) {
             assert.deepEqual(v.damaged, []);
             assert.deepEqual(v.missing, []);
-            fs.rmSync(dir, { recursive: true, force: true });
+            fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
             ok();
           });
         } catch (e) {

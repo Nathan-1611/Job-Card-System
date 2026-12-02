@@ -5398,6 +5398,7 @@
       }
       function qAction(a, id) {
         /* open, view/print and copy go to the one-page builder (it shows read-only to Management/Admin) */
+        if (a === 'won') return (location.href = '/quote-one?id=' + encodeURIComponent(id) + '#accept');
         if (a === 'open') return (location.href = '/quote-one?id=' + encodeURIComponent(id));
         if (a === 'print') return (location.href = '/quote-one?id=' + encodeURIComponent(id) + '#quotation');
         if (a === 'dup' && !RO) return (location.href = '/quote-one?copy=' + encodeURIComponent(id));

@@ -1,5 +1,20 @@
 # One-page quote builder (`quote-one.html`)
 
+## Quotation usability update · 2 December 2026
+
+Local implementation; no live deployment or staff acceptance performed.
+
+- Pricing settings fold away; rand quotes hide exchange inputs. The parts overview keeps part, description, quantity breaks, visible missing information and price. Revision, finish and drawing controls are in the selected part, with previous/next navigation.
+- Missing required inputs show **Price incomplete**, including in the customer preview. **Before issuing** lists missing information. Drafts can still be saved. Sent/accepted transitions require readiness; older ignored price overrides need an explicit review confirmation.
+- Save failures remain visible and do not announce a successful status transition. Status changes preserve the prior state if saving fails.
+- Manual material retains its legacy margin calculation by default, with an explicit separate-markup option. Feet/freight conversion is optional detail. Existing stock markup calculations are unchanged. Extras default to per part; tools/jigs may instead be charged once per batch. Coating/extra inputs name their currency, and rate overrides expand inside routing rows.
+- Acceptance selects included parts and an explicit quoted quantity per part. Release confirms those selections; the handoff refuses missing quantities, skips excluded parts and links returned PCCs by stable part UID.
+- `quoteissue.js` stores a structured issued customer document with a revision number in the existing append-only quote record. Status changes preserve issued prices and commercial content; reopening a draft and reissuing creates the next revision. Earlier versions remain in `quotes.jsonl`. Legacy quotes without a snapshot show a warning. Whole-quote calculation is still browser-based; this is not a replacement for server-side calculation of all totals.
+- Customer-only **Print / Save PDF** hides editing controls, repeats table headings, marks drafts and explains alternative quantity breaks. Customer amounts are captured at two decimal places, with line totals based on the displayed unit price.
+- Neutral dark surfaces, larger sentence-case labels, quieter inputs, responsive fields, keyboard focus containment and background scroll locking in drawers.
+
+Validation: local syntax/compatibility checks and isolated fictional-data regression tests; browser fixture checks cover desktop/720px overflow, drawers, failed-save feedback and print visibility. No real inventory, inbox or staff workflow used.
+
 **Status, 1 December 2026:** built and tested against the original backend. Opened from the quotations board (`/quote`): **+ New quote**, **Open**, **View / print** and **Copy as a new quote** now go to `/quote-one`. The board itself, its Sent / Accepted / Rejected buttons and release to floor are unchanged. The previous six-step builder code is still in `quote.html` but no longer reached from the board. Flow agreed with Nicolas from the prototype `docs/quoting/one-page-quote-prototype.html`.
 
 ## The flow
@@ -28,7 +43,7 @@ Tested in `tests/quote-one.test.js`: pricing, material calc, forex, heat treatme
 
 ## Still open
 
-- Materials: the Stock-System link (Stage Q1) is built — see [STOCK-LINK.md](STOCK-LINK.md). New parts start with material **From stock** (own markup); **Enter by hand** keeps the calculation described above. Sent/accepted/rejected quotes are now read-only until moved back to draft, and stale saves are refused.
-- Backend: the server still stores whatever the browser sends, has no edit-conflict check, keeps no frozen copy of what was sent, and the 200 KB limit applies (audit findings F2, F4, F6, F9). That redesign comes next.
-- A part asked in several quantities has no single order quantity until it is accepted, so the board shows 0 for it and release uses the first quantity.
+- Materials: the Stock-System link (Stages Q1 and Q2) is built — see [STOCK-LINK.md](STOCK-LINK.md). New parts start with material **From stock** (own markup); **Enter by hand** keeps the calculation described above. **Request Price** sends a price request to Bradley with the quoter's own Stock account, shows his replies beside the part and offers **Use this price**; **Copy the request** remains as the fallback. Sent/accepted/rejected quotes are now read-only until moved back to draft, and stale saves are refused.
+- Backend: full quote totals remain browser-calculated and the 200 KB record limit still applies. Stock material is recomputed on the server; the one-page builder has edit-conflict checks and issued document snapshots. The original audit predates these changes.
+- Before acceptance, a part with several quoted quantities has no single order quantity, so the board may show 0. Acceptance now requires selecting the ordered quantity; release never silently chooses the first break for a one-page quote.
 - Release to floor still keeps only machining and heat-treat steps (audit F1).

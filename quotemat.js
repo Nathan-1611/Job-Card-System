@@ -174,12 +174,16 @@ function applyToRecord(rec, prev, who, now) {
       L.changedAt = OL.changedAt || '';
       L.changedBy = OL.changedBy || '';
     }
+    /* rand per 1 unit of the landed currency: a price used from Bradley's reply keeps the rate snapshot taken when it
+       was used (landed.fx, written by the server); otherwise the quote's own rate when the currencies match */
     var rate =
       !L.currency || L.currency === 'ZAR'
         ? '1'
-        : rec.ccy === L.currency && rec.fxRate
-          ? String(rec.fxRate)
-          : null;
+        : L.fx && L.fx.currency === L.currency && L.fx.zarPerUnit
+          ? String(L.fx.zarPerUnit)
+          : rec.ccy === L.currency && rec.fxRate
+            ? String(rec.fxRate)
+            : null;
     var qs = Array.isArray(p.qtys) ? p.qtys : [];
     m.computed = compute(m, qs, rate);
     m.computed.at = now;

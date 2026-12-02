@@ -1216,3 +1216,6 @@ UPDATING THE JOB TRACKER (v1.0): the helper programs' Python packages now live O
 so replacing the folder with a newer zip never removes them. To update: stop the server, unzip the new version OVER the old folder (the zip holds no data: events, uploads, vault and master stay),
 start the server. Run INSTALL-HELPERS.bat only when the server's start-up says "3D PDF tool : NOT READY": it installs ONLY what is missing and downloads nothing when everything is already there.
 An older install in step3d\venv is still used until you run the installer on a new PC.
+
+QUOTATION UPDATE (2 December 2026)
+Pricing settings fold away. Open a part for revision, finish, drawing, material and routing. Missing information is listed before issuing; incomplete prices are not final offers. Review legacy overrides before reissuing. Extras can be per part or once per batch. Accept an order by selecting included parts and their quantities, then confirm the selection before releasing to the floor. Print / Save PDF prints only the customer quotation. Sent quotations keep an issued price snapshot; Back to draft and reissue creates another revision. Mark as sent records status and does not email the customer. Save errors stay visible until corrected.

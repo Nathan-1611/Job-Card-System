@@ -2847,7 +2847,11 @@
                 q.status = 'won';
                 q.po = po || q.po || '';
                 q.parts = (q.parts || []).map(function (p, i) {
-                  var r = rows[i];
+                  var r = p.uid
+                    ? rows.filter(function (row) {
+                        return row.quotePartUid === p.uid;
+                      })[0]
+                    : rows[i];
                   return r && r.pcc ? Object.assign({}, p, { pcc: r.pcc }) : p;
                 });
                 q.pcc = rows.length === 1 ? rows[0].pcc : q.pcc || '';
@@ -2898,6 +2902,19 @@
                 rows = [],
                 files = [],
                 chain = Promise.resolve();
+              if (q.builder === 'one-page')
+                parts = parts.filter(function (p) {
+                  return p.orderSelected !== false;
+                });
+              if (
+                q.builder === 'one-page' &&
+                parts.some(function (p) {
+                  return !(Number(p.orderQty) > 0);
+                })
+              )
+                throw new Error(
+                  'Accepted quantities are missing. Confirm them in the quotation before release.'
+                );
               parts.forEach(function (p0, pi) {
                 var p = p0;
                 if (pi === (q.cur || 0)) {
@@ -2909,6 +2926,7 @@
                   var pn = p.pn || q.pn || '',
                     rev = p.rev || q.rev || '',
                     row = {
+                      quotePartUid: p.uid || '',
                       pn: pn,
                       rev: rev,
                       desc: p.desc || '',

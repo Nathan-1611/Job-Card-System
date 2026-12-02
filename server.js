@@ -117,7 +117,10 @@ function readAll() {
 }
 // ---- part history catalogue (catalog.js) + daily backups --------------------------------------------
 var QSTOCK = require('./quotestock.js'), // Stock-System inventory reads for quoting (read-only API, key kept on this server)
-  QMAT = require('./quotemat.js'); // exact-decimal material pricing for quotes (material markup rule)
+  QMAT = require('./quotemat.js'), // exact-decimal material pricing for quotes (material markup rule)
+  QENQ = require('./quoteenq.js'), // price enquiries to Bradley through the quoter's own Stock sign-in (stage Q2)
+  QENQFILE = process.env.JOBQUOTEENQ || path.join(DIR, 'quote-enquiries.jsonl'),
+  QENQSTORE = QENQ.Store(QENQFILE); // append-only log: each request is written here BEFORE it is sent, so a retry never duplicates
 var CAT = require('./catalog.js'),
   CATFILE = process.env.JOBCATALOG || path.join(DIR, 'catalog.db'),
   BACKUPS = process.env.JOBBACKUP || path.join(DIR, 'backups'),
@@ -863,12 +866,9 @@ function quoteMatch(pn, wantId) {
     best = null;
   Object.keys(qa).forEach(function (k) {
     var x = qa[k],
-      pp =
-        pnKey(x.pn) === key
-          ? null
-          : (x.parts || []).filter(function (p) {
-              return pnKey(p.pn) === key;
-            })[0];
+      pp = (x.parts || []).filter(function (p) {
+        return pnKey(p.pn) === key;
+      })[0];
     if (pnKey(x.pn) !== key && !pp) return;
     if (pp) x = Object.assign({}, x, pp);
     var rx = x.id === wantId ? 9 : rank[x.status] || 0,
@@ -1297,6 +1297,8 @@ function backupTick() {
       var dvf = process.env.JOBDELIV || path.join(DIR, 'deliveries.jsonl');
       if (fs.existsSync(dvf)) fs.copyFileSync(dvf, path.join(BACKUPS, 'deliveries-' + day + '.jsonl'));
       if (fs.existsSync(QFILE)) fs.copyFileSync(QFILE, path.join(BACKUPS, 'quotes-' + day + '.jsonl')); // quotations (only exists once a quote is saved)
+      if (fs.existsSync(QENQFILE))
+        fs.copyFileSync(QENQFILE, path.join(BACKUPS, 'quote-enquiries-' + day + '.jsonl')); // price requests sent from quoting
       var pkf = process.env.JOBPACK || path.join(DIR, 'packdata.jsonl');
       if (fs.existsSync(pkf)) fs.copyFileSync(pkf, path.join(BACKUPS, 'packdata-' + day + '.jsonl')); // saved job-pack edits
     } catch (e) {}
@@ -5982,6 +5984,18 @@ var server = http.createServer(function (req, res) {
     var wd = cookieDid(req);
     if (wd) LASTW[wd] = Date.now();
   }
+  if (QENQ.handles(url))
+    return QENQ.route(req, res, url, q, {
+      isQuote: isQuote,
+      did: cookieDid,
+      devName: devName,
+      readBody: readBody,
+      quotes: qAll,
+      rates: function () {
+        return RT.load(RATESF);
+      },
+      store: QENQSTORE
+    });
   if (url.indexOf('/api/quote-stock/') === 0)
     return QSTOCK.route(req, res, url, q, { send: send, canView: isMonQA, quotes: qAll });
   if (url.indexOf('/api/quote-model') === 0) {
@@ -8830,6 +8844,15 @@ var server = http.createServer(function (req, res) {
             JSON.stringify({ ok: false, err: 'Management can mark a quotation Sent, Accepted or Rejected.' })
           );
         var nb = Object.assign({}, cur);
+        if (Array.isArray(cur.parts))
+          nb.parts = nb.parts.map(function (p, i) {
+            var next = Object.assign({}, p),
+              bp = b.parts && b.parts[i];
+            if (st === 'won' && bp && bp.orderQty != null) next.orderQty = Number(bp.orderQty);
+            if (st === 'won' && bp && bp.orderSelected != null)
+              next.orderSelected = bp.orderSelected !== false;
+            return next;
+          });
         nb.status = st;
         if (st === 'sent') {
           nb.sent = String(b.sent || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
@@ -8839,7 +8862,7 @@ var server = http.createServer(function (req, res) {
           nb.po = String(b.po || cur.po || '').slice(0, 60);
           if (b.pcc) nb.pcc = String(b.pcc).slice(0, 40);
           if (Array.isArray(b.parts) && Array.isArray(cur.parts))
-            nb.parts = cur.parts.map(function (p, i) {
+            nb.parts = nb.parts.map(function (p, i) {
               var bp = b.parts[i];
               return bp && bp.pcc ? Object.assign({}, p, { pcc: String(bp.pcc).slice(0, 40) }) : p;
             });
@@ -8877,6 +8900,7 @@ var server = http.createServer(function (req, res) {
       b.saved = new Date().toISOString();
       b.by = devName(req);
       try {
+        QENQ.guardSave(b, prevQ, QENQSTORE); // a "Bradley reply" price must come from Use this price (checked against Stock), never typed in
         QMAT.applyToRecord(b, prevQ, b.by || 'station', b.saved); // stock material values worked out here, exactly, not taken from the browser
       } catch (e) {
         return send(
@@ -8886,11 +8910,16 @@ var server = http.createServer(function (req, res) {
         );
       }
       try {
+        require('./quoteissue').prepare(b, prevQ, b.saved);
+      } catch (e) {
+        return send(res, 400, JSON.stringify({ ok: false, err: e.message }));
+      }
+      try {
         fs.appendFileSync(QFILE, JSON.stringify(b) + '\n');
       } catch (e) {
         return send(res, 500, JSON.stringify({ ok: false, err: 'Could not save the quote.' }));
       }
-      send(res, 200, JSON.stringify({ ok: true, id: id, saved: b.saved }));
+      send(res, 200, JSON.stringify({ ok: true, id: id, saved: b.saved, issued: b.issued || null }));
     });
   }
   /* HAND-OFF: the server is the USB stick. A programmer opens /handoff?pcc=... and saves the PCC's drawing, ballooned drawing and customer model(s) into a folder. When they confirm, the model files leave the server (moved to library/_delivered, purged after 30 days); the programmer's own part library is now the keeper. */
