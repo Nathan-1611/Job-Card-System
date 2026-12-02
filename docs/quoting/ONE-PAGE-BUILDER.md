@@ -1,5 +1,7 @@
 # One-page quote builder (`quote-one.html`)
 
+> **2 December 2026, later the same day:** new quotes are now made from the part library on `/quote-new`. See [PART-LIBRARY.md](PART-LIBRARY.md). The board's **+ New quote** opens `/quote-new`. This builder still opens, prints and copies quotes made before. A library quote opened here is sent on to `/quote-new`. The statements below describe this builder and stay as its record.
+
 ## Quotation usability update · 2 December 2026
 
 Local implementation; no live deployment or staff acceptance performed.

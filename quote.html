@@ -5316,6 +5316,7 @@
           '>Follow-up date</option><option value="cust"' +
           (BF.sort === 'cust' ? ' selected' : '') +
           '>Customer</option></select>' +
+          '<a class="s" href="/part-library" style="text-decoration:none;display:inline-block">Part library</a>' +
           (RO ? '' : '<button class="b" id="bNew2">+ New quote</button>') +
           '</div><div class="qchips">' +
           chips +
@@ -5343,8 +5344,8 @@
           : Promise.resolve();
       }
       function newQuote() {
-        /* quotes are built on the one-page builder now; this board opens it */
-        location.href = '/quote-one';
+        /* new quotes are made from part-library parts (quote-new.html); older quotes still open in the one-page builder */
+        location.href = '/quote-new';
         return;
         Q = blank();
         ensureBase(Q.ops);

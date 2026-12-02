@@ -120,7 +120,10 @@ var QSTOCK = require('./quotestock.js'), // Stock-System inventory reads for quo
   QMAT = require('./quotemat.js'), // exact-decimal material pricing for quotes (material markup rule)
   QENQ = require('./quoteenq.js'), // price enquiries to Bradley through the quoter's own Stock sign-in (stage Q2)
   QENQFILE = process.env.JOBQUOTEENQ || path.join(DIR, 'quote-enquiries.jsonl'),
-  QENQSTORE = QENQ.Store(QENQFILE); // append-only log: each request is written here BEFORE it is sent, so a retry never duplicates
+  QENQSTORE = QENQ.Store(QENQFILE), // append-only log: each request is written here BEFORE it is sent, so a retry never duplicates
+  PLIB = require('./partlib.js'), // the part library: parts made once on the Part page, pulled into quotes with their price (stage L1)
+  PLIBFILE = process.env.JOBPARTLIB || path.join(DIR, 'part-library.jsonl'),
+  PLIBSTORE = PLIB.Store(PLIBFILE);
 var CAT = require('./catalog.js'),
   CATFILE = process.env.JOBCATALOG || path.join(DIR, 'catalog.db'),
   BACKUPS = process.env.JOBBACKUP || path.join(DIR, 'backups'),
@@ -519,6 +522,29 @@ function rateMap() {
   } catch (e) {}
   RMC = { sig: sig, v: r };
   return r;
+}
+/* the machine list quoting prices routing with (the quote page and the part library get the same list) */
+function quoteMachineList() {
+  var qm = rateMap();
+  return Object.keys(qm)
+    .map(function (k) {
+      var m = qm[k];
+      return {
+        code: k,
+        desc: m.description || k,
+        group: m.group || '',
+        kind: m.kind || '',
+        axes: m.axes || 0,
+        feature: m.feature || '',
+        rate: m.ratePerHour || 0,
+        setupRate: m.setupRatePerHour || m.ratePerHour || 0,
+        supplier: m.outsideSupplier || '',
+        queueDays: m.queueDays || 0
+      };
+    })
+    .filter(function (m) {
+      return m.code;
+    });
 }
 function opsOf(j, rm) {
   var n = j.qty_made || j.qty || 1;
@@ -1299,6 +1325,8 @@ function backupTick() {
       if (fs.existsSync(QFILE)) fs.copyFileSync(QFILE, path.join(BACKUPS, 'quotes-' + day + '.jsonl')); // quotations (only exists once a quote is saved)
       if (fs.existsSync(QENQFILE))
         fs.copyFileSync(QENQFILE, path.join(BACKUPS, 'quote-enquiries-' + day + '.jsonl')); // price requests sent from quoting
+      if (fs.existsSync(PLIBFILE))
+        fs.copyFileSync(PLIBFILE, path.join(BACKUPS, 'part-library-' + day + '.jsonl')); // the part library
       var pkf = process.env.JOBPACK || path.join(DIR, 'packdata.jsonl');
       if (fs.existsSync(pkf)) fs.copyFileSync(pkf, path.join(BACKUPS, 'packdata-' + day + '.jsonl')); // saved job-pack edits
     } catch (e) {}
@@ -5984,13 +6012,35 @@ var server = http.createServer(function (req, res) {
     var wd = cookieDid(req);
     if (wd) LASTW[wd] = Date.now();
   }
+  if (PLIB.handles(url))
+    return PLIB.route(req, res, url, q, {
+      isQuote: isQuote(req),
+      isView: isMonQA(req),
+      devName: devName,
+      readBody: readBody,
+      send: send,
+      store: PLIBSTORE,
+      ctx: function () {
+        return { machines: quoteMachineList(), ht: htCatalog(), fx: (RT.load(RATESF) || {}).rates || {} };
+      },
+      dir: DIR,
+      upd: UPD,
+      ballib: BALLIB,
+      crit: path.join(UPD, 'crit'),
+      safe2: safe2,
+      enqStore: QENQSTORE,
+      guardSave: QENQ.guardSave
+    });
   if (QENQ.handles(url))
     return QENQ.route(req, res, url, q, {
       isQuote: isQuote,
       did: cookieDid,
       devName: devName,
       readBody: readBody,
-      quotes: qAll,
+      quotes: function () {
+        /* price requests can belong to a quote part or to a part library part (P-…; always editable) */
+        return Object.assign(PLIB.holders(PLIBSTORE), qAll());
+      },
       rates: function () {
         return RT.load(RATESF);
       },
@@ -6010,6 +6060,9 @@ var server = http.createServer(function (req, res) {
     return send(res, 200, rfc(path.join(DIR, 'stlview.js')), 'text/javascript; charset=utf-8');
   if (url === '/balloon.js')
     return send(res, 200, rfc(path.join(DIR, 'balloon.js')), 'text/javascript; charset=utf-8');
+  if (url === '/partcalc.js')
+    // part pricing shared by the Part page, the quote page and the server (partlib.js)
+    return send(res, 200, rfc(path.join(DIR, 'partcalc.js')), 'text/javascript; charset=utf-8');
   if (url === '/calendar.js')
     return send(res, 200, rfc(path.join(DIR, 'calendar.js')), 'application/javascript; charset=utf-8');
   if (url === '/awake.js')
@@ -8681,28 +8734,23 @@ var server = http.createServer(function (req, res) {
       return send(res, 404, 'page missing');
     }
   }
+  if (url === '/quote-new') {
+    // the customer quote made from part-library parts (client, parts, message, live preview); same access as /quote-one
+    if (!isMonQA(req))
+      return send(
+        res,
+        403,
+        '<!doctype html><meta charset="utf-8"><body style="background:#070b14;color:#e8eef7;font:18px Arial;padding:60px"><h2>Quoting opens from the Quote station (Management stations can view the quotations)</h2>'
+      );
+    try {
+      return send(res, 200, rfc(path.join(DIR, 'quote-new.html')), 'text/html; charset=utf-8');
+    } catch (e) {
+      return send(res, 404, 'page missing');
+    }
+  }
   if (url === '/api/quote-init') {
     if (!isMonQA(req)) return send(res, 403, JSON.stringify({ ok: false }));
-    var qm = rateMap(),
-      ml = Object.keys(qm)
-        .map(function (k) {
-          var m = qm[k];
-          return {
-            code: k,
-            desc: m.description || k,
-            group: m.group || '',
-            kind: m.kind || '',
-            axes: m.axes || 0,
-            feature: m.feature || '',
-            rate: m.ratePerHour || 0,
-            setupRate: m.setupRatePerHour || m.ratePerHour || 0,
-            supplier: m.outsideSupplier || '',
-            queueDays: m.queueDays || 0
-          };
-        })
-        .filter(function (m) {
-          return m.code;
-        });
+    var ml = quoteMachineList();
     return send(
       res,
       200,
@@ -9607,6 +9655,18 @@ var server = http.createServer(function (req, res) {
       return send(res, 200, rfc(path.join(DIR, 'logo.png')), 'image/png');
     } catch (e) {
       return send(res, 404, '');
+    }
+  }
+  if (url === '/quote-logo.png') {
+    // the logo on the customer quotation (Airwave Engineering + TiTaMED); the documents' own logo.png if it is missing
+    try {
+      return send(res, 200, rfc(path.join(DIR, 'quote-logo.png')), 'image/png');
+    } catch (e) {
+      try {
+        return send(res, 200, rfc(path.join(DIR, 'logo.png')), 'image/png');
+      } catch (e2) {
+        return send(res, 404, '');
+      }
     }
   }
   if (url === '/api/won') {

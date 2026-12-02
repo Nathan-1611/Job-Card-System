@@ -1,0 +1,1839 @@
+<!doctype html>
+<!-- PAGE: Customer quote from part-library parts (stage L1, 2 Dec 2026). Stripped back: the client, the part or parts,
+     a message to the client; the customer quotation is always visible beside them and prints as the PDF.
+     Prices come from the part library (pricing rule part-v2 in /partcalc.js: material and routing carry their own markups,
+     bought-in at cost). This page adds no margin: it only converts currency (with the forex buffer) and rounds.
+     A quote keeps a copy of each part as it was when it was pulled in (line.lib = {id, v}); a draft offers Update when the
+     library part changes, an issued quote never changes.
+     Saves the quotes.jsonl record shape (builder 'one-page', kind 'library') so the board, issuing (quoteissue.js),
+     acceptance and release to floor (upload.html) keep working. Older quotes still open in quote-one.html. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Quote</title>
+    <style>
+      :root {
+        --bg: #ebe6de;
+        --sheet: #fbf9f6;
+        --ink: #1f1d1a;
+        --muted: #6a6257;
+        --line: #ddd5c9;
+        --frame: #c4b49c;
+        --input-line: #a9c3dc;
+        --input: #e6f0fa;
+        --accent: #1f5f99;
+        --accent-ink: #ffffff;
+        --calc: #f3efe8;
+        --good: #1d7a46;
+        --warn: #a35a00;
+        --bad: #b3261e;
+        --chip: #e7e0d4;
+        --navy: #2d3a5c; /* the logo's navy */
+        --display: 'Arial Narrow', 'Segoe UI Semibold', Arial, sans-serif;
+        --body: 'Segoe UI', Arial, sans-serif;
+        --mono: Consolas, 'Courier New', monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #171b20;
+          --sheet: #20262d;
+          --ink: #ece6dd;
+          --muted: #a89e90;
+          --line: #35404c;
+          --frame: #465361;
+          --input-line: #3c5a78;
+          --input: #1d2d3e;
+          --accent: #6aa9e6;
+          --accent-ink: #0d1620;
+          --calc: #252d36;
+          --good: #5fc68b;
+          --warn: #f0a548;
+          --bad: #f2867f;
+          --chip: #303b47;
+          color-scheme: dark;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font: 14px/1.45 var(--body);
+        margin: 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--display);
+        margin: 0;
+      }
+      h2 {
+        font-size: 1.1rem;
+      }
+      header.bar {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: var(--sheet);
+        border-bottom: 1px solid var(--line);
+      }
+      header.bar .in {
+        padding: 8px 16px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        align-items: center;
+        max-width: 1500px;
+        margin: 0 auto;
+      }
+      .spacer {
+        flex: 1;
+      }
+      .note {
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+      .warn {
+        color: var(--warn);
+      }
+      .bad {
+        color: var(--bad);
+      }
+      .good {
+        color: var(--good);
+      }
+      .qid {
+        font-family: var(--mono);
+        color: var(--muted);
+      }
+      .chip {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: var(--chip);
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .chip.won {
+        background: var(--good);
+        color: #fff;
+      }
+      .chip.lost {
+        background: var(--bad);
+        color: #fff;
+      }
+      .btn {
+        font: inherit;
+        font-weight: 600;
+        border: 1px solid var(--line);
+        background: var(--sheet);
+        color: var(--ink);
+        border-radius: 6px;
+        min-height: 34px;
+        padding: 6px 12px;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .btn:hover {
+        border-color: var(--accent);
+      }
+      .btn.primary {
+        background: var(--accent);
+        color: var(--accent-ink);
+        border-color: var(--accent);
+      }
+      .btn.small {
+        min-height: 28px;
+        padding: 2px 9px;
+        font-size: 0.85rem;
+      }
+      .btn.link {
+        border: none;
+        background: none;
+        color: var(--accent);
+        padding: 2px;
+        min-height: 0;
+      }
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .btn:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      input,
+      select,
+      textarea {
+        font: inherit;
+        color: var(--ink);
+        background: var(--sheet);
+        border: 1px solid var(--input-line);
+        border-radius: 4px;
+        padding: 7px 9px;
+        width: 100%;
+        min-width: 0;
+      }
+      input:disabled,
+      select:disabled,
+      textarea:disabled {
+        background: var(--calc);
+        border-color: var(--line);
+      }
+      /* two columns: what you fill in, and the quotation exactly as the client gets it */
+      .cols {
+        max-width: 1500px;
+        margin: 0 auto;
+        padding: 12px 16px 40px;
+        display: grid;
+        grid-template-columns: minmax(400px, 520px) minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+      }
+      .form {
+        display: grid;
+        gap: 12px;
+      }
+      .panel {
+        background: var(--sheet);
+        border: 1px solid var(--frame);
+        border-radius: 8px;
+        padding: 12px 14px;
+        display: grid;
+        gap: 9px;
+      }
+      .head {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 10px;
+        align-items: baseline;
+      }
+      .fields {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px 10px;
+      }
+      .f {
+        display: grid;
+        gap: 3px;
+        min-width: 0;
+      }
+      .f.wide {
+        grid-column: 1 / -1;
+      }
+      .f > span {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--muted);
+      }
+      .line {
+        display: grid;
+        grid-template-columns: 56px 1fr auto;
+        gap: 6px 10px;
+        padding: 8px 0;
+        border-top: 1px solid var(--line);
+      }
+      .line:first-of-type {
+        border-top: 0;
+      }
+      .line img,
+      .line .noimg {
+        width: 56px;
+        height: 40px;
+        object-fit: contain;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        display: block;
+      }
+      .line .noimg {
+        background: var(--calc);
+      }
+      .line .pn {
+        font-family: var(--mono);
+        font-weight: 700;
+      }
+      .line .lf {
+        grid-column: 2 / -1;
+        display: grid;
+        grid-template-columns: 1fr 150px;
+        gap: 6px 10px;
+      }
+      .line .prices {
+        grid-column: 2 / -1;
+        font-family: var(--mono);
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .changed {
+        grid-column: 2 / -1;
+        background: var(--calc);
+        border: 1px solid var(--frame);
+        border-radius: 6px;
+        padding: 6px 8px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 10px;
+        align-items: center;
+      }
+      .picker {
+        display: grid;
+        gap: 6px;
+        border: 1px dashed var(--frame);
+        border-radius: 8px;
+        padding: 8px;
+      }
+      .picker .list {
+        max-height: 300px;
+        overflow-y: auto;
+        display: grid;
+      }
+      .pick {
+        display: grid;
+        grid-template-columns: 48px 1fr auto;
+        gap: 8px;
+        align-items: center;
+        padding: 5px 4px;
+        border-bottom: 1px solid var(--line);
+      }
+      .pick img,
+      .pick .noimg {
+        width: 48px;
+        height: 34px;
+        object-fit: contain;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 3px;
+      }
+      .pick .noimg {
+        background: var(--calc);
+      }
+      .mini {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      /* the quotation sheet */
+      .preview {
+        position: sticky;
+        top: 62px;
+        max-height: calc(100vh - 74px);
+        overflow-y: auto;
+        border-radius: 8px;
+        background: #8d8a85;
+        padding: 18px;
+      }
+      .sheet {
+        background: #fff;
+        color: #1b1d22;
+        max-width: 820px;
+        margin: 0 auto;
+        padding: 36px 42px 30px;
+        box-shadow: 0 2px 14px rgba(0, 0, 0, 0.25);
+        position: relative;
+        font:
+          13px/1.45 'Segoe UI',
+          Arial,
+          sans-serif;
+        min-height: 1000px;
+        display: flex;
+        flex-direction: column;
+      }
+      .sheet .top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 20px;
+        border-bottom: 3px solid var(--navy);
+        padding-bottom: 14px;
+      }
+      .sheet .logo {
+        height: 92px;
+        width: auto;
+      }
+      .sheet .title {
+        text-align: right;
+      }
+      .sheet .title h1 {
+        font:
+          700 30px/1 'Arial Narrow',
+          Arial,
+          sans-serif;
+        letter-spacing: 0.14em;
+        color: var(--navy);
+        margin: 4px 0 8px;
+      }
+      .sheet .title div {
+        color: #4b4f58;
+      }
+      .sheet .kv {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+        margin: 18px 0 12px;
+      }
+      .sheet .kv b {
+        display: block;
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #6b707a;
+        margin-bottom: 2px;
+      }
+      .sheet .kv .box {
+        border-left: 3px solid #2aa3cc;
+        padding-left: 10px;
+      }
+      .sheet .meta {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 2px 12px;
+      }
+      .sheet .meta span:nth-child(odd) {
+        color: #6b707a;
+      }
+      .sheet .msg {
+        white-space: pre-wrap;
+        margin: 6px 0 14px;
+      }
+      .sheet table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 6px;
+      }
+      .sheet th {
+        background: var(--navy);
+        color: #fff;
+        font-size: 11px;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        padding: 6px 7px;
+        text-align: left;
+      }
+      .sheet td {
+        padding: 6px 7px;
+        border-bottom: 1px solid #e2e4e8;
+        vertical-align: top;
+      }
+      .sheet .n {
+        text-align: right;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .sheet tr.alt td {
+        border-top: 0;
+        color: #333;
+      }
+      .sheet .total {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 10px;
+      }
+      .sheet .total div {
+        background: #eef3f8;
+        padding: 8px 12px;
+        font-weight: 700;
+        font-size: 14px;
+      }
+      .sheet .terms {
+        margin-top: auto;
+        padding-top: 18px;
+        font-size: 11.5px;
+        color: #50545c;
+        border-top: 1px solid #e2e4e8;
+      }
+      .sheet .draftmark {
+        position: absolute;
+        top: 300px;
+        left: 0;
+        right: 0;
+        text-align: center;
+        font:
+          700 110px/1 Arial,
+          sans-serif;
+        color: rgba(45, 58, 92, 0.07);
+        transform: rotate(-24deg);
+        pointer-events: none;
+        letter-spacing: 0.1em;
+      }
+      .sheet .incomplete {
+        color: #a35a00;
+      }
+      .toast {
+        position: fixed;
+        bottom: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--ink);
+        color: var(--sheet);
+        padding: 8px 16px;
+        border-radius: 6px;
+        z-index: 30;
+        max-width: 90vw;
+      }
+      .save-error {
+        position: sticky;
+        top: 52px;
+        z-index: 6;
+        margin: 0;
+        padding: 10px 18px;
+        background: var(--sheet);
+        color: var(--bad);
+        border-bottom: 2px solid var(--bad);
+      }
+      .ro .edit-only {
+        display: none !important;
+      }
+      @media (max-width: 1100px) {
+        .cols {
+          grid-template-columns: 1fr;
+        }
+        .preview {
+          position: static;
+          max-height: none;
+        }
+      }
+      @media print {
+        @page {
+          size: A4;
+          margin: 10mm;
+        }
+        body {
+          background: #fff;
+        }
+        header.bar,
+        .save-error,
+        .form,
+        .toast {
+          display: none !important;
+        }
+        .cols {
+          display: block;
+          padding: 0;
+          max-width: none;
+        }
+        .preview {
+          position: static;
+          max-height: none;
+          overflow: visible;
+          background: none;
+          padding: 0;
+        }
+        .sheet {
+          box-shadow: none;
+          max-width: none;
+          padding: 0;
+          min-height: 0;
+        }
+        .sheet th {
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+        .sheet tr {
+          break-inside: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="bar">
+      <div class="in">
+        <a class="btn small" href="/quote">&larr; Quotations</a>
+        <a class="btn small" href="/part-library">Part library</a>
+        <h1 style="font-size: 1.3rem">Quote</h1>
+        <span class="qid" id="qid">new</span><span class="chip" id="status">draft</span>
+        <span class="note" id="dirty" role="status" aria-live="polite"></span>
+        <span class="spacer"></span>
+        <button class="btn" type="button" data-act="print">Print / PDF</button>
+        <button class="btn primary edit-only" id="bSave" type="button">Save</button>
+      </div>
+    </header>
+    <p id="saveError" class="save-error" role="alert" hidden></p>
+    <div class="cols">
+      <main class="form" id="form"><p class="note">Loading…</p></main>
+      <aside class="preview" aria-label="Quotation preview"><div class="sheet" id="sheet"></div></aside>
+    </div>
+    <datalist id="custs"></datalist>
+    <script src="/partcalc.js"></script>
+    <script>
+      'use strict';
+      var PC = window.PartCalc,
+        CALC = PC.make({}),
+        FXR = {},
+        Q = null,
+        EDIT = false /* Quote station */,
+        EDITC = false /* ...and a draft, so its content may change */,
+        DIRTY = false,
+        editVersion = 0,
+        saving = null,
+        LIB = {} /* library part id -> current part (to offer Update) */,
+        PICK = { open: false, q: '', items: [], seq: 0 },
+        COMPANY =
+          'Ti-TaMED, 54 Auckland Street, Paarden Eiland, Cape Town 7405'; /* as on the job pack and QC report */
+      function $(id) {
+        return document.getElementById(id);
+      }
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      var num = PC.num;
+      function api(u, b) {
+        return fetch(
+          u,
+          b
+            ? {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(b),
+                credentials: 'same-origin'
+              }
+            : { credentials: 'same-origin' }
+        ).then(function (r) {
+          return r.json().then(
+            function (j) {
+              j = j || {};
+              if (!r.ok && j.ok !== false) j.ok = false;
+              return j;
+            },
+            function () {
+              return { ok: false, err: 'The server answered ' + r.status + '.' };
+            }
+          );
+        });
+      }
+      function toast(t) {
+        [].forEach.call(document.querySelectorAll('.toast'), function (x) {
+          x.remove();
+        });
+        var d = document.createElement('div');
+        d.className = 'toast';
+        d.setAttribute('role', 'status');
+        d.textContent = t;
+        document.body.appendChild(d);
+        setTimeout(function () {
+          d.remove();
+        }, 3200);
+      }
+      /* PURE:BEGIN — dates, prices, quote lines and the saved record. No page (DOM) code in here: tests/part-library.test.js
+         runs this block on its own with Q, CALC and num, to prove the record still works for the board, issuing and release. */
+      function today() {
+        return new Date().toISOString().slice(0, 10);
+      }
+      function addDays(d, k) {
+        var x = new Date(d + 'T12:00:00');
+        x.setDate(x.getDate() + k);
+        return x.toISOString().slice(0, 10);
+      }
+      function workdaysTo(day, from) {
+        if (!day) return 0;
+        var d = new Date((from || today()) + 'T12:00:00'),
+          end = new Date(day + 'T12:00:00'),
+          n = 0;
+        while (d < end) {
+          d.setDate(d.getDate() + 1);
+          if (d.getDay() !== 0 && d.getDay() !== 6) n++;
+        }
+        return n;
+      }
+      function dateTxt(d) {
+        if (!d) return '–';
+        var x = new Date(d + 'T12:00:00');
+        return isNaN(x.getTime())
+          ? d
+          : x.toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' });
+      }
+
+      /* ---------- money: library price -> rounding -> quote currency (no margin here) ---------- */
+      function fxOn() {
+        return Q.ccy !== 'ZAR' && num(Q.fxRate) > 0;
+      }
+      function toQuote(zar) {
+        return fxOn() ? zar / (num(Q.fxRate) * (1 - num(Q.fxBuf) / 100)) : zar;
+      }
+      function zarPrice(l, q) {
+        var p = CALC.price(l, q).price,
+          st = num(Q.round);
+        if (st > 0) p = Math.ceil(p / st - 1e-9) * st;
+        return p;
+      }
+      function unitPrice(l, q) {
+        return Math.round(toQuote(zarPrice(l, q)) * 100) / 100;
+      }
+      function money(v, ccy) {
+        ccy = ccy || Q.ccy;
+        return (
+          (ccy === 'ZAR' ? 'R ' : ccy + ' ') +
+          num(v).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        );
+      }
+      function lineNeeds(l) {
+        var w = CALC.needs(l).filter(function (x) {
+          return x !== 'quantity';
+        });
+        if (!l.qtys.length) w.push('quantity');
+        if (!l.dispatch) w.push('dispatch date');
+        return w;
+      }
+      function quoteNeeds() {
+        var out = [];
+        if (!String(Q.cust || '').trim()) out.push('Enter the client.');
+        if (!Q.parts.length) out.push('Add at least one part.');
+        if (Q.ccy !== 'ZAR' && !(num(Q.fxRate) > 0)) out.push('Enter a positive exchange rate.');
+        Q.parts.forEach(function (l, i) {
+          var n = lineNeeds(l);
+          if (n.length) out.push((l.pn || 'Part ' + (i + 1)) + ': ' + n.join(', '));
+        });
+        return out;
+      }
+
+      /* ---------- a library part becomes a quote line (a copy, with where it came from) ---------- */
+      var SNAP = [
+        'pn',
+        'rev',
+        'name',
+        'finish',
+        'draw',
+        'mat',
+        'coat',
+        'extras',
+        'extrasPer',
+        'routingMarkupPct',
+        'ops',
+        'material',
+        'balloon',
+        'uid'
+      ];
+      function lineFrom(part, keep) {
+        var l = {};
+        SNAP.forEach(function (k) {
+          if (part[k] !== undefined) l[k] = JSON.parse(JSON.stringify(part[k]));
+        });
+        l.lib = { id: part.id, v: part.v };
+        l.desc = part.name || '';
+        l.qtys = keep && keep.qtys ? keep.qtys.slice() : (part.qtys || []).slice();
+        l.dispatch = (keep && keep.dispatch) || Q.dispatchAll || '';
+        if (keep && keep.orderQty) l.orderQty = keep.orderQty;
+        if (keep && keep.orderSelected === false) l.orderSelected = false;
+        return l;
+      }
+      /* the record saved to quotes.jsonl: this page's fields plus those the board, issuing and release already read */
+      function toRecord() {
+        var parts = Q.parts.map(function (l) {
+          var o = JSON.parse(JSON.stringify(l)),
+            mat = CALC.material(l);
+          o.desc = l.name || l.desc || '';
+          o.qtyAsked = l.qtys.join(', ');
+          o.qtys = l.qtys.length ? l.qtys.slice() : [1];
+          o.orderQty =
+            num(l.orderQty) > 0 && l.qtys.indexOf(num(l.orderQty)) >= 0
+              ? num(l.orderQty)
+              : l.qtys.length === 1
+                ? l.qtys[0]
+                : 0;
+          o.showBreaks = l.qtys.length > 1;
+          o.margin = 0;
+          o.round = Q.round;
+          o.pricing = 'part-v2';
+          o.qc = { on: false, dims: 0 };
+          o.factors = [];
+          o.mat = JSON.parse(JSON.stringify(l.mat || {}));
+          if (l.material && l.material.mode === 'stock') {
+            /* older readers (job pack): description and a per-part cost, never an invented per-mm price */
+            var pc = l.material.piece || {};
+            o.mat.mode = 'piece';
+            o.mat.desc = [pc.mid ? 'MID ' + pc.mid : '', pc.description, pc.size].filter(Boolean).join(' · ');
+            o.mat.pieceCost = mat.ok ? Math.round(mat.cost * 1e6) / 1e6 : 0;
+            o.mat.waste = 0;
+          } else {
+            o.mat.mode = 'mm';
+            o.mat.desc = [l.mat && l.mat.name, l.mat && l.mat.matSize].filter(Boolean).join(' ');
+            o.mat.costPerMm = mat.ok ? Math.round(mat.per1mm * mat.rate * 1e6) / 1e6 : 0;
+            o.mat.partLen = num(l.mat && l.mat.mmPerPart);
+            o.mat.allow = 0;
+            o.mat.waste = 0;
+          }
+          return o;
+        });
+        var rec = {};
+        for (var k in Q) if (k !== 'dispatchAll') rec[k] = Q[k];
+        rec.parts = parts;
+        rec.cur = 0;
+        rec.builder = 'one-page';
+        rec.kind = 'library';
+        rec.margin = 0;
+        if (parts[0])
+          [
+            'pn',
+            'rev',
+            'desc',
+            'qtys',
+            'orderQty',
+            'showBreaks',
+            'ops',
+            'mat',
+            'margin',
+            'round',
+            'qc',
+            'draw'
+          ].forEach(function (f) {
+            if (parts[0][f] !== undefined) rec[f] = parts[0][f];
+          });
+        var val = 0,
+          ready = 0;
+        Q.parts.forEach(function (l) {
+          var q = l.qtys[0] || 1;
+          val += zarPrice(l, q) * q;
+          if (!lineNeeds(l).length) ready++;
+        });
+        rec.value = Math.round(val);
+        rec.nParts = parts.length;
+        rec.done = parts.length ? Math.round((ready / parts.length) * 100) : 0;
+        var l0 = Q.parts[0];
+        rec.summary = l0
+          ? (l0.qtys.length ? l0.qtys : [1]).map(function (n) {
+              var p = zarPrice(l0, n);
+              return {
+                n: n,
+                price: Math.round(p * 100) / 100,
+                total: Math.round(p * n),
+                wd: workdaysTo(l0.dispatch)
+              };
+            })
+          : null;
+        rec.readiness = quoteNeeds();
+        rec.customerSnapshot = doc();
+        return rec;
+      }
+      /* what the client sees (frozen into the record when the quote is issued) */
+      function doc() {
+        return {
+          cust: Q.cust,
+          contact: Q.contact,
+          email: Q.email,
+          phone: Q.phone,
+          ref: Q.ref,
+          req: Q.req,
+          notes: Q.notes,
+          ccy: Q.ccy,
+          validDays: Q.validDays,
+          date: (Q.sent || today()).slice(0, 10),
+          parts: Q.parts.map(function (l) {
+            return {
+              uid: l.uid,
+              pn: l.pn,
+              rev: l.rev,
+              desc: l.name || l.desc || '',
+              finish: l.finish,
+              dispatch: l.dispatch,
+              prices: l.qtys.map(function (q) {
+                var u = unitPrice(l, q);
+                return { qty: q, unit: u, total: Math.round(u * q * 100) / 100 };
+              })
+            };
+          })
+        };
+      }
+      /* PURE:END */
+
+      /* ---------- page ---------- */
+      function dirty(on) {
+        if (on) editVersion++;
+        DIRTY = on;
+        $('dirty').textContent =
+          on && EDITC
+            ? 'Unsaved changes'
+            : Q && Q.saved
+              ? 'Saved ' + new Date(Q.saved).toLocaleTimeString()
+              : '';
+        $('dirty').className = 'note' + (on ? ' warn' : '');
+        renderSheet();
+      }
+      function dis() {
+        return EDITC ? '' : ' disabled';
+      }
+      function fld(label, k, v, type, ph, wide, extra) {
+        return (
+          '<label class="f' +
+          (wide ? ' wide' : '') +
+          '"><span>' +
+          label +
+          '</span><input data-k="' +
+          k +
+          '"' +
+          (type ? ' type="' + type + '"' : '') +
+          ' value="' +
+          esc(v) +
+          '"' +
+          (ph ? ' placeholder="' + esc(ph) + '"' : '') +
+          (extra || '') +
+          dis() +
+          '></label>'
+        );
+      }
+      function ccyOptions(sel) {
+        return ['ZAR']
+          .concat(
+            Object.keys(FXR)
+              .filter(function (c) {
+                return c !== 'ZAR';
+              })
+              .sort()
+          )
+          .map(function (c) {
+            return '<option' + (c === sel ? ' selected' : '') + '>' + c + '</option>';
+          })
+          .join('');
+      }
+      function render() {
+        EDITC = EDIT && Q.status === 'draft';
+        document.body.classList.toggle('ro', !EDIT);
+        /* a sent / accepted / rejected quote is locked: its status buttons save it, so Save would do nothing */
+        $('bSave').hidden = !EDITC;
+        $('qid').textContent = Q.id || 'new quote';
+        $('status').textContent =
+          { draft: 'draft', sent: 'sent', won: 'accepted', lost: 'rejected' }[Q.status] || Q.status;
+        $('status').className = 'chip' + (Q.status === 'won' ? ' won' : Q.status === 'lost' ? ' lost' : '');
+        document.title = (Q.id || 'New quote') + (Q.cust ? ' · ' + Q.cust : '');
+        $('form').innerHTML =
+          (Q.status !== 'draft' && EDIT
+            ? '<p class="note" style="margin:0">This quote has been ' +
+              ({ sent: 'sent', won: 'accepted', lost: 'rejected' }[Q.status] || Q.status) +
+              ': its content is locked. Back to draft (below) makes a new revision.</p>'
+            : '') +
+          '<section class="panel" aria-label="Client"><div class="head"><h2>Client</h2></div><div class="fields">' +
+          fld(
+            'Company',
+            'cust',
+            Q.cust,
+            '',
+            'client company',
+            true,
+            ' list="custs" autocomplete="off" id="fcust"'
+          ) +
+          fld('Contact person', 'contact', Q.contact, '', 'name') +
+          fld('Email', 'email', Q.email, 'email', 'name@company.com') +
+          fld('Phone', 'phone', Q.phone, 'tel') +
+          fld('Their reference', 'ref', Q.ref, '', 'RFQ / enquiry no.') +
+          fld('Required by', 'req', Q.req, 'date') +
+          '</div></section>' +
+          '<section class="panel" aria-label="Parts"><div class="head"><h2>Parts</h2><span class="note" id="partsum"></span><span class="spacer"></span>' +
+          (EDITC
+            ? '<button class="btn small primary" type="button" data-act="pick">+ Add parts</button>'
+            : '') +
+          '</div><div id="picker"></div><div id="lines"></div>' +
+          (Q.parts.length > 1 && EDITC
+            ? '<label class="f" style="max-width:240px"><span>Dispatch date for every part</span><input type="date" id="dispAll" value="' +
+              esc(Q.dispatchAll || '') +
+              '"></label>'
+            : '') +
+          '</section>' +
+          '<section class="panel" aria-label="Message"><div class="head"><h2>Message to the client</h2><span class="note">optional, printed on the quotation</span></div><textarea data-k="notes" rows="4" placeholder="e.g. Thank you for your enquiry. Material certificates are included."' +
+          dis() +
+          '>' +
+          esc(Q.notes) +
+          '</textarea></section>' +
+          '<details class="panel"><summary style="cursor:pointer;font-weight:600">Currency, rounding and validity <span class="note">' +
+          esc(Q.ccy) +
+          ' · rounded up to ' +
+          (num(Q.round) ? money(num(Q.round), 'ZAR') : 'the cent') +
+          ' · valid ' +
+          esc(Q.validDays) +
+          ' days</span></summary><div class="fields" style="margin-top:8px"><label class="f"><span>Currency</span><select data-k="ccy"' +
+          dis() +
+          '>' +
+          ccyOptions(Q.ccy) +
+          '</select></label>' +
+          (Q.ccy !== 'ZAR'
+            ? fld('Rand per 1 ' + esc(Q.ccy), 'fxRate', Q.fxRate, 'text', '', false, ' inputmode="decimal"') +
+              fld('Forex buffer %', 'fxBuf', Q.fxBuf, 'text', '', false, ' inputmode="decimal"')
+            : '') +
+          '<label class="f"><span>Round unit prices up to</span><select data-k="round"' +
+          dis() +
+          '>' +
+          [
+            [0, 'the cent'],
+            [1, 'R 1'],
+            [5, 'R 5'],
+            [10, 'R 10']
+          ]
+            .map(function (o) {
+              return (
+                '<option value="' +
+                o[0] +
+                '"' +
+                (num(Q.round) === o[0] ? ' selected' : '') +
+                '>' +
+                o[1] +
+                '</option>'
+              );
+            })
+            .join('') +
+          '</select></label>' +
+          fld('Valid for (days)', 'validDays', Q.validDays, 'text', '', false, ' inputmode="numeric"') +
+          '</div><p class="note" style="margin:0">Prices come from the part library as they are (material and routing markups are set on each part). This quote only converts currency' +
+          (Q.ccy !== 'ZAR' ? ' (rand &divide; (rate &times; (1 &minus; buffer)))' : '') +
+          ' and rounds.</p></details>' +
+          '<section class="panel" id="statuscard" aria-label="Status"></section>';
+        renderLines();
+        renderPicker();
+        renderStatus();
+        renderSheet();
+      }
+      function thumb(d) {
+        return d && d.file
+          ? '<img alt="" loading="lazy" src="/api/partlib/thumb?draw=' +
+              encodeURIComponent(d.file) +
+              '" onerror="this.outerHTML=\'<div class=&quot;noimg&quot;></div>\'">'
+          : '<div class="noimg"></div>';
+      }
+      function renderLines() {
+        var el = $('lines');
+        if (!el) return;
+        el.innerHTML = Q.parts.length
+          ? Q.parts
+              .map(function (l, i) {
+                var nd = lineNeeds(l),
+                  cur = LIB[l.lib && l.lib.id],
+                  ch = '';
+                if (EDITC && cur && cur.v !== l.lib.v) {
+                  var was = l.qtys.map(function (q) {
+                      return unitPrice(l, q);
+                    }),
+                    now = l.qtys.map(function (q) {
+                      return unitPrice(lineFrom(cur, l), q);
+                    }),
+                    diff = JSON.stringify(was) !== JSON.stringify(now);
+                  ch =
+                    '<div class="changed"><span class="' +
+                    (diff ? 'warn' : 'note') +
+                    '">' +
+                    (diff
+                      ? 'Library price changed: ' +
+                        l.qtys
+                          .map(function (q, k) {
+                            return q + ' @ ' + money(was[k]) + ' &rarr; ' + money(now[k]);
+                          })
+                          .join(', ')
+                      : 'The library part changed (price the same).') +
+                    '</span><button class="btn small primary" type="button" data-act="update" data-i="' +
+                    i +
+                    '">Update</button></div>';
+                }
+                return (
+                  '<div class="line">' +
+                  thumb(l.draw) +
+                  '<div><span class="pn">' +
+                  esc(l.pn) +
+                  '</span>' +
+                  (l.rev ? ' <span class="note">rev ' + esc(l.rev) + '</span>' : '') +
+                  ' <a class="note" href="/part-edit?id=' +
+                  encodeURIComponent(l.lib ? l.lib.id : '') +
+                  '" target="_blank" title="Open the part in the library">' +
+                  esc(l.lib ? l.lib.id : '') +
+                  ' &#8599;</a><div>' +
+                  esc(l.name || l.desc || '') +
+                  '</div></div><div>' +
+                  (EDITC
+                    ? '<button class="btn small" type="button" data-act="del" data-i="' +
+                      i +
+                      '" aria-label="Remove ' +
+                      esc(l.pn) +
+                      '">&#10005;</button>'
+                    : '') +
+                  '</div><div class="lf"><label class="f"><span>Quantity (or 10, 25, 50)</span><input data-l="' +
+                  i +
+                  '" data-lk="qtys" value="' +
+                  esc(l.qtys.join(', ')) +
+                  '" autocomplete="off"' +
+                  dis() +
+                  '></label><label class="f"><span>Dispatch</span><input type="date" data-l="' +
+                  i +
+                  '" data-lk="dispatch" value="' +
+                  esc(l.dispatch || '') +
+                  '"' +
+                  dis() +
+                  '></label></div><div class="prices" id="lp' +
+                  i +
+                  '">' +
+                  linePrices(l, nd) +
+                  '</div>' +
+                  ch +
+                  '</div>'
+                );
+              })
+              .join('')
+          : '<p class="note" style="margin:0">No parts yet: press <b>+ Add parts</b> and pick them from the part library.</p>';
+        var ready = Q.parts.filter(function (l) {
+          return !lineNeeds(l).length;
+        }).length;
+        if ($('partsum'))
+          $('partsum').textContent = Q.parts.length
+            ? Q.parts.length + ' part' + (Q.parts.length === 1 ? '' : 's') + ' · ' + ready + ' ready'
+            : '';
+      }
+      function linePrices(l, nd) {
+        nd = nd || lineNeeds(l);
+        if (nd.length) return '<span class="warn">Needs: ' + esc(nd.join(', ')) + '</span>';
+        return l.qtys
+          .map(function (q) {
+            return q + ' @ ' + money(unitPrice(l, q)) + ' = ' + money(unitPrice(l, q) * q);
+          })
+          .join(' · ');
+      }
+      /* the part library, to pick from */
+      function renderPicker() {
+        var el = $('picker');
+        if (!el) return;
+        if (!PICK.open || !EDITC) {
+          el.innerHTML = '';
+          return;
+        }
+        var on = {};
+        Q.parts.forEach(function (l) {
+          if (l.lib) on[l.lib.id] = 1;
+        });
+        el.innerHTML =
+          '<div class="picker"><div class="mini"><input id="pq" type="search" placeholder="Search the part library: number or name" value="' +
+          esc(PICK.q) +
+          '" autocomplete="off" style="flex:1"><button class="btn small" type="button" data-act="pickclose">Done</button></div><div class="list">' +
+          (PICK.items.length
+            ? PICK.items
+                .map(function (p) {
+                  return (
+                    '<div class="pick">' +
+                    thumb(p.draw) +
+                    '<div><b style="font-family:var(--mono)">' +
+                    esc(p.pn) +
+                    '</b>' +
+                    (p.rev ? ' <span class="note">rev ' + esc(p.rev) + '</span>' : '') +
+                    ' ' +
+                    esc(p.name || '') +
+                    '<div class="note">' +
+                    (p.needs.length
+                      ? '<span class="warn">needs ' + esc(p.needs.join(', ')) + '</span>'
+                      : money(p.price, 'ZAR') + ' per part at ' + p.q) +
+                    '</div></div>' +
+                    (on[p.id]
+                      ? '<span class="note good">on this quote</span>'
+                      : '<button class="btn small" type="button" data-act="add" data-id="' +
+                        esc(p.id) +
+                        '">Add</button>') +
+                    '</div>'
+                  );
+                })
+                .join('')
+            : '<p class="note" style="margin:4px">' +
+              (PICK.loading
+                ? 'Loading…'
+                : 'No part found. Make it in the <a href="/part-library">part library</a> first.') +
+              '</p>') +
+          '</div></div>';
+      }
+      function loadPick() {
+        var my = ++PICK.seq;
+        PICK.loading = true;
+        return api('/api/partlib/list?q=' + encodeURIComponent(PICK.q)).then(function (d) {
+          if (my !== PICK.seq) return;
+          PICK.loading = false;
+          PICK.items = (d && d.items) || [];
+          var f = document.activeElement && document.activeElement.id === 'pq',
+            pos = f ? $('pq').selectionStart : 0;
+          renderPicker();
+          if (f && $('pq')) {
+            $('pq').focus();
+            try {
+              $('pq').setSelectionRange(pos, pos);
+            } catch (x) {}
+          }
+        });
+      }
+      function addPart(id) {
+        return api('/api/partlib/get?id=' + encodeURIComponent(id)).then(function (d) {
+          if (!d || !d.ok) return toast((d && d.err) || 'That part is not in the library.');
+          var p = d.part;
+          LIB[p.id] = p;
+          if (
+            Q.parts.some(function (l) {
+              return l.lib && l.lib.id === p.id;
+            })
+          )
+            return toast(p.pn + ' is already on this quote.');
+          Q.parts.push(lineFrom(p));
+          dirty(true);
+          renderLines();
+          renderPicker();
+          if (Q.parts.length === 2) render();
+        });
+      }
+      /* the library's current version of every part on the quote (to offer Update on a draft) */
+      function loadLib() {
+        var ids = {};
+        Q.parts.forEach(function (l) {
+          if (l.lib && l.lib.id) ids[l.lib.id] = 1;
+        });
+        return Promise.all(
+          Object.keys(ids).map(function (id) {
+            return api('/api/partlib/get?id=' + encodeURIComponent(id)).then(function (d) {
+              if (d && d.ok) LIB[id] = d.part;
+            });
+          })
+        ).then(function () {
+          if (EDITC) renderLines();
+        });
+      }
+
+      /* ---------- the quotation ---------- */
+      function renderSheet() {
+        var el = $('sheet');
+        if (!el || !Q) return;
+        var frozen = Q.status !== 'draft' && Q.issued && Q.issued.document,
+          d = frozen || doc(),
+          incomplete = !frozen && quoteNeeds().length > 0,
+          alternatives = d.parts.some(function (p) {
+            return p.prices.length > 1;
+          }),
+          total = 0,
+          rows = d.parts
+            .map(function (p) {
+              return p.prices
+                .map(function (c, k) {
+                  total += c.total;
+                  return (
+                    '<tr' +
+                    (k ? ' class="alt"' : '') +
+                    '><td>' +
+                    (k
+                      ? ''
+                      : '<b>' +
+                        esc(p.pn) +
+                        '</b>' +
+                        (p.rev ? '<div style="color:#6b707a">rev ' + esc(p.rev) + '</div>' : '')) +
+                    '</td><td>' +
+                    (k
+                      ? ''
+                      : esc(p.desc) +
+                        (p.finish ? '<div style="color:#6b707a">' + esc(p.finish) + '</div>' : '')) +
+                    '</td><td class="n">' +
+                    c.qty +
+                    '</td><td class="n">' +
+                    (incomplete && !(c.unit > 0)
+                      ? '<span class="incomplete">to follow</span>'
+                      : money(c.unit, d.ccy)) +
+                    '</td><td class="n">' +
+                    (incomplete && !(c.unit > 0) ? '' : money(c.total, d.ccy)) +
+                    '</td><td>' +
+                    (k ? '' : esc(p.dispatch ? dateTxt(p.dispatch) : '–')) +
+                    '</td></tr>'
+                  );
+                })
+                .join('');
+            })
+            .join(''),
+          valid = addDays(d.date, Math.max(1, num(d.validDays) || 30));
+        el.innerHTML =
+          (Q.status === 'draft' ? '<div class="draftmark">DRAFT</div>' : '') +
+          '<div class="top"><img class="logo" src="/quote-logo.png" alt="Airwave Engineering · TiTaMED"><div class="title"><h1>QUOTATION</h1><div><b>' +
+          esc(Q.id || 'Draft') +
+          '</b>' +
+          (frozen ? ' · revision ' + Q.issued.revision : '') +
+          '</div><div>' +
+          esc(dateTxt(d.date)) +
+          '</div></div></div>' +
+          '<div class="kv"><div class="box"><b>Quotation for</b><div style="font-weight:700;font-size:15px">' +
+          (d.cust ? esc(d.cust) : '<span class="incomplete">Client</span>') +
+          '</div>' +
+          (d.contact ? '<div>Attn: ' + esc(d.contact) + '</div>' : '') +
+          (d.email ? '<div>' + esc(d.email) + '</div>' : '') +
+          (d.phone ? '<div>' + esc(d.phone) + '</div>' : '') +
+          '</div><div class="box"><b>Details</b><div class="meta"><span>Quotation no.</span><span>' +
+          esc(Q.id || 'Draft') +
+          '</span>' +
+          (d.ref ? '<span>Your reference</span><span>' + esc(d.ref) + '</span>' : '') +
+          (d.req ? '<span>Required by</span><span>' + esc(dateTxt(d.req)) + '</span>' : '') +
+          '<span>Valid until</span><span>' +
+          esc(dateTxt(valid)) +
+          '</span><span>Currency</span><span>' +
+          esc(d.ccy) +
+          ', excl. VAT</span></div></div></div>' +
+          (d.notes ? '<p class="msg">' + esc(d.notes) + '</p>' : '') +
+          '<table><thead><tr><th style="width:17%">Part</th><th>Description</th><th class="n">Qty</th><th class="n">Unit price</th><th class="n">Total</th><th style="width:15%">Dispatch</th></tr></thead><tbody>' +
+          (rows ||
+            '<tr><td colspan="6" style="color:#8a8f98;padding:18px 7px">Parts appear here as you add them.</td></tr>') +
+          '</tbody></table>' +
+          (!alternatives && d.parts.length && !incomplete
+            ? '<div class="total"><div>Total ' + money(total, d.ccy) + ' excl. VAT</div></div>'
+            : '') +
+          '<div class="terms">' +
+          (alternatives
+            ? '<p style="margin:0 0 4px">Where several quantities are shown for a part, each is a separate price for ordering that quantity.</p>'
+            : '') +
+          '<p style="margin:0 0 4px">Prices in ' +
+          esc(d.ccy) +
+          ', excluding VAT. This quotation is valid until ' +
+          esc(dateTxt(valid)) +
+          '. Dispatch dates are from receipt of order and are confirmed on order.</p><p style="margin:0">' +
+          esc(COMPANY) +
+          '</p></div>';
+        if ($('partsum') && EDITC) {
+          var nd = quoteNeeds();
+          $('dirty').title = nd.join(' ');
+        }
+      }
+      function renderStatus() {
+        var el = $('statuscard');
+        if (!el) return;
+        var s = Q.status || 'draft',
+          nd = quoteNeeds(),
+          h =
+            '<div class="head"><h2>Send and follow up</h2><span class="note">' +
+            esc({ draft: 'draft', sent: 'sent', won: 'accepted', lost: 'rejected' }[s] || s) +
+            (Q.sent ? ' · sent ' + esc(Q.sent) : '') +
+            (s === 'lost' && Q.lostWhy ? ' · ' + esc(Q.lostWhy) : '') +
+            '</span></div>';
+        if (s === 'draft' && nd.length)
+          h += '<p class="note warn" style="margin:0">Before it can be sent: ' + esc(nd.join(' · ')) + '</p>';
+        if (!Q.id) h += '<p class="note" style="margin:0">Save the quote first.</p>';
+        else {
+          h += '<div class="mini">';
+          if (s === 'draft')
+            h += '<button class="btn primary" type="button" data-st="sent">Mark as sent</button>';
+          if (
+            s !== 'won' ||
+            Q.parts.some(function (p) {
+              return p.orderSelected !== false && !(Number(p.orderQty) > 0);
+            })
+          )
+            h += '<button class="btn" type="button" data-st="won">Accepted…</button>';
+          if (s !== 'lost' && s !== 'won')
+            h += '<button class="btn" type="button" data-st="lost">Rejected…</button>';
+          if (s !== 'draft' && EDIT)
+            h += '<button class="btn" type="button" data-st="draft">Back to draft</button>';
+          h += '</div><div id="stform" style="display:grid;gap:8px"></div>';
+          var pc =
+            Q.pcc ||
+            Q.parts
+              .filter(function (p) {
+                return p.pcc;
+              })
+              .map(function (p) {
+                return p.pcc;
+              })
+              .join(', ');
+          if (s === 'won' && pc)
+            h += '<p class="note" style="margin:0">Released to the floor as PCC ' + esc(pc) + '.</p>';
+          else if (s === 'won' && !EDIT)
+            h +=
+              '<div class="fields"><label class="f"><span>Client PO number</span><input id="relPo" value="' +
+              esc(Q.po) +
+              '"></label></div><div class="mini"><button class="btn primary" type="button" data-act="release">Release to floor</button></div><p class="note" style="margin:0" id="relMsg">Creates a PCC for every ordered part, with its drawing, ballooned drawing and routing from the part library.</p>';
+          else if (s === 'won')
+            h += '<p class="note" style="margin:0">Accepted. Management releases it to the floor.</p>';
+        }
+        el.innerHTML = h;
+      }
+      function statusAction(st) {
+        var f = $('stform');
+        if (st === 'won')
+          f.innerHTML =
+            '<p style="margin:0">Confirm the ordered quantity for every part.</p>' +
+            Q.parts
+              .map(function (p, i) {
+                return (
+                  '<label class="mini"><input type="checkbox" style="width:auto" id="acceptPart' +
+                  i +
+                  '"' +
+                  (p.orderSelected === false ? '' : ' checked') +
+                  '> ' +
+                  esc(p.pn || 'Part ' + (i + 1)) +
+                  '</label><label class="f"><span>Ordered quantity</span><select id="acceptQty' +
+                  i +
+                  '"><option value="">Choose…</option>' +
+                  p.qtys
+                    .map(function (n) {
+                      return (
+                        '<option value="' +
+                        n +
+                        '"' +
+                        (Number(p.orderQty) === n || p.qtys.length === 1 ? ' selected' : '') +
+                        '>' +
+                        n +
+                        '</option>'
+                      );
+                    })
+                    .join('') +
+                  '</select></label>'
+                );
+              })
+              .join('') +
+            '<label class="f"><span>Client PO number (optional now)</span><input id="stPo" value="' +
+            esc(Q.po) +
+            '"></label><div class="mini"><button class="btn primary" type="button" data-act="stgo" data-to="won">Mark accepted</button></div>';
+        else if (st === 'lost')
+          f.innerHTML =
+            '<label class="f"><span>Why?</span><select id="stWhy">' +
+            ['Price too high', 'Lead time too long', 'Went elsewhere', 'Customer cancelled', 'No reply']
+              .map(function (v) {
+                return '<option>' + v + '</option>';
+              })
+              .join('') +
+            '</select></label><div class="mini"><button class="btn primary" type="button" data-act="stgo" data-to="lost">Mark rejected</button></div>';
+        else statusSave(st);
+      }
+      function statusSave(st) {
+        if (saving)
+          return saving.then(function () {
+            return statusSave(st);
+          });
+        var before = JSON.parse(JSON.stringify(Q));
+        if (st === 'sent' || st === 'won') {
+          var missing = quoteNeeds();
+          if (st === 'won')
+            Q.parts.forEach(function (p, i) {
+              var inc = $('acceptPart' + i);
+              p.orderSelected = inc ? inc.checked : p.orderSelected !== false;
+              if (!p.orderSelected) {
+                p.orderQty = 0;
+                return;
+              }
+              var el = $('acceptQty' + i),
+                n = el ? Number(el.value) : Number(p.orderQty || (p.qtys.length === 1 ? p.qtys[0] : 0));
+              if (p.qtys.indexOf(n) < 0)
+                missing.push((p.pn || 'Part ' + (i + 1)) + ': choose the ordered quantity.');
+              else p.orderQty = n;
+            });
+          if (
+            st === 'won' &&
+            !Q.parts.some(function (p) {
+              return p.orderSelected !== false;
+            })
+          )
+            missing.push('Select at least one ordered part.');
+          if (missing.length) {
+            Q = before;
+            $('saveError').hidden = false;
+            $('saveError').textContent =
+              'Cannot ' + (st === 'sent' ? 'send' : 'accept') + ' yet: ' + missing.join(' · ');
+            return Promise.resolve();
+          }
+        }
+        var body = { id: Q.id, status: st },
+          t = today();
+        if (st === 'sent') {
+          body.sent = t;
+          body.followUp = addDays(t, 7);
+        }
+        if (st === 'won') {
+          body.parts = Q.parts.map(function (p) {
+            return { orderQty: p.orderQty, orderSelected: p.orderSelected !== false };
+          });
+          body.po = (($('stPo') || {}).value || Q.po || '').trim();
+        }
+        if (st === 'lost') body.lostWhy = ($('stWhy') || {}).value || '';
+        var go;
+        if (EDIT) {
+          Q.status = st;
+          if (st === 'sent') {
+            Q.sent = body.sent;
+            Q.followUp = body.followUp;
+          }
+          if (st === 'won') Q.po = body.po;
+          if (st === 'lost') Q.lostWhy = body.lostWhy;
+          if (st === 'draft') {
+            Q.followUp = '';
+            Q.sent = '';
+          }
+          go = save(true);
+        } else
+          go = api('/api/quote-save', body).then(function (d) {
+            if (!d || !d.ok) throw new Error((d && d.err) || 'not saved');
+            return load(Q.id);
+          });
+        return Promise.resolve(go)
+          .then(function () {
+            render();
+            toast(
+              {
+                sent: 'Marked as sent.',
+                won: 'Marked accepted.',
+                lost: 'Marked rejected.',
+                draft: 'Back to draft.'
+              }[st] || 'Saved.'
+            );
+          })
+          .catch(function (e) {
+            Q = before;
+            render();
+            $('saveError').hidden = false;
+            $('saveError').textContent = e.message;
+          });
+      }
+      function release() {
+        if (
+          Q.parts.some(function (p) {
+            return p.orderSelected !== false && !(Number(p.orderQty) > 0);
+          })
+        )
+          return ($('relMsg').textContent =
+            'Confirm the ordered quantities first: open this quote at the Quote station and accept it again.');
+        var po = (($('relPo') || {}).value || '').trim();
+        if (!po)
+          return ($('relMsg').innerHTML = '<span class="bad">Enter the client PO number first.</span>');
+        if (
+          !confirm(
+            'Release to floor?\n' +
+              Q.parts
+                .filter(function (p) {
+                  return p.orderSelected !== false;
+                })
+                .map(function (p) {
+                  return p.pn + ' × ' + p.orderQty;
+                })
+                .join('\n') +
+              '\nPO: ' +
+              po
+          )
+        )
+          return;
+        location.href = '/upload?embed=1&auto=' + encodeURIComponent(Q.id) + '&po=' + encodeURIComponent(po);
+      }
+
+      /* ---------- save ---------- */
+      function save(statusChange) {
+        if (saving) return saving;
+        if (!EDIT) return Promise.resolve();
+        if (!statusChange && !EDITC) return Promise.resolve();
+        if (!Q.parts.length && !String(Q.cust || '').trim()) {
+          toast('Nothing to save yet: add the client or a part.');
+          return Promise.resolve();
+        }
+        var ver = editVersion,
+          rec = toRecord();
+        if (Q.id) rec.base = Q.saved || '';
+        $('saveError').hidden = true;
+        $('dirty').textContent = 'Saving…';
+        $('bSave').disabled = true;
+        saving = api('/api/quote-save', rec)
+          .then(function (d) {
+            if (!d || !d.ok) throw new Error((d && d.err) || 'Could not save.');
+            Q.id = d.id;
+            Q.saved = d.saved || Q.saved;
+            if (d.issued) Q.issued = d.issued;
+            dirty(editVersion !== ver);
+            if (location.search.indexOf('id=' + d.id) < 0)
+              history.replaceState(null, '', '/quote-new?id=' + encodeURIComponent(d.id));
+            $('qid').textContent = d.id;
+            renderStatus();
+            renderSheet();
+            toast('Saved ' + d.id);
+          })
+          .catch(function (e) {
+            $('saveError').hidden = false;
+            $('saveError').textContent = e.message || 'Save failed. Check the connection and try again.';
+            $('dirty').textContent = 'Not saved';
+            $('dirty').className = 'note bad';
+            throw e;
+          });
+        saving = saving.then(
+          function (r) {
+            saving = null;
+            $('bSave').disabled = false;
+            return r;
+          },
+          function (e) {
+            saving = null;
+            $('bSave').disabled = false;
+            throw e;
+          }
+        );
+        return saving;
+      }
+
+      /* ---------- typing ---------- */
+      function afterLineChange(i) {
+        var l = Q.parts[i];
+        if ($('lp' + i)) $('lp' + i).innerHTML = linePrices(l);
+        renderSheet();
+        var ready = Q.parts.filter(function (x) {
+          return !lineNeeds(x).length;
+        }).length;
+        if ($('partsum'))
+          $('partsum').textContent =
+            Q.parts.length + ' part' + (Q.parts.length === 1 ? '' : 's') + ' · ' + ready + ' ready';
+        renderStatus();
+      }
+      document.addEventListener('input', function (e) {
+        var t = e.target;
+        if (t.id === 'pq') {
+          PICK.q = t.value.trim();
+          clearTimeout(PICK.t);
+          PICK.t = setTimeout(loadPick, 180);
+          return;
+        }
+        if (!EDITC) return;
+        if (t.hasAttribute('data-l')) {
+          var i = +t.getAttribute('data-l'),
+            lk = t.getAttribute('data-lk'),
+            l = Q.parts[i];
+          if (lk === 'qtys') l.qtys = PC.qtyList(t.value);
+          else l[lk] = t.value;
+          dirty(true);
+          return afterLineChange(i);
+        }
+        if (t.id === 'dispAll') {
+          Q.dispatchAll = t.value;
+          Q.parts.forEach(function (l) {
+            l.dispatch = t.value;
+          });
+          dirty(true);
+          [].forEach.call(document.querySelectorAll('[data-lk="dispatch"]'), function (x) {
+            x.value = t.value;
+          });
+          Q.parts.forEach(function (l, k) {
+            afterLineChange(k);
+          });
+          return;
+        }
+        var k = t.getAttribute('data-k');
+        if (!k) return;
+        var v = t.value;
+        if (k === 'fxRate' || k === 'fxBuf' || k === 'validDays') {
+          var p = PC.parseNum(v);
+          t.style.borderColor = p.ok ? '' : 'var(--bad)';
+          if (!p.ok) return;
+          v = k === 'validDays' ? Math.max(1, Math.round(p.value)) || 30 : p.value;
+        }
+        if (k === 'round') v = num(v);
+        Q[k] = v;
+        if (k === 'ccy') {
+          Q.fxRate = v === 'ZAR' ? 0 : num(FXR[v]);
+          dirty(true);
+          return render();
+        }
+        dirty(true);
+        if (k === 'round' || k === 'fxRate' || k === 'fxBuf')
+          Q.parts.forEach(function (l, j) {
+            afterLineChange(j);
+          });
+        if (k === 'cust') document.title = (Q.id || 'New quote') + ' · ' + Q.cust;
+        renderStatus();
+      });
+      document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('button');
+        if (!b) return;
+        var act = b.getAttribute('data-act'),
+          st = b.getAttribute('data-st'),
+          i = +b.getAttribute('data-i');
+        if (b.id === 'bSave') return save().catch(function () {});
+        if (act === 'print') return window.print();
+        if (st) return statusAction(st);
+        if (act === 'stgo') return statusSave(b.getAttribute('data-to'));
+        if (act === 'release') return release();
+        if (!EDITC) return;
+        if (act === 'pick') {
+          PICK.open = !PICK.open;
+          renderPicker();
+          if (PICK.open) {
+            loadPick();
+            if ($('pq')) $('pq').focus();
+          }
+          return;
+        }
+        if (act === 'pickclose') {
+          PICK.open = false;
+          return renderPicker();
+        }
+        if (act === 'add') {
+          b.disabled = true;
+          return addPart(b.getAttribute('data-id'));
+        }
+        if (act === 'del') {
+          if (b.getAttribute('data-sure') !== '1') {
+            b.setAttribute('data-sure', '1');
+            b.textContent = 'Remove?';
+            setTimeout(function () {
+              if (b.isConnected) {
+                b.removeAttribute('data-sure');
+                b.innerHTML = '&#10005;';
+              }
+            }, 3000);
+            return;
+          }
+          Q.parts.splice(i, 1);
+          dirty(true);
+          return render();
+        }
+        if (act === 'update') {
+          var l = Q.parts[i],
+            cur = LIB[l.lib.id];
+          if (!cur) return;
+          Q.parts[i] = lineFrom(cur, l);
+          dirty(true);
+          renderLines();
+          return toast(l.pn + ' updated to the library version (v' + cur.v + ').');
+        }
+      });
+      document.addEventListener('keydown', function (e) {
+        if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+          e.preventDefault();
+          return save().catch(function () {});
+        }
+      });
+      window.addEventListener('beforeunload', function (e) {
+        if (DIRTY && EDITC) {
+          e.preventDefault();
+          e.returnValue = '';
+        }
+      });
+
+      /* ---------- start ---------- */
+      function blankQuote() {
+        return {
+          id: '',
+          status: 'draft',
+          cust: '',
+          contact: '',
+          email: '',
+          phone: '',
+          ref: '',
+          req: '',
+          po: '',
+          notes: '',
+          validDays: 30,
+          round: 1,
+          ccy: 'ZAR',
+          fxRate: 0,
+          fxBuf: 2,
+          parts: []
+        };
+      }
+      function load(id, copy) {
+        return api('/api/quote-get?id=' + encodeURIComponent(id)).then(function (q) {
+          if (!q || q.ok === false) throw new Error('Quote ' + id + ' was not found.');
+          if (q.kind !== 'library') {
+            location.replace(
+              '/quote-one?' + (copy ? 'copy=' : 'id=') + encodeURIComponent(id) + location.hash
+            );
+            return new Promise(function () {});
+          }
+          var n = blankQuote();
+          for (var k in q) n[k] = q[k];
+          n.parts = (q.parts || []).map(function (p) {
+            var l = JSON.parse(JSON.stringify(p));
+            l.qtys = PC.qtyList(p.qtyAsked != null ? p.qtyAsked : p.qtys);
+            l.name = p.name || p.desc || '';
+            return l;
+          });
+          n.round = q.round == null ? 1 : num(q.round);
+          Q = n;
+          if (copy) {
+            ['id', 'sent', 'po', 'followUp', 'lostWhy', 'saved', 'pcc', 'by', 'issued'].forEach(
+              function (k2) {
+                Q[k2] = '';
+              }
+            );
+            Q.status = 'draft';
+            Q.parts.forEach(function (p) {
+              delete p.pcc;
+              delete p.orderQty;
+              delete p.orderSelected;
+            });
+          }
+        });
+      }
+      Promise.all([
+        api('/api/quote-role'),
+        api('/api/quote-init'),
+        api('/api/quote-list').catch(function () {
+          return [];
+        })
+      ])
+        .then(function (a) {
+          var role = a[0] || {},
+            init = a[1] || {};
+          if (!init.ok) throw new Error('This station cannot open quotations.');
+          EDIT = !!role.edit;
+          FXR = (init.rates && init.rates.rates) || {};
+          CALC = PC.make({ machines: init.machines || [], ht: init.ht || [], fx: FXR });
+          var seen = {};
+          $('custs').innerHTML = (Array.isArray(a[2]) ? a[2] : [])
+            .map(function (x) {
+              return x.cust;
+            })
+            .filter(function (c) {
+              return c && !seen[c] && (seen[c] = 1);
+            })
+            .sort()
+            .map(function (c) {
+              return '<option value="' + esc(c) + '">';
+            })
+            .join('');
+          var qs = {};
+          location.search
+            .slice(1)
+            .split('&')
+            .forEach(function (kv) {
+              var p = kv.split('=');
+              if (p[0]) qs[p[0]] = decodeURIComponent(p[1] || '');
+            });
+          if (qs.id) return load(qs.id);
+          if (qs.copy)
+            return load(qs.copy, true).then(function () {
+              DIRTY = true;
+            });
+          if (!EDIT) throw new Error('Quotations are made at the Quote station.');
+          Q = blankQuote();
+          var ids = String(qs.parts || qs.part || '')
+            .split(',')
+            .filter(Boolean);
+          return ids
+            .reduce(function (pr, id) {
+              return pr.then(function () {
+                return api('/api/partlib/get?id=' + encodeURIComponent(id)).then(function (d) {
+                  if (d && d.ok) {
+                    LIB[d.part.id] = d.part;
+                    Q.parts.push(lineFrom(d.part));
+                  }
+                });
+              });
+            }, Promise.resolve())
+            .then(function () {
+              if (!Q.parts.length) PICK.open = true;
+              DIRTY = !!Q.parts.length;
+            });
+        })
+        .then(function () {
+          render();
+          dirty(DIRTY);
+          if (PICK.open) loadPick();
+          if (!Q.id && $('fcust')) $('fcust').focus();
+          if (Q.id && Q.status === 'draft' && EDIT) loadLib();
+          if (location.hash === '#accept') {
+            statusAction('won');
+            $('statuscard').scrollIntoView();
+          }
+        })
+        .catch(function (e) {
+          $('form').innerHTML =
+            '<section class="panel"><p class="bad" style="margin:0">' +
+            esc(e.message) +
+            '</p><p style="margin:0"><a class="btn" href="/quote">Back to the quotations</a></p></section>';
+        });
+    </script>
+  </body>
+</html>

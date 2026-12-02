@@ -785,6 +785,9 @@ function guardSave(rec, prev, store) {
       if (O && O.source === 'BRADLEY_REPLY' && O.reply && O.reply.replyId === rid && same(O, L)) T = O;
       else {
         var A = store && rid && rec.id ? store.approval(rec.id, p.uid, rid) : null;
+        /* a quote line pulled from the part library keeps the library part's uid: its approval was made on that part */
+        if (!A && store && rid && p.lib && /^P-\d+$/.test(String(p.lib.id || '')))
+          A = store.approval(String(p.lib.id), p.uid, rid);
         if (A && same(A.landed, L)) T = A.landed;
       }
       if (T) {

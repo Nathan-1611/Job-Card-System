@@ -4381,6 +4381,13 @@
       function load(id, copy) {
         return api('/api/quote-get?id=' + encodeURIComponent(id)).then(function (q) {
           if (!q || q.ok === false) throw new Error('Quote ' + id + ' was not found.');
+          if (q.kind === 'library') {
+            /* made from part-library parts: it opens (and is copied) on the quote page made for those */
+            location.replace(
+              '/quote-new?' + (copy ? 'copy=' : 'id=') + encodeURIComponent(id) + location.hash
+            );
+            return new Promise(function () {});
+          }
           Q = normQuote(q);
           if (copy) {
             ['id', 'sent', 'po', 'followUp', 'lostWhy', 'saved', 'pcc', 'by', 'issued'].forEach(function (k) {

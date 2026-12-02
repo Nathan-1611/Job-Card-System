@@ -1,0 +1,3673 @@
+<!doctype html>
+<!-- PAGE: Part (part library, stage L1, 2 Dec 2026). One part made once: number, name and quantities, its drawing (with
+     auto-ballooning and critical dimensions), material, routing, bought-in costs and the full cost breakdown. Quotes pull
+     the part in with its price (QUOTE button -> /quote-new).
+     Pricing rule "part-v2" lives in /partcalc.js (shared with the quote page and the server, which prices every save
+     again). The Stock material panel and the price requests to Bradley are the quote builder's (quote-one.html), moved
+     here for library parts: Q below is a one-part holder {id: part id, parts: [part]} so that code works unchanged.
+     Until legacy quotes stop opening in quote-one.html, that code exists in both pages: change both. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Part</title>
+    <style>
+      :root {
+        --bg: #ebe6de;
+        --sheet: #fbf9f6;
+        --ink: #1f1d1a;
+        --muted: #6a6257;
+        --line: #ddd5c9;
+        --frame: #c4b49c;
+        --input: #e6f0fa;
+        --input-line: #a9c3dc;
+        --accent: #1f5f99;
+        --accent-ink: #ffffff;
+        --calc: #f3efe8;
+        --good: #1d7a46;
+        --warn: #a35a00;
+        --bad: #b3261e;
+        --chip: #e7e0d4;
+        --route-line: #7fb08e;
+        --display: 'Arial Narrow', 'Segoe UI Semibold', Arial, sans-serif;
+        --body: 'Segoe UI', Arial, sans-serif;
+        --mono: Consolas, 'Courier New', monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #171b20;
+          --sheet: #20262d;
+          --ink: #ece6dd;
+          --muted: #a89e90;
+          --line: #35404c;
+          --frame: #465361;
+          --input: #1d2d3e;
+          --input-line: #3c5a78;
+          --accent: #6aa9e6;
+          --accent-ink: #0d1620;
+          --calc: #252d36;
+          --good: #5fc68b;
+          --warn: #f0a548;
+          --bad: #f2867f;
+          --chip: #303b47;
+          --route-line: #3f7d55;
+          color-scheme: dark;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: var(--bg);
+        color: var(--ink);
+        font: 14px/1.45 var(--body);
+        margin: 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--display);
+        margin: 0;
+      }
+      h2 {
+        font-size: 1.15rem;
+      }
+      h3 {
+        font-size: 0.95rem;
+      }
+      header.bar {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: var(--sheet);
+        border-bottom: 1px solid var(--line);
+      }
+      header.bar .in {
+        max-width: 1240px;
+        margin: 0 auto;
+        padding: 8px 16px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        align-items: center;
+      }
+      .wrap {
+        max-width: 1240px;
+        margin: 0 auto;
+        padding: 12px 16px 60px;
+        display: grid;
+        gap: 14px;
+      }
+      .panel {
+        background: var(--sheet);
+        border: 1px solid var(--frame);
+        border-radius: 8px;
+        padding: 14px 16px;
+        display: grid;
+        gap: 10px;
+        min-width: 0;
+      }
+      .head {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        align-items: baseline;
+      }
+      .spacer {
+        flex: 1;
+      }
+      .note {
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+      .small {
+        font-size: 12.5px;
+        line-height: 1.5;
+      }
+      .warn {
+        color: var(--warn);
+      }
+      .bad {
+        color: var(--bad);
+      }
+      .good {
+        color: var(--good);
+      }
+      .qid {
+        font-family: var(--mono);
+        color: var(--muted);
+      }
+      .btn {
+        font: inherit;
+        font-weight: 600;
+        border: 1px solid var(--line);
+        background: var(--sheet);
+        color: var(--ink);
+        border-radius: 6px;
+        min-height: 34px;
+        padding: 6px 12px;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .btn:hover {
+        border-color: var(--accent);
+      }
+      .btn.primary {
+        background: var(--accent);
+        color: var(--accent-ink);
+        border-color: var(--accent);
+      }
+      .btn.quote {
+        background: var(--good);
+        border-color: var(--good);
+        color: #fff;
+        letter-spacing: 0.08em;
+        padding: 6px 20px;
+      }
+      .btn.small {
+        min-height: 30px;
+        padding: 3px 9px;
+        font-size: 0.85rem;
+      }
+      .btn.link {
+        border: none;
+        background: none;
+        color: var(--accent);
+        padding: 3px 2px;
+        min-height: 0;
+      }
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .btn:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .mini {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .fields {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 9px 12px;
+      }
+      /* the material cost and amount fields: wide enough to read the whole number, the unit select only as wide as its text */
+      .fields.wide2 {
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      }
+      .f {
+        display: grid;
+        gap: 3px;
+        min-width: 0;
+      }
+      .f.wide {
+        grid-column: span 2;
+      }
+      .f > span {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--muted);
+      }
+      input,
+      select,
+      textarea {
+        font: inherit;
+        color: var(--ink);
+        background: var(--sheet);
+        border: 1px solid var(--input-line);
+        border-radius: 4px;
+        padding: 7px 9px;
+        min-width: 0;
+        width: 100%;
+      }
+      select.unit {
+        width: auto;
+        flex: 0 0 auto;
+        padding: 6px 4px;
+        font-size: 13px;
+        background: var(--calc);
+      }
+      input.num {
+        font-family: var(--mono);
+        text-align: right;
+      }
+      input.num.big {
+        min-width: 10ch;
+      }
+      input.invalid {
+        border-color: var(--bad);
+        background: rgba(179, 38, 30, 0.07);
+      }
+      input:disabled,
+      select:disabled,
+      textarea:disabled {
+        background: var(--calc);
+        border-color: var(--line);
+      }
+      .out {
+        font-family: var(--mono);
+        background: var(--calc);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 7px 9px;
+        text-align: right;
+        white-space: nowrap;
+      }
+      .tablewrap {
+        overflow-x: auto;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      th,
+      td {
+        padding: 5px 7px;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: middle;
+      }
+      th {
+        font-size: 13px;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      td.n,
+      th.n {
+        text-align: right;
+        font-family: var(--mono);
+        white-space: nowrap;
+      }
+      th.n {
+        font-family: var(--body);
+      }
+      tr.tot td {
+        font-weight: 700;
+      }
+      /* identity: part number, name and quantities, big at the top */
+      .ident {
+        display: grid;
+        grid-template-columns: minmax(220px, 1.2fr) 90px minmax(240px, 2fr) minmax(200px, 1fr);
+        gap: 10px 14px;
+        align-items: end;
+      }
+      .ident input {
+        font-size: 26px;
+        font-family: var(--display);
+        font-weight: 600;
+        padding: 6px 10px;
+      }
+      .ident input.pn {
+        font-family: var(--mono);
+        letter-spacing: 0.02em;
+      }
+      .ident .f > span {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      @media (max-width: 900px) {
+        .ident {
+          grid-template-columns: 1fr 90px;
+        }
+      }
+      .needs {
+        color: var(--warn);
+      }
+      /* drawing */
+      .dwg {
+        display: grid;
+        grid-template-columns: 260px 1fr;
+        gap: 14px;
+        align-items: start;
+      }
+      .thumb {
+        width: 260px;
+        min-height: 150px;
+        border: 1px solid var(--frame);
+        border-radius: 6px;
+        background: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: zoom-in;
+        overflow: hidden;
+        padding: 0;
+      }
+      .thumb img {
+        width: 100%;
+        display: block;
+      }
+      .drop {
+        border: 2px dashed var(--input-line);
+        border-radius: 8px;
+        padding: 22px;
+        text-align: center;
+        background: var(--calc);
+        cursor: pointer;
+      }
+      .drop.over {
+        border-color: var(--accent);
+        background: var(--input);
+      }
+      @media (max-width: 700px) {
+        .dwg {
+          grid-template-columns: 1fr;
+        }
+      }
+      /* routing */
+      .ops td {
+        padding: 4px 5px;
+      }
+      .ops td input,
+      .ops td select {
+        padding: 5px 6px;
+      }
+      .ops .noset {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .ops tr.extra td {
+        background: var(--calc);
+      }
+      .ops input.num {
+        width: 7.5em;
+      }
+      .ops details summary {
+        cursor: pointer;
+        white-space: nowrap;
+        font-family: var(--mono);
+      }
+      .ops details[open] {
+        display: grid;
+        gap: 4px;
+      }
+      .dq input {
+        width: 6em;
+      }
+      .markup {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .markup input {
+        width: 7em;
+      }
+      .explain {
+        margin: 0;
+        color: var(--muted);
+        font-size: 12.5px;
+        line-height: 1.55;
+        max-width: 980px;
+      }
+      /* stock material (as in the quote builder) */
+      .ssum {
+        margin: 0;
+        padding: 8px 10px;
+        border: 1px solid var(--frame);
+        border-radius: 6px;
+        background: var(--sheet);
+        line-height: 1.6;
+      }
+      .ssum b {
+        font-family: var(--mono);
+      }
+      .ssum .src {
+        color: var(--muted);
+      }
+      .spick.folded .fold-me {
+        display: none;
+      }
+      .thread {
+        border: 1px solid var(--frame);
+        border-radius: 8px;
+        padding: 8px 10px;
+        display: grid;
+        gap: 6px;
+        background: var(--sheet);
+      }
+      .reply {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+        align-items: center;
+        padding: 6px 8px;
+        border-radius: 6px;
+        background: var(--calc);
+      }
+      .reply.used {
+        outline: 2px solid var(--route-line);
+      }
+      .reply .rnote {
+        flex-basis: 100%;
+        white-space: pre-wrap;
+        font-size: 13px;
+      }
+      .reqsum {
+        display: grid;
+        gap: 6px;
+        padding: 8px 10px;
+        border: 1px dashed var(--frame);
+        border-radius: 8px;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      .drawer {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        background: rgba(10, 16, 22, 0.45);
+        display: flex;
+        justify-content: flex-end;
+      }
+      .drawer .box {
+        background: var(--sheet);
+        width: min(640px, 100%);
+        height: 100%;
+        overflow-y: auto;
+        padding: 16px;
+        display: grid;
+        gap: 12px;
+        align-content: start;
+      }
+      body.dialog-open {
+        overflow: hidden;
+      }
+      /* drawing viewer with ballooning: full screen, Esc or the back arrow returns to the part */
+      .viewer {
+        position: fixed;
+        inset: 0;
+        z-index: 25;
+        background: var(--bg);
+        display: grid;
+        grid-template-rows: auto 1fr;
+      }
+      .viewer .vbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        align-items: center;
+        padding: 8px 14px;
+        background: var(--sheet);
+        border-bottom: 1px solid var(--line);
+      }
+      .viewer .vbody {
+        display: grid;
+        grid-template-columns: 1fr 360px;
+        min-height: 0;
+      }
+      .viewer iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        background: #525659;
+      }
+      .viewer .side {
+        overflow-y: auto;
+        padding: 12px 14px;
+        display: grid;
+        gap: 10px;
+        align-content: start;
+        background: var(--sheet);
+        border-left: 1px solid var(--line);
+      }
+      .pbar {
+        height: 8px;
+        border-radius: 4px;
+        background: var(--calc);
+        overflow: hidden;
+      }
+      .pbar i {
+        display: block;
+        height: 100%;
+        background: var(--accent);
+        width: 0;
+      }
+      .crit td {
+        padding: 3px 5px;
+        font-size: 13px;
+      }
+      .crit .star {
+        font-size: 18px;
+        line-height: 1;
+        background: none;
+        border: 0;
+        cursor: pointer;
+        color: var(--muted);
+        padding: 2px 4px;
+      }
+      .crit .star.on {
+        color: #d89a00;
+      }
+      @media (max-width: 900px) {
+        .viewer .vbody {
+          grid-template-columns: 1fr;
+          grid-template-rows: 60vh auto;
+        }
+      }
+      .toast {
+        position: fixed;
+        bottom: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--ink);
+        color: var(--sheet);
+        padding: 8px 16px;
+        border-radius: 6px;
+        z-index: 40;
+        max-width: 90vw;
+      }
+      .save-error {
+        position: sticky;
+        top: 52px;
+        z-index: 6;
+        margin: 0;
+        padding: 12px 20px;
+        background: var(--sheet);
+        color: var(--bad);
+        border-bottom: 2px solid var(--bad);
+      }
+      .ro .edit-only {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="bar">
+      <div class="in">
+        <a class="btn small" href="/part-library">&larr; Part library</a>
+        <h1 style="font-size: 1.3rem">Part</h1>
+        <span class="qid" id="pid">new</span>
+        <span class="note" id="dirty" role="status" aria-live="polite"></span>
+        <span class="spacer"></span>
+        <span class="note needs" id="topneeds"></span>
+        <button class="btn primary edit-only" id="bSave" type="button">Save</button>
+        <button
+          class="btn quote edit-only"
+          id="bQuote"
+          type="button"
+          data-act="quote"
+          title="Make a customer quote with this part"
+        >
+          QUOTE
+        </button>
+      </div>
+    </header>
+    <p id="saveError" class="save-error" role="alert" hidden></p>
+    <main class="wrap" id="main">
+      <p class="note">Loading…</p>
+    </main>
+    <input type="file" id="files" accept="application/pdf,.pdf" hidden />
+    <div class="drawer" id="edrawer" hidden role="dialog" aria-modal="true" aria-labelledby="eTitle">
+      <div class="box" id="ebox"></div>
+    </div>
+    <div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="vTitle"></div>
+    <script src="/partcalc.js"></script>
+    <script>
+      'use strict';
+      var PC = window.PartCalc,
+        M = [] /* machines from /api/quote-init */,
+        HTC = [] /* heat treatment procedures */,
+        FXR = {} /* rand per unit of each currency */,
+        CALC = PC.make({}),
+        Q =
+          null /* one-part holder: {id, status:'draft', ccy:'ZAR', parts:[P]} (the moved quote-builder code reads Q) */,
+        P = null /* the part */,
+        EDIT = false,
+        EDITC = false,
+        OPEN = 0,
+        DIRTY = false,
+        STOCKON = false,
+        editVersion = 0,
+        saving = null,
+        BSTART = ['PRO', 'Mat-S'],
+        BEND = ['FINIS', 'INSP'],
+        UNIT_BASE = PC.UNIT_BASE,
+        UNIT_X = PC.UNIT_X;
+
+      /* ---------- small helpers ---------- */
+      function $(id) {
+        return document.getElementById(id);
+      }
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      var num = PC.num;
+      function R(v) {
+        return 'R ' + num(v).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+      /* a number for an input box: up to 6 decimals, dot decimal (small per-mm costs stay readable) */
+      function nTxt(v) {
+        if (v === '' || v == null) return '';
+        var x = num(v);
+        return String(Math.round(x * 1e6) / 1e6);
+      }
+      function pct(v) {
+        return num(v).toLocaleString('en-ZA', { maximumFractionDigits: 1 }) + '%';
+      }
+      function api(u, b) {
+        return fetch(
+          u,
+          b
+            ? {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(b),
+                credentials: 'same-origin'
+              }
+            : { credentials: 'same-origin' }
+        ).then(function (r) {
+          return r.json().then(
+            function (j) {
+              j = j || {};
+              if (!r.ok && j.ok !== false) j.ok = false;
+              return j;
+            },
+            function () {
+              return { ok: false, err: 'The server answered ' + r.status + '.' };
+            }
+          );
+        });
+      }
+      function toast(t) {
+        [].forEach.call(document.querySelectorAll('.toast'), function (x) {
+          x.remove();
+        });
+        var d = document.createElement('div');
+        d.className = 'toast';
+        d.setAttribute('role', 'status');
+        d.textContent = t;
+        document.body.appendChild(d);
+        setTimeout(function () {
+          d.remove();
+        }, 3200);
+      }
+      function dirty(on) {
+        if (on) editVersion++;
+        DIRTY = on;
+        $('dirty').textContent =
+          on && EDIT
+            ? 'Unsaved changes'
+            : P && P.saved
+              ? 'Saved ' + new Date(P.saved).toLocaleTimeString()
+              : '';
+        $('dirty').className = 'note' + (on ? ' warn' : '');
+      }
+      function dis() {
+        return EDITC ? '' : ' disabled';
+      }
+      /* inputs. type 'number' = a text box that takes 2.5, 2,5, 1/2 or 1 1/2 (no spinners, no scroll-wheel changes) */
+      function inp(path, val, type, ph, extra) {
+        var n = type === 'number' || type === 'minutes';
+        return (
+          '<input data-k="' +
+          path +
+          '"' +
+          (n
+            ? ' type="text" inputmode="decimal" autocomplete="off" class="num" data-num="' + type + '"'
+            : type
+              ? ' type="' + type + '"'
+              : '') +
+          ' value="' +
+          esc(n ? nTxt(val) : val) +
+          '"' +
+          (ph ? ' placeholder="' + esc(ph) + '"' : '') +
+          (extra || '') +
+          dis() +
+          '>'
+        );
+      }
+      function fld(label, path, val, type, ph, wide) {
+        return (
+          '<label class="f' +
+          (wide ? ' wide' : '') +
+          '"><span>' +
+          label +
+          '</span>' +
+          inp(path, val, type, ph) +
+          '</label>'
+        );
+      }
+      function ccyOptions(sel) {
+        return ['ZAR']
+          .concat(
+            Object.keys(FXR)
+              .filter(function (c) {
+                return c !== 'ZAR';
+              })
+              .sort()
+          )
+          .map(function (c) {
+            return '<option' + (c === sel ? ' selected' : '') + '>' + c + '</option>';
+          })
+          .join('');
+      }
+      function setPath(path, v) {
+        var ks = path.split('.'),
+          o = Q;
+        for (var i = 0; i < ks.length - 1; i++) o = o[ks[i]];
+        o[ks[ks.length - 1]] = v;
+      }
+      function getPath(path) {
+        var ks = path.split('.'),
+          o = Q;
+        for (var i = 0; i < ks.length && o != null; i++) o = o[ks[i]];
+        return o;
+      }
+      function mach(c) {
+        for (var i = 0; i < M.length; i++) if (M[i].code === c) return M[i];
+        return null;
+      }
+      function rateOf(ccy) {
+        return CALC.rateOf(ccy);
+      }
+
+      /* ---------- the part ---------- */
+      function newMaterial(mode) {
+        return {
+          v: 1,
+          mode: mode,
+          piece: null,
+          recorded: null,
+          landed: { unitCost: '', currency: 'ZAR', basis: 'MM', source: '', reason: '' },
+          required: { amount: '', unit: 'MM' },
+          markupPct: '',
+          zeroConfirmed: false
+        };
+      }
+      function opFor(code, extra) {
+        var m = mach(code) || {};
+        var o = {
+          mc: code,
+          name: m.desc || code,
+          kind: m.kind === 'outside' ? 'outside' : m.kind === 'ht' ? 'ht' : '',
+          setupH: '0',
+          runMin: '0',
+          rate: String(m.rate || 0),
+          setupRate: String(m.setupRate || m.rate || 0),
+          cost: '0',
+          per: 'part',
+          supplier: m.supplier || '',
+          htId: '',
+          loadQty: '25',
+          handling: '0.25'
+        };
+        for (var k in extra || {}) o[k] = extra[k];
+        return o;
+      }
+      function startRouting() {
+        var L = [];
+        BSTART.concat(BEND).forEach(function (c) {
+          if (mach(c)) L.push(opFor(c));
+        });
+        return L;
+      }
+      function blankPart(r) {
+        r = r || {};
+        return {
+          id: '',
+          pn: r.pn || '',
+          rev: r.rev || '',
+          name: r.name || '',
+          finish: '',
+          notes: '',
+          qtys: PC.qtyList(r.qtys),
+          demoQtys: PC.DEMO_QTYS.slice(),
+          draw: null,
+          mat: {
+            name: '',
+            matSize: '',
+            partSize: '',
+            ccy: 'ZAR',
+            per1ft: '0',
+            freight: '0',
+            per1mm: '0',
+            mmPerPart: '0'
+          },
+          coat: '0',
+          extras: '0',
+          extrasPer: 'part',
+          routingMarkupPct: '',
+          ops: startRouting(),
+          material: newMaterial(STOCKON ? 'stock' : 'manual')
+        };
+      }
+      function isStock(p) {
+        return !!(p && p.material && p.material.mode === 'stock');
+      }
+      /* the stock material figures the moved quote-builder code reads, from the shared calculation */
+      function stockMat(p) {
+        var o = CALC.material(p);
+        if (o.ok) o.selling = o.cost * (1 + num((p.material || {}).markupPct) / 100);
+        return o;
+      }
+      function needs() {
+        return CALC.needs(P);
+      }
+      /* part number, revision and name from a drawing's FILE NAME (the shop's pattern, as the quote builder reads it) */
+      function fileMeta(fn) {
+        var b = String(fn || '')
+            .replace(/^.*[\\\/]/, '')
+            .replace(/\.pdf$/i, '')
+            .replace(/\s*\(\d+\)$/, '')
+            .trim(),
+          m,
+          o = {};
+        b = b
+          .replace(/[_\s]+FO(?:[_\s]*\d+)?$/i, '')
+          .replace(/[_\s]+(?:REV|ISSUE)[_\s-]*[A-Z0-9]{1,2}$/i, '');
+        m = /^([0-9]{5,7})[-_ ]+([0-9]{1,3}|[A-Z])[-_ ]+([A-Za-z0-9].*)$/.exec(b);
+        if (m && !/^[0-9]{3,}$/.test(m[3].split(/[-_ ]/)[0])) {
+          o.pn = m[1];
+          o.rev = m[2].toUpperCase();
+          o.desc = m[3];
+        } else {
+          m = /^([A-Z]{2,4}-[0-9]{2,4}-[0-9]{4,8})[-_ ]+([A-Za-z0-9].*)$/.exec(b);
+          if (m) {
+            o.pn = m[1];
+            o.desc = m[2];
+          } else {
+            m = /^([0-9]{5,7})[_ ]+([A-Za-z][A-Za-z0-9].*)$/.exec(b);
+            if (m) {
+              o.pn = m[1];
+              o.desc = m[2];
+            } else o.pn = b;
+          }
+        }
+        if (o.desc) o.desc = o.desc.replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
+        return o;
+      }
+
+      /* ---------- page ---------- */
+      function render() {
+        document.body.classList.toggle('ro', !EDIT);
+        $('pid').textContent = P.id ? P.id + ' · v' + P.v : 'new part';
+        document.title = (P.pn ? P.pn + ' · ' : '') + 'Part';
+        $('main').innerHTML =
+          '<section class="panel" aria-label="Part"><div class="ident">' +
+          '<label class="f"><span>Part number</span>' +
+          inp('parts.0.pn', P.pn, '', 'e.g. 027887', ' class="pn" id="fpn" autocomplete="off"') +
+          '</label><label class="f"><span>Rev</span>' +
+          inp('parts.0.rev', P.rev, '', '–', ' autocomplete="off"') +
+          '</label><label class="f"><span>Name</span>' +
+          inp('parts.0.name', P.name, '', 'e.g. Main body', ' autocomplete="off"') +
+          '</label><label class="f"><span>Quantity (or 1, 10, 25)</span>' +
+          inp('parts.0.qtys', P.qtys.join(', '), '', 'e.g. 10', ' id="fqty" autocomplete="off"') +
+          '</label></div>' +
+          '<div class="fields">' +
+          fld('Finish', 'parts.0.finish', P.finish, '', 'e.g. anodise black') +
+          fld('Notes (inside only)', 'parts.0.notes', P.notes, '', '', true) +
+          '</div><p class="note" style="margin:0">The quantities here are what this part is priced at (and what a quote starts with). Several = comma-separated.</p></section>' +
+          '<section class="panel" id="dwgsec" aria-label="Drawing"></section>' +
+          '<section class="panel" id="matsec" aria-label="Material"></section>' +
+          '<section class="panel" id="routesec" aria-label="Routing"></section>' +
+          '<section class="panel" id="bisec" aria-label="Bought-in costs"></section>' +
+          '<section class="panel" id="costsec" aria-label="Cost breakdown"></section>';
+        renderDrawing();
+        renderParts();
+        renderRouting();
+        renderBoughtIn();
+        renderCost();
+        refresh();
+      }
+
+      /* ---------- drawing ---------- */
+      function thumbUrl() {
+        return P.draw
+          ? '/api/partlib/thumb?draw=' + encodeURIComponent(P.draw.file) + '&t=' + (THUMBT[P.draw.file] || 0)
+          : '';
+      }
+      var THUMBT = {},
+        THUMBBUSY = {};
+      function renderDrawing() {
+        var el = $('dwgsec');
+        if (!el) return;
+        var b = P.balloon && P.balloon.at;
+        if (!P.draw) {
+          el.innerHTML =
+            '<div class="head"><h2>Drawing</h2></div>' +
+            (EDIT
+              ? '<div class="drop" id="drop" tabindex="0" role="button">Drop the drawing PDF here, or click to choose it.<br><span class="note">The part number, revision and name are read from the file name when they are still empty.</span></div>'
+              : '<p class="note" style="margin:0">No drawing.</p>');
+          return;
+        }
+        el.innerHTML =
+          '<div class="head"><h2>Drawing</h2><span class="note">' +
+          esc(P.draw.name || '') +
+          '</span></div><div class="dwg"><button class="thumb" type="button" data-act="viewer" title="Open the drawing">' +
+          '<img id="thumb" alt="Drawing preview: click to open" src="' +
+          esc(thumbUrl()) +
+          '"></button><div style="display:grid;gap:8px;align-content:start">' +
+          '<div class="mini" style="flex-wrap:wrap"><button class="btn primary" type="button" data-act="viewer">Open drawing &amp; balloon</button>' +
+          '<a class="btn small" target="_blank" href="/api/quote-pdf?id=' +
+          encodeURIComponent(P.draw.file) +
+          '">Original PDF &#8599;</a>' +
+          (EDIT
+            ? '<button class="btn small" type="button" data-act="drawing">Replace drawing</button>'
+            : '') +
+          '</div><p style="margin:0">' +
+          (b
+            ? '<span class="good">Ballooned</span> ' +
+              esc(P.balloon.count ? P.balloon.count + ' balloons' : '') +
+              ' <span class="note">(' +
+              esc(String(P.balloon.at).slice(0, 16).replace('T', ' ')) +
+              (P.balloon.by ? ', ' + esc(P.balloon.by) : '') +
+              ')</span>'
+            : '<span class="warn">Not ballooned yet.</span> <span class="note">Open the drawing and press Auto balloon: the dimensions are numbered and the critical ones marked.</span>') +
+          '</p><p class="note" style="margin:0">The ballooned drawing and critical dimensions are stored for this part number and revision, so the floor uses them when the job is released.</p></div></div>';
+        var im = $('thumb');
+        if (im)
+          im.onerror = function () {
+            im.onerror = null;
+            if (THUMBBUSY[P.draw.file]) return (im.alt = 'Making the preview…');
+            im.removeAttribute('src');
+            im.alt = 'Making the preview…';
+            makeThumb(null, P.draw.file).then(function (ok) {
+              if (ok && $('thumb')) $('thumb').src = thumbUrl();
+              else if ($('thumb')) $('thumb').alt = 'No preview: click to open the drawing';
+            });
+          };
+      }
+      var PDFJS = null;
+      function pdfjs() {
+        if (!PDFJS)
+          PDFJS = import('/vendor/pdf.min.mjs').then(function (m) {
+            m.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs';
+            return m;
+          });
+        PDFJS.catch(function () {
+          PDFJS = null;
+        });
+        return PDFJS;
+      }
+      function pdfBytes(draw) {
+        return fetch('/api/quote-pdf?id=' + encodeURIComponent(draw), { credentials: 'same-origin' }).then(
+          function (r) {
+            if (!r.ok) throw new Error('The drawing could not be read.');
+            return r.arrayBuffer();
+          }
+        );
+      }
+      /* small preview of page 1 as a JPEG, made here and stored on the server for the part list */
+      function makeThumb(bytes, draw) {
+        THUMBBUSY[draw] = 1;
+        return Promise.all([pdfjs(), bytes ? Promise.resolve(bytes) : pdfBytes(draw)])
+          .then(function (a) {
+            return a[0].getDocument({ data: new Uint8Array(a[1].slice ? a[1].slice(0) : a[1]) }).promise;
+          })
+          .then(function (doc) {
+            return doc.getPage(1);
+          })
+          .then(function (pg) {
+            var v0 = pg.getViewport({ scale: 1 }),
+              s = 520 / v0.width,
+              vp = pg.getViewport({ scale: s }),
+              c = document.createElement('canvas');
+            c.width = Math.round(vp.width);
+            c.height = Math.round(vp.height);
+            var x = c.getContext('2d');
+            x.fillStyle = '#fff';
+            x.fillRect(0, 0, c.width, c.height);
+            return pg.render({ canvasContext: x, viewport: vp }).promise.then(function () {
+              return new Promise(function (ok) {
+                c.toBlob(ok, 'image/jpeg', 0.8);
+              });
+            });
+          })
+          .then(function (blob) {
+            if (!blob || !EDIT) return false;
+            return fetch('/api/partlib/thumb?draw=' + encodeURIComponent(draw), {
+              method: 'POST',
+              headers: { 'content-type': 'image/jpeg' },
+              body: blob,
+              credentials: 'same-origin'
+            }).then(function (r) {
+              THUMBT[draw] = Date.now();
+              return r.ok;
+            });
+          })
+          .catch(function () {
+            return false;
+          })
+          .then(function (ok) {
+            delete THUMBBUSY[draw];
+            if (P.draw && P.draw.file === draw && $('thumb')) $('thumb').src = thumbUrl();
+            return ok;
+          });
+      }
+      function uploadPdf(file) {
+        return fetch('/api/quote-pdf', {
+          method: 'POST',
+          headers: { 'content-type': 'application/pdf' },
+          body: file,
+          credentials: 'same-origin'
+        }).then(function (r) {
+          return r.json();
+        });
+      }
+      function addDrawing(file) {
+        if (!file) return;
+        if (!(/\.pdf$/i.test(file.name) || file.type === 'application/pdf'))
+          return toast('The drawing must be a PDF.');
+        if (
+          P.balloon &&
+          P.balloon.at &&
+          !confirm(
+            'This part is ballooned from its current drawing. Replace the drawing? (Balloon it again afterwards.)'
+          )
+        )
+          return;
+        toast('Uploading ' + file.name + '…');
+        var buf = null;
+        file
+          .arrayBuffer()
+          .then(function (b) {
+            buf = b;
+            return uploadPdf(file);
+          })
+          .then(function (d) {
+            if (!d || !d.ok) throw new Error((d && d.err) || 'The drawing was not stored.');
+            P.draw = { file: d.id, name: file.name };
+            var fm = fileMeta(file.name);
+            if (!String(P.pn).trim() && fm.pn) P.pn = fm.pn;
+            if (!String(P.rev).trim() && fm.rev) P.rev = fm.rev;
+            if (!String(P.name).trim() && fm.desc) P.name = fm.desc;
+            dirty(true);
+            THUMBBUSY[d.id] = 1;
+            render();
+            return makeThumb(buf, d.id);
+          })
+          .catch(function (e) {
+            toast(e.message);
+          });
+      }
+
+      /* ---------- drawing viewer + auto-ballooning (the release page's ballooning, run here for the part) ---------- */
+      var V = { show: 'auto', run: false, items: null, dirty: false, msg: '' };
+      function viewerSrc() {
+        var b = P.balloon && P.balloon.at && V.show !== 'original';
+        return b
+          ? '/api/partlib/balloon?id=' + encodeURIComponent(P.id) + '&t=' + encodeURIComponent(P.balloon.at)
+          : '/api/quote-pdf?id=' + encodeURIComponent(P.draw.file);
+      }
+      function openViewer() {
+        if (!P.draw) return;
+        dialogReturn = document.activeElement;
+        $('viewer').hidden = false;
+        document.body.classList.add('dialog-open');
+        V.items = null;
+        V.msg = '';
+        renderViewer(true);
+        loadCrit();
+        var b = $('vback');
+        if (b) b.focus();
+      }
+      function closeViewer() {
+        if (V.run) return toast('Ballooning is still running: wait for it to finish.');
+        if (V.dirty && !confirm('Leave without saving the critical dimensions you changed?')) return;
+        V.dirty = false;
+        $('viewer').hidden = true;
+        $('viewer').innerHTML = '';
+        /* the drawing section is drawn again (ballooned state), which replaces the button that opened the viewer:
+           give focus back to its new copy so the keyboard lands where it left */
+        renderDrawing();
+        if (dialogReturn && !dialogReturn.isConnected)
+          dialogReturn = document.querySelector('#dwgsec [data-act="viewer"]');
+        dialogState();
+      }
+      function renderViewer(frame) {
+        var el = $('viewer'),
+          b = P.balloon && P.balloon.at;
+        if (frame || !$('vframe'))
+          el.innerHTML =
+            '<div class="vbar"><button class="btn" id="vback" type="button" data-act="vclose" title="Back to the part (Esc)">&larr; Back to part</button><h2 id="vTitle">' +
+            esc(P.pn || 'Part') +
+            (P.rev ? ' rev ' + esc(P.rev) : '') +
+            ' <span class="note">' +
+            esc(P.name || '') +
+            '</span></h2><span class="spacer"></span><span id="vtoggle"></span><a class="btn small" id="vopen" target="_blank" href="' +
+            esc(viewerSrc()) +
+            '">Open in a new tab &#8599;</a></div><div class="vbody"><iframe id="vframe" title="Drawing" src="' +
+            esc(viewerSrc()) +
+            '"></iframe><div class="side" id="vside"></div></div>';
+        $('vtoggle').innerHTML = b
+          ? '<div class="mini" role="group" aria-label="Which drawing"><button class="btn small' +
+            (V.show !== 'original' ? ' primary' : '') +
+            '" type="button" data-act="vshow" data-v="ballooned">Ballooned</button><button class="btn small' +
+            (V.show === 'original' ? ' primary' : '') +
+            '" type="button" data-act="vshow" data-v="original">Original</button></div>'
+          : '';
+        renderSide();
+      }
+      function renderSide() {
+        var el = $('vside');
+        if (!el) return;
+        var b = P.balloon && P.balloon.at,
+          items = V.items || [],
+          nc = items.filter(function (i) {
+            return i.crit;
+          }).length;
+        el.innerHTML =
+          '<h3>Balloons</h3>' +
+          (b
+            ? '<p style="margin:0"><span class="good">Ballooned</span> ' +
+              (P.balloon.count ? P.balloon.count + ' balloons · ' : '') +
+              esc(String(P.balloon.at).slice(0, 16).replace('T', ' ')) +
+              '</p>'
+            : '<p class="note" style="margin:0">Not ballooned yet. Auto balloon finds every dimension on the drawing, numbers it with a balloon and marks the critical ones (tight tolerances, fits, GD&amp;T frames, 3-decimal sizes).</p>') +
+          (EDIT
+            ? '<button class="btn primary" type="button" data-act="balloon"' +
+              (V.run ? ' disabled' : '') +
+              '>' +
+              (b ? 'Balloon again' : 'Auto balloon') +
+              '</button>'
+            : '') +
+          '<div id="vprog"' +
+          (V.run ? '' : ' hidden') +
+          '><div class="pbar"><i id="vbar"></i></div><p class="note" id="vmsg" style="margin:4px 0 0"></p></div>' +
+          (V.msg ? '<p class="note" style="margin:0">' + esc(V.msg) + '</p>' : '') +
+          '<div class="head"><h3>Critical dimensions</h3><span class="note">' +
+          (V.items == null ? 'loading…' : nc + ' of ' + items.length + ' critical') +
+          '</span></div>' +
+          (items.length
+            ? '<p class="note" style="margin:0">&#9733; = critical: measured and recorded on every part. Click a star to change it.</p><div class="tablewrap"><table class="crit"><thead><tr><th></th><th class="n">No.</th><th>Dimension</th><th class="n">Page</th></tr></thead><tbody>' +
+              items
+                .map(function (i, k) {
+                  return (
+                    '<tr><td><button class="star' +
+                    (i.crit ? ' on' : '') +
+                    '" type="button" data-act="crit" data-i="' +
+                    k +
+                    '" aria-pressed="' +
+                    (i.crit ? 'true' : 'false') +
+                    '" aria-label="Critical: balloon ' +
+                    i.no +
+                    '"' +
+                    (EDIT ? '' : ' disabled') +
+                    '>' +
+                    (i.crit ? '&#9733;' : '&#9734;') +
+                    '</button></td><td class="n">' +
+                    i.no +
+                    '</td><td style="font-family:var(--mono)">' +
+                    esc(i.txt || '') +
+                    '</td><td class="n">' +
+                    i.pg +
+                    '</td></tr>'
+                  );
+                })
+                .join('') +
+              '</tbody></table></div>' +
+              (EDIT
+                ? '<button class="btn" type="button" data-act="critsave"' +
+                  (V.dirty ? '' : ' disabled') +
+                  '>Save critical dimensions</button>'
+                : '')
+            : V.items
+              ? '<p class="note" style="margin:0">None yet: they are listed after ballooning.</p>'
+              : '');
+      }
+      function loadCrit() {
+        if (!P.id) {
+          V.items = [];
+          return renderSide();
+        }
+        api('/api/partlib/crit?id=' + encodeURIComponent(P.id)).then(function (d) {
+          V.items = (d && d.items) || [];
+          renderSide();
+        });
+      }
+      /* critical from the ballooning: the same test the release page uses (upload.html looksCrit) */
+      function looksCrit(t, kind) {
+        t = String(t || '');
+        if (kind === 'gdt') return true;
+        if (!t) return false;
+        t = t.replace(/\bM\d+(?:[.,]\d+)?(?:\s*[xX×]\s*[\d.,]+)?/g, '');
+        if (!t) return false;
+        var m = /(?:±|\+\/-)\s*(\d*[.,]\d+)/.exec(t);
+        if (m && parseFloat(m[1].replace(',', '.')) <= 0.05) return true;
+        if (/\b[A-Za-z]{1,2}\s?[5-9]\b/.test(t) && /\b[HhGgFfJjKkMmNnPpRr][5-9]\b/.test(t)) return true;
+        if (/[⏤⏥○◎⌖⌭⌓⏊∥⟂∠↗⌯]/.test(t)) return true;
+        m = /\d[.,](\d{3,})/.exec(t);
+        return !!m;
+      }
+      var BLIB = null;
+      function balloonLibs() {
+        function sc(u) {
+          return new Promise(function (ok, no) {
+            var e = document.createElement('script');
+            e.src = u;
+            e.onload = ok;
+            e.onerror = function () {
+              no(new Error('Could not load ' + u));
+            };
+            document.head.appendChild(e);
+          });
+        }
+        if (!BLIB)
+          BLIB = Promise.all([
+            pdfjs(),
+            window.PDFLib ? 0 : sc('/vendor/pdf-lib.min.js'),
+            window.Balloon ? 0 : sc('/balloon.js')
+          ]).then(function (r) {
+            return r[0];
+          });
+        BLIB.catch(function () {
+          BLIB = null;
+        });
+        return BLIB;
+      }
+      function vprog(m, p) {
+        if ($('vmsg')) $('vmsg').textContent = m || '';
+        if ($('vbar')) $('vbar').style.width = Math.round(Math.max(0, Math.min(1, p || 0)) * 100) + '%';
+      }
+      function postBalloon(bytes, name, count, replace) {
+        return fetch(
+          '/api/partlib/balloon?id=' +
+            encodeURIComponent(P.id) +
+            '&name=' +
+            encodeURIComponent(name) +
+            '&count=' +
+            count +
+            (replace ? '&replace=1' : ''),
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/pdf' },
+            body: new Blob([bytes], { type: 'application/pdf' }),
+            credentials: 'same-origin'
+          }
+        ).then(function (r) {
+          return r.json();
+        });
+      }
+      function autoBalloon() {
+        if (V.run) return;
+        var again = !!(P.balloon && P.balloon.at);
+        if (
+          again &&
+          !confirm(
+            'Balloon this drawing again? The balloon numbers can change; inspection records use them. Do it only if the drawing changed.'
+          )
+        )
+          return;
+        V.run = true;
+        V.msg = '';
+        renderSide();
+        vprog('Saving the part first…', 0.02);
+        var first = DIRTY || !P.id ? save() : Promise.resolve();
+        var out = null;
+        first
+          .then(function () {
+            if (DIRTY || !P.id) throw new Error('The part is not saved, so it cannot be ballooned yet.');
+            vprog('Loading the ballooning tools…', 0.04);
+            return Promise.all([
+              balloonLibs(),
+              pdfBytes(P.draw.file),
+              api('/api/balloonrules').catch(function () {
+                return null;
+              })
+            ]);
+          })
+          .then(function (a) {
+            return Balloon.run(a[1], a[0], window.PDFLib, vprog, { rules: a[2] });
+          })
+          .then(function (o) {
+            out = o;
+            vprog('Saving the ballooned drawing…', 0.97);
+            var name = String((P.draw && P.draw.name) || P.pn + '.pdf');
+            return postBalloon(o.bytes, name, o.count || 0, again).then(function (d) {
+              if (d && d.code === 'EXISTS') {
+                if (!confirm(d.err + '\n\nReplace it?'))
+                  throw new Error('Kept the ballooned drawing already stored.');
+                return postBalloon(o.bytes, name, o.count || 0, true);
+              }
+              return d;
+            });
+          })
+          .then(function (d) {
+            if (!d || !d.ok) throw new Error((d && d.err) || 'The ballooned drawing was not stored.');
+            P.v = d.v;
+            P.balloon = d.balloon;
+            $('pid').textContent = P.id + ' · v' + P.v;
+            /* critical dimensions straight from the ballooning (the release page does the same) */
+            var L = [];
+            (out.items || []).forEach(function (pg, pi) {
+              (pg || []).forEach(function (i) {
+                L.push({
+                  no: i.no,
+                  pg: (out.pns && out.pns[pi]) || pi + 1,
+                  fx: i.fx,
+                  fy: i.fy,
+                  ar: i.ar,
+                  crit: looksCrit(i.s, i.kind),
+                  txt: i.s || ''
+                });
+              });
+            });
+            V.items = L;
+            return api('/api/partlib/crit?id=' + encodeURIComponent(P.id), {
+              items: L,
+              by: 'Part page (auto)'
+            });
+          })
+          .then(function (d) {
+            if (!d || !d.ok) throw new Error((d && d.err) || 'The critical dimensions were not stored.');
+            V.msg = 'Ballooned: ' + (out.count || 0) + ' balloons, ' + d.crit + ' marked critical.';
+            toast(V.msg);
+          })
+          .catch(function (e) {
+            V.msg = (e && e.message) || String(e);
+            toast(V.msg);
+          })
+          .then(function () {
+            V.run = false;
+            V.show = 'auto';
+            renderViewer(true);
+          });
+      }
+
+      /* ---------- material: Stock piece (moved from the quote builder) or by hand ---------- */
+      var SS = {
+          part: 0,
+          view: 'all',
+          items: [],
+          next: null,
+          params: null,
+          status: '',
+          bad: false,
+          seq: 0,
+          open: {},
+          all: null,
+          find: false
+        },
+        CUR = {};
+      function resetStockView() {
+        SS = {
+          part: 0,
+          view: 'all',
+          items: [],
+          next: null,
+          params: null,
+          status: '',
+          bad: false,
+          seq: SS.seq + 1,
+          open: {},
+          all: SS.all,
+          find: false
+        };
+      }
+      function unitTxt(u) {
+        return { MM: 'mm', M: 'm', G: 'g', KG: 'kg' }[u] || String(u || '').toLowerCase();
+      }
+      function decTxt(s, min) {
+        if (s == null || s === '') return '';
+        var m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(s));
+        if (!m) return String(s);
+        var f = (m[3] || '').replace(/0+$/, '');
+        while (f.length < (min || 0)) f += '0';
+        return m[1] + m[2].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (f ? '.' + f : '');
+      }
+      function qtyTxt(o) {
+        return o && o.amount != null ? decTxt(o.amount, 0) + ' ' + unitTxt(o.unit) : '–';
+      }
+      function costTxt(v) {
+        if (!v) return '–';
+        if (v.costStatus === 'UNKNOWN' || v.unitCost == null) return '<span class="warn">unknown</span>';
+        var t =
+          (v.currency === 'ZAR' ? 'R ' : v.currency + ' ') +
+          decTxt(v.unitCost, 2) +
+          '/' +
+          unitTxt(v.costPerUnit);
+        return v.costStatus === 'ZERO' ? '<span class="warn">' + t + ' (zero / written off)</span>' : t;
+      }
+      function statusTxt(pc) {
+        if (!pc) return '';
+        var s = String(pc.status || '')
+          .replace(/_/g, ' ')
+          .toLowerCase();
+        return pc.available
+          ? '<span class="good">' + esc(s || 'available') + '</span>'
+          : '<span class="warn">' + esc(s || 'not available') + '</span>';
+      }
+      function snapshot(pc, at) {
+        var mt = pc.material || {};
+        return {
+          sourceSystem: 'stock-system',
+          id: pc.id,
+          version: pc.version,
+          retrievedAt: at || '',
+          mid: pc.mid,
+          batch: pc.batch,
+          heat: pc.heat,
+          materialId: mt.id,
+          description: mt.description,
+          category: mt.category,
+          form: mt.form,
+          categoryScope: mt.categoryScope,
+          sourceScope: pc.sourceScope,
+          size: (pc.dimensions && pc.dimensions.text) || '',
+          status: pc.status,
+          available: !!pc.available,
+          onHand: pc.onHand,
+          checkedOut: pc.checkedOut,
+          valuation: pc.valuation,
+          lastMovementAt: pc.lastMovementAt
+        };
+      }
+      function matHead() {
+        var st = isStock(P);
+        return (
+          '<div class="head"><h2>Material</h2><div class="mini" role="group" aria-label="Where the material cost comes from">' +
+          '<button class="btn small' +
+          (st ? ' primary' : '') +
+          '" type="button" data-act="mmode" data-mode="stock"' +
+          dis() +
+          '>From stock</button><button class="btn small' +
+          (!st ? ' primary' : '') +
+          '" type="button" data-act="mmode" data-mode="manual"' +
+          dis() +
+          '>Enter by hand</button></div><span class="note">material cost + its own markup</span><span class="spacer"></span>' +
+          (st
+            ? '<button class="btn small" type="button" data-act="enq" data-p="0" title="Ask Bradley for a supplier price">Request Price</button>'
+            : '') +
+          '</div>'
+        );
+      }
+      function stockFolded() {
+        return !!(isStock(P) && P.material.piece && !SS.find);
+      }
+      function foldSearch() {
+        var el = $('spick');
+        if (!el) return;
+        var f = stockFolded();
+        el.className = 'spick' + (f ? ' folded' : '');
+        var t = $('sfold');
+        if (t) {
+          t.textContent = f ? 'Find another piece' : 'Hide the search';
+          t.setAttribute('aria-expanded', f ? 'false' : 'true');
+        }
+      }
+      function stockHtml() {
+        return (
+          '<div id="spick" class="spick' +
+          (stockFolded() ? ' folded' : '') +
+          '">' +
+          (STOCKON
+            ? '<div class="mini edit-only fold-me" style="flex-wrap:wrap;align-items:flex-end">' +
+              '<label class="f" style="width:13em"><span>MID</span><input id="smid" autocomplete="off" spellcheck="false" placeholder="exact MID"' +
+              dis() +
+              '></label><button class="btn" type="button" data-act="sfind"' +
+              dis() +
+              '>Find</button>' +
+              '<label class="f" style="width:16em;margin-left:10px"><span>or search description / size</span><input id="sq" autocomplete="off" placeholder="e.g. 6082 round"' +
+              dis() +
+              '></label><button class="btn" type="button" data-act="ssearch"' +
+              dis() +
+              '>Search</button>' +
+              '<label class="f" style="width:10em;margin-left:10px"><span>Material class</span><select id="sfc"' +
+              dis() +
+              '><option value="">any</option><option>LOCAL</option><option>INTERNATIONAL</option><option>UNCLASSIFIED</option></select></label>' +
+              '<label class="f" style="width:10em"><span>Actual source</span><select id="sfs"' +
+              dis() +
+              '><option value="">any</option><option>LOCAL</option><option>INTERNATIONAL</option><option>UNCLASSIFIED</option></select></label>' +
+              '<button class="btn link" type="button" data-act="sclear">Clear</button></div>'
+            : '<p class="note warn" style="margin:0">Stock is not connected on this server, so materials cannot be looked up here. Enter our cost below with its reason, or use "Enter by hand".</p>') +
+          '<p class="note" style="margin:0" id="sstat" aria-live="polite"></p><div id="stbl" class="fold-me"></div></div><div id="ssel"></div>'
+        );
+      }
+      function rowsForView() {
+        if (SS.view === 'all')
+          return (SS.all || []).map(function (r) {
+            return {
+              piece: r.current || r.snapshot,
+              note: 'used on ' + r.quoteId + (r.pn ? ' · ' + r.pn : ''),
+              snap: !r.current,
+              err: r.error
+            };
+          });
+        return SS.items.map(function (pc) {
+          return { piece: pc };
+        });
+      }
+      function renderStockTable() {
+        var el = $('stbl');
+        if (!el || !STOCKON) return;
+        if (SS.view === 'all' && SS.all == null) loadRecent();
+        var rows = rowsForView(),
+          tabs =
+            '<div class="mini" role="tablist" style="flex-wrap:wrap">' +
+            '<button class="btn small' +
+            (SS.view === 'all' ? ' primary' : '') +
+            '" type="button" role="tab" data-act="stab" data-v="all">Recently used on quotes</button>' +
+            (SS.params
+              ? '<button class="btn small' +
+                (SS.view === 'results' ? ' primary' : '') +
+                '" type="button" role="tab" data-act="stab" data-v="results">Search results</button>'
+              : '') +
+            '</div>';
+        var empty =
+          SS.view === 'all'
+            ? SS.all == null
+              ? 'Loading…'
+              : 'No quote has used stock material yet: search for a MID.'
+            : SS.bad
+              ? ''
+              : 'No available stock found for this search.';
+        var body = rows.length
+          ? '<div class="tablewrap"><table><thead><tr><th>MID</th><th>Material</th><th>Size</th><th>Batch</th><th class="n">Available</th><th class="n">Unit cost</th><th>Status</th><th></th></tr></thead><tbody>' +
+            rows
+              .map(function (r, k) {
+                var pc = r.piece || {},
+                  snap = r.snap ? pc : snapshot(pc, ''),
+                  key = SS.view + ':' + k,
+                  open = SS.open[key];
+                return (
+                  '<tr><td style="font-family:var(--mono)">' +
+                  esc(snap.mid || '–') +
+                  '</td><td>' +
+                  esc(snap.description || '') +
+                  (r.note ? '<div class="note">' + esc(r.note) + '</div>' : '') +
+                  (r.err ? '<div class="note warn">not checked now (' + esc(r.err) + ')</div>' : '') +
+                  '</td><td>' +
+                  esc(snap.size || '') +
+                  '</td><td>' +
+                  esc(snap.batch || '') +
+                  '</td><td class="n">' +
+                  qtyTxt(snap.onHand) +
+                  '</td><td class="n">' +
+                  costTxt(snap.valuation) +
+                  '</td><td>' +
+                  statusTxt(snap) +
+                  '</td><td><div class="mini"><button class="btn small edit-only" type="button" data-act="suse" data-id="' +
+                  esc(snap.id) +
+                  '"' +
+                  dis() +
+                  '>Use</button><button class="btn small" type="button" data-act="sexp" data-key="' +
+                  esc(key) +
+                  '" aria-expanded="' +
+                  (open ? 'true' : 'false') +
+                  '" title="All details">' +
+                  (open ? '&#9662;' : '&#9656;') +
+                  '</button></div></td></tr>' +
+                  (open
+                    ? '<tr><td colspan="8" style="background:var(--calc)">' + detailsTxt(snap) + '</td></tr>'
+                    : '')
+                );
+              })
+              .join('') +
+            '</tbody></table></div>' +
+            (SS.view === 'results' && SS.next
+              ? '<button class="btn small" type="button" data-act="smore">More results</button>'
+              : '')
+          : '<p class="note" style="margin:0">' + esc(empty) + '</p>';
+        el.innerHTML = tabs + body;
+      }
+      function loadRecent() {
+        if (SS.allLoading) return;
+        SS.allLoading = true;
+        api('/api/quote-stock/recent').then(
+          function (d) {
+            SS.all = (d && d.items) || [];
+            SS.allLoading = false;
+            renderStockTable();
+          },
+          function () {
+            SS.all = [];
+            SS.allLoading = false;
+            renderStockTable();
+          }
+        );
+      }
+      function detailsTxt(s) {
+        var cells = [
+          ['Heat', s.heat],
+          ['Category', s.category],
+          ['Form', s.form],
+          ['Material class', s.categoryScope],
+          ['Actual source', s.sourceScope],
+          ['Checked out', s.checkedOut && s.checkedOut.amount != null ? qtyTxt(s.checkedOut) : 'none'],
+          [
+            'Stock value of this piece',
+            s.valuation && s.valuation.value != null
+              ? 'R ' + decTxt(s.valuation.value, 2) + ' (valuation, not a price)'
+              : '–'
+          ],
+          [
+            'Last movement',
+            s.lastMovementAt
+              ? String(s.lastMovementAt).replace('T', ' ').slice(0, 16) + ' UTC'
+              : 'none recorded'
+          ],
+          ['Piece id / version', s.id + ' / v' + s.version]
+        ];
+        if (s.valuation && s.valuation.warnings && s.valuation.warnings.length)
+          cells.push(['Stock notes', s.valuation.warnings.join(', ')]);
+        return (
+          '<div class="fields">' +
+          cells
+            .map(function (c) {
+              return (
+                '<div class="f"><span>' +
+                c[0] +
+                '</span><div>' +
+                esc(c[1] == null || c[1] === '' ? '–' : c[1]) +
+                '</div></div>'
+              );
+            })
+            .join('') +
+          '</div>'
+        );
+      }
+      /* the chosen piece and the three fields of the sum: our cost per unit x material per part, + markup */
+      function renderSelected() {
+        var el = $('ssel'),
+          p = P;
+        if (!el || !isStock(p)) return;
+        var m = p.material,
+          pc = m.piece,
+          L = m.landed || {},
+          b = 'parts.0.material.',
+          cur = CUR[p.uid] || {},
+          h = '<div class="panel" style="background:var(--calc);gap:8px">';
+        if (pc) {
+          h +=
+            '<div class="head"><b>Selected: <span style="font-family:var(--mono)">MID ' +
+            esc(pc.mid || '–') +
+            '</span></b><span>' +
+            esc(pc.description || '') +
+            (pc.size ? ' · ' + esc(pc.size) : '') +
+            '</span>' +
+            statusTxt(pc) +
+            '<span class="note">checked ' +
+            esc(
+              String(pc.retrievedAt || '')
+                .replace('T', ' ')
+                .slice(0, 16)
+            ) +
+            '</span><span class="spacer"></span>' +
+            (STOCKON
+              ? '<button class="btn small" type="button" id="sfold" data-act="sfold" aria-controls="spick" aria-expanded="' +
+                (stockFolded() ? 'false' : 'true') +
+                '">' +
+                (stockFolded() ? 'Find another piece' : 'Hide the search') +
+                '</button>'
+              : '') +
+            '<button class="btn small" type="button" data-act="srefresh">Refresh</button><button class="btn small edit-only" type="button" data-act="sremove"' +
+            dis() +
+            '>Remove</button></div>';
+          if (cur.err)
+            h +=
+              '<p class="note warn" style="margin:0">Stock could not be checked just now (' +
+              esc(cur.err) +
+              '). Showing what was saved when this piece was chosen.</p>';
+          else if (cur.piece) {
+            var c = snapshot(cur.piece, cur.at),
+              diffs = [];
+            if (c.mid !== pc.mid) diffs.push('MID is now ' + (c.mid || 'blank'));
+            if (c.available !== pc.available)
+              diffs.push(
+                c.available
+                  ? 'available again'
+                  : 'no longer available (' + String(c.status || '').toLowerCase() + ')'
+              );
+            if ((c.valuation || {}).unitCost !== (pc.valuation || {}).unitCost)
+              diffs.push('recorded cost now ' + costTxt(c.valuation));
+            if (JSON.stringify(c.onHand) !== JSON.stringify(pc.onHand))
+              diffs.push('on hand now ' + qtyTxt(c.onHand));
+            if (diffs.length)
+              h +=
+                '<p class="warn" style="margin:0">Stock has changed since this piece was chosen: ' +
+                diffs.join('; ') +
+                '. <button class="btn small edit-only" type="button" data-act="scur"' +
+                dis() +
+                '>Use the current stock details</button></p>';
+          }
+        } else
+          h +=
+            '<p class="note" style="margin:0">No stock piece chosen. Pick one above, or type our cost below (for example a price Bradley gave you) with its reason.</p>';
+        var basis = L.basis || 'MM',
+          bases = pc ? [basis] : ['MM', 'M', 'G', 'KG'],
+          units = UNIT_BASE[basis] === 'G' ? ['G', 'KG'] : ['MM', 'M'];
+        h +=
+          '<div class="fields wide2">' +
+          '<label class="f"><span>Our cost per ' +
+          unitTxt(basis) +
+          '</span><div class="mini">' +
+          inp(
+            b + 'landed.unitCost',
+            L.unitCost,
+            'number',
+            pc ? 'unknown in Stock' : 'R per unit',
+            ' style="flex:1"'
+          ) +
+          '<select class="unit" data-k="' +
+          b +
+          'landed.basis" aria-label="Cost basis"' +
+          dis() +
+          '>' +
+          bases
+            .map(function (u) {
+              return (
+                '<option value="' +
+                u +
+                '"' +
+                (basis === u ? ' selected' : '') +
+                '>' +
+                (L.currency || 'ZAR') +
+                '/' +
+                unitTxt(u) +
+                '</option>'
+              );
+            })
+            .join('') +
+          '</select></div></label>' +
+          '<label class="f"><span>Material per part</span><div class="mini">' +
+          inp(b + 'required.amount', (m.required || {}).amount, 'number', '', ' style="flex:1"') +
+          '<select class="unit" data-k="' +
+          b +
+          'required.unit" aria-label="Unit"' +
+          dis() +
+          '>' +
+          units
+            .map(function (u) {
+              return (
+                '<option value="' +
+                u +
+                '"' +
+                ((m.required || {}).unit === u ? ' selected' : '') +
+                '>' +
+                unitTxt(u) +
+                '</option>'
+              );
+            })
+            .join('') +
+          '</select></div></label>' +
+          fld('Material markup %', b + 'markupPct', m.markupPct, 'number', 'e.g. 20') +
+          '</div><p class="ssum" id="ssum" aria-live="polite"></p>';
+        var src =
+          L.source === 'STOCK_RECORDED'
+            ? 'Source: Stock recorded cost (a valuation, not a supplier quote).'
+            : L.source === 'MANUAL_OVERRIDE'
+              ? 'Source: changed for this part' +
+                (m.recorded && m.recorded.unitCost != null
+                  ? ' (Stock recorded ' +
+                    costTxt({
+                      unitCost: m.recorded.unitCost,
+                      currency: m.recorded.currency,
+                      costPerUnit: m.recorded.basis,
+                      costStatus: m.recorded.costStatus
+                    }) +
+                    ')'
+                  : '') +
+                '.'
+              : pc && m.recorded && m.recorded.costStatus === 'UNKNOWN'
+                ? 'Stock has no cost for this piece: enter one, or ask Bradley.'
+                : '';
+        if (L.source === 'BRADLEY_REPLY' && L.reply) {
+          var R0 = L.reply,
+            ex0 = R0.validUntil && R0.validUntil < eqToday();
+          src =
+            "Source: Bradley's reply #" +
+            esc(R0.sequence) +
+            ' (' +
+            esc(eqTime(R0.createdAt)) +
+            (R0.by ? ', ' + esc(R0.by) : '') +
+            '): ' +
+            esc(eqPrice(R0)) +
+            (R0.validUntil
+              ? ', valid until ' +
+                esc(R0.validUntil) +
+                (ex0
+                  ? ' <span class="warn">expired' + (L.acceptedExpired ? ', used on purpose' : '') + '</span>'
+                  : '')
+              : ', no expiry date given') +
+            (L.fx
+              ? '. Rate R ' +
+                esc(decTxt(L.fx.zarPerUnit, 2)) +
+                ' per 1 ' +
+                esc(L.fx.currency) +
+                ' (' +
+                esc(L.fx.source) +
+                ')'
+              : '') +
+            '. The material markup is added once, on top.';
+        }
+        h +=
+          '<p class="note" style="margin:0">' +
+          src +
+          (L.changedAt
+            ? ' Last changed ' +
+              esc(String(L.changedAt).slice(0, 16).replace('T', ' ')) +
+              ' by ' +
+              esc(L.changedBy || '') +
+              '.'
+            : '') +
+          '</p>';
+        if (L.source === 'MANUAL_OVERRIDE')
+          h +=
+            '<div class="fields">' +
+            fld(
+              'Why this cost?',
+              b + 'landed.reason',
+              L.reason,
+              '',
+              'e.g. Bradley reply 3 Dec, supplier quote ABC',
+              true
+            ) +
+            (pc && m.recorded && m.recorded.unitCost != null
+              ? '<div class="f"><span>&nbsp;</span><button class="btn small edit-only" type="button" data-act="sreset"' +
+                dis() +
+                '>Use the Stock cost again</button></div>'
+              : '') +
+            '</div>';
+        if (L.source === 'BRADLEY_REPLY' && pc && m.recorded && m.recorded.unitCost != null)
+          h +=
+            '<div class="mini"><button class="btn small edit-only" type="button" data-act="sreset"' +
+            dis() +
+            '>Use the Stock cost again</button></div>';
+        if (m.recorded && m.recorded.costStatus === 'ZERO' && num(L.unitCost) === 0)
+          h +=
+            '<label class="note warn" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-k="' +
+            b +
+            'zeroConfirmed" style="width:auto"' +
+            (m.zeroConfirmed ? ' checked' : '') +
+            dis() +
+            '> Written-off / zero recorded cost. Tick to price this material at zero on purpose, or enter a cost / ask Bradley.</label>';
+        h += '<div id="sreq" aria-live="polite"></div><div id="sneed"></div></div>';
+        el.innerHTML = h;
+        renderReq(0);
+        var c0 = EQC[p.uid];
+        if (P.id && EQ.conf.configured && !(c0 && (c0.items || c0.err || c0.loading))) eqLoad(0);
+      }
+      function za(s) {
+        return decTxt(s, 2).replace(/,/g, ' ').replace('.', ',');
+      }
+      function fmt3(x) {
+        return x.toLocaleString('en-ZA', { maximumFractionDigits: 3 });
+      }
+      /* the material sum written out so it can be checked by eye (display only: the server prices the part again) */
+      function sumLine(p, sm) {
+        var m = p.material || {},
+          L = m.landed || {},
+          basis = L.basis || 'MM';
+        if (!sm.ok)
+          return (
+            '<span class="warn">' +
+            ({
+              NO_COST: 'Enter our cost per ' + unitTxt(basis) + ', or ask Bradley with Request Price.',
+              NO_REQUIRED: 'Enter how much material one part uses.',
+              UNIT_MISMATCH:
+                'Material per part and our cost must both be lengths (mm, m) or both weights (g, kg).',
+              NO_RATE: 'There is no exchange rate for ' + esc(L.currency) + '.'
+            }[sm.err] || 'The material sum cannot be worked out yet.') +
+            '</span>'
+          );
+        var cur = L.currency || 'ZAR',
+          src = {
+            STOCK_RECORDED: 'Stock recorded cost',
+            BRADLEY_REPLY: "Bradley's reply" + (L.reply && L.reply.sequence ? ' #' + L.reply.sequence : ''),
+            MANUAL_OVERRIDE: 'your figure for this part'
+          }[L.source],
+          t =
+            'Per part: ' +
+            (cur === 'ZAR' ? 'R ' : esc(cur) + ' ') +
+            esc(za(L.unitCost)) +
+            ' per ' +
+            unitTxt(basis) +
+            (src ? ' <span class="src">(' + src + ')</span>' : '');
+        if (cur !== 'ZAR')
+          t +=
+            ' at R ' +
+            sm.rate.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) +
+            ' per ' +
+            esc(cur) +
+            ' = ' +
+            R(num(L.unitCost) * sm.rate) +
+            ' per ' +
+            unitTxt(basis);
+        var rq = m.required || {},
+          amt = sm.req / UNIT_X[basis];
+        t +=
+          ' &times; ' +
+          fmt3(amt) +
+          ' ' +
+          unitTxt(basis) +
+          (rq.unit && rq.unit !== basis ? ' (' + fmt3(num(rq.amount)) + ' ' + unitTxt(rq.unit) + ')' : '') +
+          ' = <b>' +
+          R(sm.cost) +
+          '</b> cost &rarr; ';
+        if (m.markupPct === '' || m.markupPct == null)
+          return t + '<span class="warn">enter the material markup %</span>';
+        return (
+          t +
+          '+ ' +
+          num(m.markupPct).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) +
+          '% markup = <b>' +
+          R(sm.selling) +
+          '</b> selling'
+        );
+      }
+      /* by hand: per 1 ft (+ freight) or a typed cost per mm, x mm per part, + the material markup */
+      function manualHtml() {
+        var m = P.mat,
+          b = 'parts.0.mat.';
+        return (
+          '<div class="fields">' +
+          fld('Material', b + 'name', m.name, '', 'e.g. 316L stainless') +
+          fld('Material size', b + 'matSize', m.matSize, '', 'ø45mm') +
+          fld('Part size', b + 'partSize', m.partSize, '', 'ø42mm') +
+          '<label class="f"><span>Material priced in</span><select data-k="' +
+          b +
+          'ccy"' +
+          dis() +
+          '>' +
+          ccyOptions(m.ccy) +
+          '</select></label></div>' +
+          '<details><summary>From a price per foot (+ freight)</summary><div class="fields" style="margin-top:8px">' +
+          fld('Per 1 ft cost', b + 'per1ft', m.per1ft, 'number') +
+          fld('Freight %', b + 'freight', m.freight, 'number') +
+          '<div class="f"><span>Incl. freight, per ft</span><div class="out" id="mi"></div></div><div class="f"><span>Per 1 m</span><div class="out" id="mm"></div></div></div></details>' +
+          '<div class="fields wide2">' +
+          '<label class="f"><span>Our cost per mm (' +
+          esc(m.ccy || 'ZAR') +
+          ')</span>' +
+          inp(b + 'per1mm', num(m.per1mm) ? m.per1mm : '', 'number', 'from the per-ft price') +
+          '</label><label class="f"><span>Material per part (mm)</span>' +
+          inp(b + 'mmPerPart', m.mmPerPart, 'number', 'e.g. 120') +
+          '</label>' +
+          fld('Material markup %', 'parts.0.material.markupPct', P.material.markupPct, 'number', 'e.g. 20') +
+          '</div><p class="ssum" id="msum" aria-live="polite"></p>'
+        );
+      }
+      function manualSum() {
+        var o = CALC.material(P),
+          m = P.mat,
+          mk = P.material.markupPct;
+        if (!o.ok)
+          return (
+            '<span class="warn">' +
+            (o.err === 'NO_RATE'
+              ? 'There is no exchange rate for ' + esc(m.ccy) + '.'
+              : 'Enter our cost per mm (or the price per foot) and the material per part.') +
+            '</span>'
+          );
+        var t =
+          'Per part: ' +
+          (m.ccy === 'ZAR' ? 'R ' : esc(m.ccy) + ' ') +
+          (o.per1mm < 0.01 ? o.per1mm.toFixed(5) : o.per1mm.toFixed(4)).replace('.', ',') +
+          ' per mm' +
+          (o.typed ? '' : ' <span class="src">(from the per-ft price)</span>') +
+          (m.ccy !== 'ZAR'
+            ? ' at R ' + o.rate.toLocaleString('en-ZA', { maximumFractionDigits: 4 }) + ' per ' + esc(m.ccy)
+            : '') +
+          ' &times; ' +
+          fmt3(o.req) +
+          ' mm = <b>' +
+          R(o.cost) +
+          '</b> cost &rarr; ';
+        if (mk === '' || mk == null) return t + '<span class="warn">enter the material markup %</span>';
+        return (
+          t +
+          '+ ' +
+          num(mk).toLocaleString('en-ZA', { maximumFractionDigits: 2 }) +
+          '% markup = <b>' +
+          R(o.cost * (1 + num(mk) / 100)) +
+          '</b> selling'
+        );
+      }
+      /* "renderParts" in the moved quote-builder code: draw the material section again */
+      function renderParts() {
+        var el = $('matsec');
+        if (!el) return;
+        el.innerHTML = matHead() + (isStock(P) ? stockHtml() : manualHtml());
+        if (isStock(P)) {
+          renderStockTable();
+          renderSelected();
+          foldSearch();
+          if ($('sstat')) $('sstat').textContent = SS.status || '';
+        }
+        refresh();
+      }
+      function refreshStock() {
+        if (!isStock(P) || !$('ssel')) return;
+        var sm = stockMat(P);
+        if ($('ssum')) $('ssum').innerHTML = sumLine(P, sm);
+        var need = $('sneed');
+        if (!need) return;
+        if (!sm.ok || !P.qtys.length) return (need.innerHTML = '');
+        need.innerHTML =
+          '<div class="tablewrap"><table><thead><tr><th class="n">Parts</th><th class="n">Material needed</th><th class="n">On this piece</th><th>Shortfall</th><th class="n">Material cost</th><th class="n">Material selling</th></tr></thead><tbody>' +
+          P.qtys
+            .map(function (q) {
+              var req = sm.req * q,
+                short = sm.avail == null ? null : req - sm.avail;
+              return (
+                '<tr><td class="n">' +
+                q +
+                '</td><td class="n">' +
+                fmt3(req) +
+                ' ' +
+                unitTxt(sm.basis) +
+                '</td><td class="n">' +
+                (sm.avail == null ? '–' : fmt3(sm.avail) + ' ' + unitTxt(sm.basis)) +
+                '</td><td>' +
+                (short == null
+                  ? ''
+                  : short > 0
+                    ? '<span class="warn">short ' +
+                      fmt3(short) +
+                      ' ' +
+                      unitTxt(sm.basis) +
+                      ' (ask Bradley for the balance)</span>'
+                    : '<span class="good">enough</span>') +
+                '</td><td class="n">' +
+                R(sm.cost * q) +
+                '</td><td class="n">' +
+                R(sm.selling * q) +
+                '</td></tr>'
+              );
+            })
+            .join('') +
+          '</tbody></table></div><p class="note" style="margin:0">Choosing a piece does not reserve it; Stock keeps it available to everyone.</p>';
+      }
+      function stockSearch(params, append) {
+        var my = ++SS.seq,
+          qs = Object.keys(params)
+            .filter(function (k) {
+              return params[k] !== '' && params[k] != null;
+            })
+            .map(function (k) {
+              return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
+            })
+            .join('&');
+        SS.params = params;
+        SS.view = 'results';
+        if (!append) {
+          SS.items = [];
+          SS.next = null;
+        }
+        SS.status = 'Checking Stock…';
+        SS.bad = false;
+        $('sstat').textContent = SS.status;
+        renderStockTable();
+        return api('/api/quote-stock/pieces?' + qs + (append && SS.next ? '&cursor=' + SS.next : ''))
+          .then(function (d) {
+            if (my !== SS.seq) return;
+            if (!d || !d.ok) {
+              SS.bad = true;
+              SS.status = 'Stock could not be checked: ' + ((d && d.err) || 'no answer') + '.';
+            } else {
+              SS.items = SS.items.concat(d.items || []);
+              SS.next = d.nextCursor || null;
+              SS.status = SS.items.length
+                ? SS.items.length +
+                  ' piece' +
+                  (SS.items.length === 1 ? '' : 's') +
+                  (params.mid && SS.items.length > 1 ? ' with this MID: choose one.' : '.') +
+                  ' Checked ' +
+                  String(d.retrievedAt || '').slice(11, 16) +
+                  ' UTC.'
+                : params.mid
+                  ? 'No available or awaiting-return stock with MID "' + params.mid + '".'
+                  : 'No available stock found for this search.';
+            }
+            if ($('sstat')) $('sstat').textContent = SS.status;
+            renderStockTable();
+          })
+          .catch(function () {
+            if (my !== SS.seq) return;
+            SS.bad = true;
+            SS.status = 'Stock could not be checked: the server did not answer.';
+            if ($('sstat')) $('sstat').textContent = SS.status;
+            renderStockTable();
+          });
+      }
+      function refreshPiece() {
+        var pc = isStock(P) && P.material.piece;
+        if (!pc || !STOCKON) return Promise.resolve();
+        return api('/api/quote-stock/pieces/' + encodeURIComponent(pc.id)).then(
+          function (d) {
+            CUR[P.uid] =
+              d && d.ok ? { piece: d.piece, at: d.retrievedAt } : { err: (d && d.err) || 'no answer' };
+            renderSelected();
+            refreshStock();
+          },
+          function () {
+            CUR[P.uid] = { err: 'the server did not answer' };
+            renderSelected();
+          }
+        );
+      }
+      function applyPiece(p, pc, at) {
+        var m = p.material,
+          v = pc.valuation || {};
+        m.piece = snapshot(pc, at);
+        m.recorded = {
+          unitCost: v.unitCost == null ? null : v.unitCost,
+          currency: v.currency || 'ZAR',
+          basis: v.costPerUnit || 'MM',
+          costStatus: v.costStatus || 'UNKNOWN'
+        };
+        m.landed = {
+          unitCost: v.unitCost == null ? '' : v.unitCost,
+          currency: v.currency || 'ZAR',
+          basis: v.costPerUnit || 'MM',
+          source: v.unitCost == null ? '' : 'STOCK_RECORDED',
+          reason: ''
+        };
+        m.zeroConfirmed = false;
+        var base = m.landed.basis;
+        if (UNIT_BASE[(m.required || {}).unit] !== base) m.required = { amount: '', unit: base };
+        if (!num(m.required.amount) && base === 'MM' && num(p.mat && p.mat.mmPerPart) > 0)
+          m.required.amount = String(p.mat.mmPerPart);
+        CUR[p.uid] = { piece: pc, at: at };
+      }
+      function usePiece(id) {
+        $('sstat').textContent = 'Checking this piece in Stock…';
+        api('/api/quote-stock/pieces/' + encodeURIComponent(id)).then(
+          function (d) {
+            if (!d || !d.ok)
+              return ($('sstat').textContent =
+                'Stock could not be checked: ' + ((d && d.err) || 'no answer') + '. Nothing was changed.');
+            applyPiece(P, d.piece, d.retrievedAt);
+            dirty(true);
+            SS.find = false;
+            foldSearch();
+            $('sstat').textContent = d.piece.available
+              ? 'MID ' + (d.piece.mid || '') + ' chosen.'
+              : 'MID ' +
+                (d.piece.mid || '') +
+                ' is not available in Stock (' +
+                String(d.piece.status || '').toLowerCase() +
+                '): kept as a reference only.';
+            renderSelected();
+            refresh();
+          },
+          function () {
+            $('sstat').textContent =
+              'Stock could not be checked: the server did not answer. Nothing was changed.';
+          }
+        );
+      }
+
+      /* ---------- price requests to Bradley (moved from the quote builder; the library part id stands in for the quote id) ---------- */
+      var EQ = { conf: {}, user: null, part: -1, busy: false, timer: 0, fails: 0, reads: {} },
+        EQC = {},
+        BASIS_TXT = { PER_MM: 'mm', PER_METRE: 'metre', PER_GRAM: 'gram' };
+      function enqHtml() {
+        var p = P,
+          m = p.material,
+          pc = m.piece,
+          sm = stockMat(p),
+          q = p.qtys[0] || 1,
+          amount = sm.ok ? fmt3(sm.req * q) + ' ' + unitTxt(sm.basis) : '',
+          desc = pc
+            ? [pc.description, pc.size].filter(Boolean).join(', ')
+            : [p.mat && p.mat.name, p.mat && p.mat.matSize].filter(Boolean).join(', '),
+          ref = (P.id || 'new part') + (p.pn ? ' (' + p.pn + ')' : ''),
+          msg =
+            'Please confirm a price for ' +
+            (amount || '[amount]') +
+            ' of ' +
+            (desc || '[material]') +
+            (pc && pc.mid ? ' (MID ' + pc.mid + ')' : '') +
+            ' for ' +
+            q +
+            ' part' +
+            (q === 1 ? '' : 's') +
+            ' (' +
+            ref +
+            ').';
+        return (
+          '<div class="head"><h2 id="eTitle">Request Price</h2><span class="note">to Bradley in Stock-System' +
+          (p.pn ? ' · ' + esc(p.pn) : '') +
+          '</span><span class="spacer"></span><button class="btn primary" type="button" data-act="enqclose">Done</button></div><div style="display:grid;gap:10px">' +
+          '<div id="eqConn"></div>' +
+          '<div class="fields"><label class="f"><span>MID</span><input id="eqMid" value="' +
+          esc(pc && pc.mid ? pc.mid : '') +
+          '" placeholder="blank if not in stock"></label><label class="f wide"><span>Material (grade, shape, size)</span><input id="eqDesc" value="' +
+          esc(desc) +
+          '"></label><label class="f"><span>Price per</span><select id="eqBasis"><option value="PER_MM"' +
+          (sm.basis === 'MM' ? ' selected' : '') +
+          '>mm</option><option value="PER_METRE">metre</option><option value="PER_GRAM"' +
+          (sm.basis === 'G' ? ' selected' : '') +
+          '>gram</option></select></label><label class="f"><span>Reference</span><input id="eqRef" value="' +
+          esc(ref) +
+          '"></label></div><label class="f"><span>Question</span><textarea id="eqMsg" rows="3">' +
+          esc(msg) +
+          '</textarea></label>' +
+          '<div class="mini" style="flex-wrap:wrap;align-items:center"><button class="btn primary" type="button" id="eqSend" data-act="eqsend">Send to Bradley</button><button class="btn" type="button" data-act="enqcopy">Copy the request</button><span class="note" id="eqNote" aria-live="polite"></span></div>' +
+          '<p class="note" style="margin:0">With an MID, Stock links the request to that piece; without one, Stock keeps your material description. If sending is not possible, <b>Copy the request</b>, paste it into <b>Stock-System &rarr; Price enquiries</b>, and type Bradley\'s price as <b>Our cost</b> with its reason.</p>' +
+          '<div id="eqList" style="display:grid;gap:8px"></div></div>'
+        );
+      }
+      function eqApi(u, b) {
+        return fetch(
+          u,
+          b
+            ? {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', 'x-quote-stock': '1' },
+                body: JSON.stringify(b),
+                credentials: 'same-origin'
+              }
+            : { credentials: 'same-origin' }
+        ).then(function (r) {
+          return r.json().then(
+            function (j) {
+              j = j || {};
+              if (!r.ok && j.ok !== false) j.ok = false;
+              return j;
+            },
+            function () {
+              return { ok: false, err: 'the server answered ' + r.status };
+            }
+          );
+        });
+      }
+      function eqTime(v) {
+        var d = new Date(v);
+        return isNaN(d.getTime())
+          ? ''
+          : d.toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      }
+      function eqToday() {
+        return new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
+      }
+      function eqPrice(r) {
+        return (
+          (r.currency === 'ZAR' ? 'R ' : r.currency + ' ') +
+          decTxt(r.unitPrice, 2) +
+          ' per ' +
+          (BASIS_TXT[r.priceBasis] || r.priceBasis)
+        );
+      }
+      function eqDrop(L) {
+        delete L.reply;
+        delete L.fx;
+        delete L.acceptedExpired;
+        L.reason = '';
+      }
+      function eqInUse(p, rp) {
+        var L = p && p.material && p.material.landed;
+        return !!(
+          L &&
+          L.source === 'BRADLEY_REPLY' &&
+          L.reply &&
+          L.reply.replyId === String(rp.id).toLowerCase()
+        );
+      }
+      function eqNote(t, bad) {
+        var el = $('eqNote');
+        if (!el) return;
+        el.textContent = t || '';
+        el.className = 'note' + (bad ? ' warn' : '');
+      }
+      function eqBusy() {
+        var b = $('eqSend');
+        if (!b) return;
+        b.disabled = EQ.busy || !EQ.conf.configured || !EDIT;
+        b.title = !EQ.conf.configured
+          ? 'Sending is not set up on this server: use Copy the request'
+          : !EDIT
+            ? 'Requests are sent from the Quote station'
+            : '';
+      }
+      function eqLoad() {
+        var p = P;
+        if (!p || !P.id || !EQ.conf.configured) return Promise.resolve();
+        var c = EQC[p.uid] || (EQC[p.uid] = { items: null, at: '', err: '' });
+        if (c.loading) return c.loading;
+        c.loading = eqApi(
+          '/api/quote-stock/enquiries?quoteId=' +
+            encodeURIComponent(P.id) +
+            '&partUid=' +
+            encodeURIComponent(p.uid)
+        )
+          .then(
+            function (d) {
+              if (d && d.ok) {
+                c.items = d.items || [];
+                c.at = d.checkedAt || '';
+                c.err = '';
+                if (!d.connected && EQ.user) {
+                  EQ.user = null;
+                  renderEqConn();
+                }
+                EQ.fails = 0;
+              } else {
+                c.err = (d && d.err) || 'no answer';
+                EQ.fails++;
+              }
+            },
+            function () {
+              c.err = 'the server did not answer';
+              EQ.fails++;
+            }
+          )
+          .then(function () {
+            c.loading = null;
+            eqPaint();
+          });
+        return c.loading;
+      }
+      function eqPaint() {
+        renderReq(0);
+        if (!$('edrawer').hidden) renderEqList();
+        eqMarkRead();
+      }
+      function eqTarget() {
+        if (!$('edrawer').hidden) return 0;
+        var c = P && EQC[P.uid];
+        return c && c.items && c.items.length ? 0 : -1;
+      }
+      function eqPoll() {
+        clearTimeout(EQ.timer);
+        EQ.timer = 0;
+        if (eqTarget() < 0 || !EQ.conf.configured) return;
+        EQ.timer = setTimeout(
+          function () {
+            EQ.timer = 0;
+            if (eqTarget() < 0) return;
+            if (document.visibilityState === 'hidden' || !EQ.user || EQ.busy) return eqPoll();
+            eqLoad().then(eqPoll);
+          },
+          Math.min(300000, 20000 * Math.pow(2, Math.min(EQ.fails, 4)))
+        );
+      }
+      function eqMarkRead() {
+        if (!EQ.user || document.visibilityState === 'hidden' || !P) return;
+        ((EQC[P.uid] || {}).items || []).forEach(function (it) {
+          var e = it.enquiry,
+            lr = e && e.latestReply;
+          if (!it.mine || !e || !e.unreadReply || !lr || EQ.reads[lr.id]) return;
+          EQ.reads[lr.id] = 1;
+          eqApi('/api/quote-stock/enquiries/' + it.enquiryId + '/read', { replyId: lr.id }).then(
+            function (d) {
+              if (d && d.ok) e.unreadReply = false;
+              else delete EQ.reads[lr.id];
+            },
+            function () {
+              delete EQ.reads[lr.id];
+            }
+          );
+        });
+      }
+      function eqState(it) {
+        if (it.state === 'unconfirmed') return '<span class="warn">delivery not confirmed</span>';
+        if (it.state === 'refused') return '<span class="warn">refused by Stock</span>';
+        if (!EQ.user)
+          return '<span class="note">sent by ' + esc(it.owner) + ' · sign in to see replies</span>';
+        if (!it.mine)
+          return '<span class="note">sent by ' + esc(it.owner) + ' (only they see the replies)</span>';
+        if (!it.enquiry)
+          return (
+            '<span class="warn">' +
+            (it.error ? 'could not be checked (' + esc(it.error) + ')' : 'not checked') +
+            '</span>'
+          );
+        return it.enquiry.status === 'ANSWERED'
+          ? '<span class="good">answered' + (it.enquiry.unreadReply ? ' · new' : '') + '</span>'
+          : '<span class="note">waiting for Bradley</span>';
+      }
+      function eqWhat(it) {
+        var r = it.request || {};
+        return r.mid ? 'MID ' + esc(r.mid) : esc(r.materialDescription || 'material');
+      }
+      function eqReplyHtml(p, it, rp) {
+        var exp = !!(rp.validUntil && rp.validUntil < eqToday()),
+          used = eqInUse(p, rp);
+        return (
+          '<div class="reply' +
+          (used ? ' used' : '') +
+          '"><b>' +
+          esc(eqPrice(rp)) +
+          '</b>' +
+          (rp.validUntil
+            ? exp
+              ? '<span class="warn">expired ' + esc(rp.validUntil) + '</span>'
+              : '<span class="note">valid until ' + esc(rp.validUntil) + '</span>'
+            : '<span class="note">no expiry date given</span>') +
+          '<span class="note">reply #' +
+          esc(rp.sequence) +
+          ' · ' +
+          esc(rp.actorName || 'Bradley') +
+          ' · ' +
+          esc(eqTime(rp.createdAt)) +
+          '</span><span class="spacer"></span>' +
+          (used
+            ? '<span class="good">in use on this part</span>'
+            : EDITC
+              ? '<button class="btn small primary" type="button" data-act="equse" data-e="' +
+                esc(it.enquiryId) +
+                '" data-r="' +
+                esc(rp.id) +
+                '"' +
+                (exp ? ' data-exp="1"' : '') +
+                '>Use this price</button>'
+              : '') +
+          (rp.message ? '<span class="rnote">' + esc(rp.message) + '</span>' : '') +
+          '</div>'
+        );
+      }
+      function eqItemHtml(p, it, full) {
+        var e = it.enquiry,
+          reps = (e && e.replies) || [],
+          r = it.request || {},
+          h =
+            '<div class="thread"><div class="mini" style="flex-wrap:wrap;align-items:center"><b>' +
+            eqWhat(it) +
+            '</b><span class="note">per ' +
+            esc(BASIS_TXT[r.priceBasis] || '') +
+            ' · sent ' +
+            esc(eqTime(it.sentAt)) +
+            '</span>' +
+            eqState(it) +
+            '<span class="spacer"></span>' +
+            (it.state === 'unconfirmed' && (it.mine || !EQ.user)
+              ? '<button class="btn small" type="button" data-act="eqretry" data-q="' +
+                esc(it.requestId) +
+                '"' +
+                (EQ.user && EDIT ? '' : ' disabled title="Sign in to Stock first"') +
+                '>Retry</button>'
+              : '') +
+            '</div>';
+        if (full && it.state === 'unconfirmed')
+          h +=
+            '<p class="note warn" style="margin:0">' +
+            esc(it.lastError || 'Stock has not confirmed this request.') +
+            ' Retry sends the same request: Stock will not make a second one.</p>';
+        if (full && it.state === 'refused')
+          h += '<p class="note warn" style="margin:0">' + esc(it.lastError || '') + '</p>';
+        if (full && e && e.message)
+          h += '<p class="note" style="margin:0;white-space:pre-wrap">' + esc(e.message) + '</p>';
+        h += (full ? reps : reps.slice(-1))
+          .map(function (rp) {
+            return eqReplyHtml(p, it, rp);
+          })
+          .join('');
+        return h + '</div>';
+      }
+      function renderReq() {
+        var el = $('sreq'),
+          p = P;
+        if (!el || !p) return;
+        var c = EQC[p.uid],
+          items = (c && c.items) || [];
+        if (!EQ.conf.configured || !P.id || !items.length) {
+          el.innerHTML = '';
+          return;
+        }
+        el.innerHTML =
+          '<div class="reqsum"><div class="mini" style="align-items:center"><b>Price requests to Bradley</b><span class="note">' +
+          (c.at ? 'checked ' + esc(eqTime(c.at)) : '') +
+          '</span>' +
+          (c.err ? '<span class="warn">' + esc(c.err) + '</span>' : '') +
+          '<span class="spacer"></span><button class="btn small" type="button" data-act="enq" data-p="0">All requests</button></div>' +
+          items
+            .slice()
+            .reverse()
+            .slice(0, 3)
+            .map(function (it) {
+              return eqItemHtml(p, it, false);
+            })
+            .join('') +
+          '</div>';
+        if (!EQ.timer) eqPoll();
+      }
+      function renderEqConn() {
+        var el = $('eqConn');
+        if (!el) return;
+        if (!EQ.conf.configured) {
+          el.innerHTML =
+            '<p class="note" style="margin:0">Sending is not set up on this server. Use <b>Copy the request</b> below.</p>';
+          return;
+        }
+        if (EQ.user) {
+          el.innerHTML =
+            '<div class="mini" style="align-items:center;flex-wrap:wrap"><span class="good">Signed in to Stock as ' +
+            esc(EQ.user.displayName || EQ.user.username) +
+            '</span><span class="note">requests go in your name; Bradley answers in Stock-System</span><span class="spacer"></span><button class="btn small" type="button" data-act="eqout">Sign out of Stock</button></div>';
+          return;
+        }
+        el.innerHTML =
+          '<div class="panel" style="background:var(--calc);gap:8px"><b>Sign in with your own Stock account to send and see replies</b><div class="fields">' +
+          '<label class="f"><span>Stock username</span><input id="eqUser" autocomplete="username" spellcheck="false"></label>' +
+          (EQ.conf.gate
+            ? '<label class="f"><span>Stock access password</span><input id="eqGate" type="password" autocomplete="off"></label>'
+            : '') +
+          '<label class="f"><span>Stock password</span><input id="eqPass" type="password" autocomplete="current-password"></label>' +
+          '<div class="f"><span>&nbsp;</span><button class="btn primary" type="button" data-act="eqin">Sign in</button></div></div>' +
+          '<p class="note" style="margin:0" id="eqInMsg" aria-live="polite">Your password goes to Stock once and is not kept here. The sign-in ends after 30 idle minutes or when this server restarts.</p></div>';
+      }
+      function renderEqList() {
+        var el = $('eqList'),
+          p = P;
+        if (!el || !p) return;
+        if (!EQ.conf.configured) {
+          el.innerHTML = '';
+          return;
+        }
+        if (!P.id) {
+          el.innerHTML =
+            '<p class="note" style="margin:0">Requests are linked to the saved part: Send saves the part first.</p>';
+          return;
+        }
+        var c = EQC[p.uid] || {},
+          items = c.items || [];
+        el.innerHTML =
+          '<div class="mini" style="align-items:center"><h3 style="margin:0">Requests for this part</h3><span class="note">' +
+          (c.at ? 'checked ' + esc(eqTime(c.at)) : c.items ? '' : 'loading…') +
+          '</span>' +
+          (c.err ? '<span class="warn">' + esc(c.err) + '</span>' : '') +
+          '<span class="spacer"></span><button class="btn small" type="button" data-act="eqrefresh">Refresh</button></div>' +
+          (items.length
+            ? items
+                .slice()
+                .reverse()
+                .map(function (it) {
+                  return eqItemHtml(p, it, true);
+                })
+                .join('')
+            : c.items
+              ? '<p class="note" style="margin:0">None sent for this part yet.</p>'
+              : '');
+      }
+      function eqInMsg(t, bad) {
+        var el = $('eqInMsg');
+        if (!el) return;
+        el.textContent = t;
+        el.className = 'note' + (bad ? ' warn' : '');
+      }
+      function eqIn() {
+        var u = (($('eqUser') || {}).value || '').trim(),
+          pw = ($('eqPass') || {}).value || '',
+          g = ($('eqGate') || {}).value || '';
+        if (!u || !pw) return eqInMsg('Enter your Stock username and password.', true);
+        if (EQ.conf.gate && !g) return eqInMsg('Enter your Stock access password as well.', true);
+        eqInMsg('Signing in to Stock…');
+        eqApi('/api/quote-stock/connect', { username: u, password: pw, accessPassword: g || undefined }).then(
+          function (d) {
+            if ($('eqPass')) $('eqPass').value = '';
+            if ($('eqGate')) $('eqGate').value = '';
+            if (!d || !d.ok) return eqInMsg((d && d.err) || 'Sign-in failed.', true);
+            EQ.user = d.user;
+            renderEqConn();
+            eqNote('');
+            return eqLoad().then(eqPoll);
+          },
+          function () {
+            eqInMsg('The server did not answer.', true);
+          }
+        );
+      }
+      function eqOut() {
+        eqApi('/api/quote-stock/disconnect', {}).then(
+          function () {
+            EQ.user = null;
+            renderEqConn();
+            renderEqList();
+            renderReq(0);
+          },
+          function () {
+            toast('The server did not answer.');
+          }
+        );
+      }
+      function eqAfterSend(d) {
+        if (d && (d.code === 'CONNECT' || d.code === 'RECONNECT')) {
+          EQ.user = null;
+          renderEqConn();
+        }
+        if (d && d.ok)
+          return eqNote(
+            d.replayed
+              ? 'Stock already had this request: nothing new was sent.'
+              : 'Sent. Bradley sees it in Stock-System → Price enquiries; his reply will show here.'
+          );
+        eqNote((d && d.err) || 'Not sent.', true);
+      }
+      function eqSend() {
+        var p = P;
+        if (!p || EQ.busy) return;
+        var body = {
+          mid: $('eqMid').value.trim(),
+          materialDescription: $('eqDesc').value.trim(),
+          priceBasis: $('eqBasis').value,
+          quoteReference: $('eqRef').value.trim(),
+          message: $('eqMsg').value.trim()
+        };
+        if (!body.mid && !body.materialDescription)
+          return eqNote('Give the MID, or describe the material (grade, shape, size).', true);
+        if (!body.message) return eqNote('Write the question first.', true);
+        if (!EQ.user)
+          return eqNote('Sign in with your Stock account first (above), or use Copy the request.', true);
+        EQ.busy = true;
+        eqBusy();
+        var first = Promise.resolve();
+        if (DIRTY || !P.id) {
+          eqNote('Saving the part first…');
+          first = save();
+        }
+        first
+          .then(function () {
+            if (DIRTY || !P.id) throw new Error('The part was not saved, so nothing was sent.');
+            body.quoteReference = body.quoteReference.replace('new part', P.id);
+            body.message = body.message.replace('new part', P.id);
+            body.quoteId = P.id;
+            body.partUid = P.uid;
+            eqNote('Sending to Bradley…');
+            return eqApi('/api/quote-stock/enquiries', body);
+          })
+          .then(eqAfterSend, function (e) {
+            eqNote(e.message || 'Not sent.', true);
+          })
+          .then(function () {
+            EQ.busy = false;
+            eqBusy();
+            return eqLoad().then(eqPoll);
+          });
+      }
+      function eqRetry(rid) {
+        if (EQ.busy || !rid) return;
+        EQ.busy = true;
+        eqBusy();
+        eqNote('Sending the same request again…');
+        eqApi('/api/quote-stock/enquiries', { retry: rid })
+          .then(eqAfterSend, function () {
+            eqNote('The server did not answer. Retry again: it is still the same request.', true);
+          })
+          .then(function () {
+            EQ.busy = false;
+            eqBusy();
+            return eqLoad().then(eqPoll);
+          });
+      }
+      /* Use this price: the server reads the reply from Stock and approves it; the page puts it on the part and saves */
+      function eqUse(b) {
+        var exp = b.getAttribute('data-exp') === '1';
+        if (exp && b.getAttribute('data-sure') !== '1') {
+          b.setAttribute('data-sure', '1');
+          b.textContent = 'Expired: use it anyway?';
+          return;
+        }
+        if (EQ.busy) return;
+        EQ.busy = true;
+        b.disabled = true;
+        eqApi('/api/quote-stock/enquiries/' + b.getAttribute('data-e') + '/use', {
+          replyId: b.getAttribute('data-r'),
+          acceptExpired: exp
+        })
+          .then(function (d) {
+            if (!d || !d.ok) {
+              if (d && (d.code === 'CONNECT' || d.code === 'RECONNECT')) {
+                EQ.user = null;
+                renderEqConn();
+              }
+              throw new Error((d && d.err) || 'The price was not used.');
+            }
+            if (d.partUid !== P.uid || d.quoteId !== P.id)
+              throw new Error('That request belongs to another part.');
+            if (!P.material || P.material.v !== 1 || !P.material.landed) P.material = newMaterial('stock');
+            var m = P.material;
+            m.mode = 'stock';
+            m.landed = JSON.parse(JSON.stringify(d.landed));
+            var base = UNIT_BASE[m.landed.basis];
+            if (UNIT_BASE[(m.required || {}).unit] !== base && !num((m.required || {}).amount))
+              m.required = { amount: '', unit: base };
+            dirty(true);
+            renderParts();
+            return save().then(function () {
+              if (DIRTY) throw new Error('The price is on the part but it is not saved yet: press Save.');
+              toast(
+                "Bradley's price is now this part's cost (Our cost). The material markup is added once, on top."
+              );
+              eqNote('');
+            });
+          })
+          .catch(function (e) {
+            toast(e.message);
+            eqNote(e.message, true);
+          })
+          .then(function () {
+            EQ.busy = false;
+            b.disabled = false;
+            eqPaint();
+          });
+      }
+      var dialogReturn = null;
+      function dialogState() {
+        var open = !$('edrawer').hidden || !$('viewer').hidden;
+        document.body.classList.toggle('dialog-open', open);
+        if (!open && dialogReturn && dialogReturn.isConnected) dialogReturn.focus();
+      }
+      function closeEnq() {
+        $('edrawer').hidden = true;
+        dialogState();
+        eqPoll();
+      }
+
+      /* ---------- routing: inline, times in minutes ---------- */
+      var KINDS = [
+        ['workcentre', 'Work centres'],
+        ['lathe', 'Turning'],
+        ['mill', 'Milling'],
+        ['wire', 'Wire cutting'],
+        ['ht', 'Heat treatment'],
+        ['inspection', 'Inspection'],
+        ['outside', 'Outside processes']
+      ];
+      function machOptions(sel) {
+        var known = {};
+        var html = KINDS.map(function (k) {
+          var ms = M.filter(function (m) {
+            return m.kind === k[0];
+          });
+          ms.forEach(function (m) {
+            known[m.code] = 1;
+          });
+          return ms.length
+            ? '<optgroup label="' +
+                k[1] +
+                '">' +
+                ms
+                  .map(function (m) {
+                    return (
+                      '<option value="' +
+                      esc(m.code) +
+                      '"' +
+                      (m.code === sel ? ' selected' : '') +
+                      '>' +
+                      esc(m.code) +
+                      ' · ' +
+                      esc(m.desc) +
+                      (m.rate || m.kind === 'outside' ? '' : ' (no rate)') +
+                      '</option>'
+                    );
+                  })
+                  .join('') +
+                '</optgroup>'
+            : '';
+        }).join('');
+        var other = M.filter(function (m) {
+          return !known[m.code];
+        });
+        if (other.length)
+          html +=
+            '<optgroup label="Other">' +
+            other
+              .map(function (m) {
+                return (
+                  '<option value="' +
+                  esc(m.code) +
+                  '"' +
+                  (m.code === sel ? ' selected' : '') +
+                  '>' +
+                  esc(m.code) +
+                  ' · ' +
+                  esc(m.desc) +
+                  '</option>'
+                );
+              })
+              .join('') +
+            '</optgroup>';
+        if (sel && !mach(sel))
+          html =
+            '<option value="' +
+            esc(sel) +
+            '" selected>' +
+            esc(sel) +
+            ' (not in the machine list)</option>' +
+            html;
+        return html;
+      }
+      /* a routing number box: the value shown is what is stored (set-up shown in minutes, kept in hours for the floor) */
+      function oin(j, k, v, title) {
+        return (
+          '<input type="text" inputmode="decimal" autocomplete="off" class="num" data-o="' +
+          j +
+          '" data-k="' +
+          k +
+          '" data-num="' +
+          (k === 'setupMin' || k === 'runMin' ? 'minutes' : 'number') +
+          '" value="' +
+          esc(nTxt(v)) +
+          '" aria-label="' +
+          esc(title) +
+          '" title="' +
+          esc(title) +
+          '"' +
+          dis() +
+          '>'
+        );
+      }
+      function opRow(o, j) {
+        var cells;
+        if (o.kind === 'outside')
+          cells =
+            '<td colspan="2"><div class="mini">' +
+            oin(j, 'cost', o.cost, 'Outside cost (R)') +
+            '<select class="unit" data-o="' +
+            j +
+            '" data-k="per" aria-label="Cost basis"' +
+            dis() +
+            '><option value="part"' +
+            (o.per !== 'batch' ? ' selected' : '') +
+            '>R per part</option><option value="batch"' +
+            (o.per === 'batch' ? ' selected' : '') +
+            '>R per batch</option></select></div></td><td><input data-o="' +
+            j +
+            '" data-k="supplier" value="' +
+            esc(o.supplier) +
+            '" aria-label="Supplier" placeholder="supplier"' +
+            dis() +
+            '></td>';
+        else if (o.kind === 'ht')
+          cells =
+            '<td colspan="2"><select data-o="' +
+            j +
+            '" data-k="htId" aria-label="Procedure"' +
+            dis() +
+            '><option value="">Choose procedure…</option>' +
+            HTC.map(function (h) {
+              return (
+                '<option value="' +
+                esc(h.id) +
+                '"' +
+                (h.id === o.htId ? ' selected' : '') +
+                '>' +
+                esc(h.label || h.id) +
+                '</option>'
+              );
+            }).join('') +
+            '</select><div class="noset">cycle ' +
+            CALC.htCycle(o).toFixed(2) +
+            ' h per furnace load</div></td><td><div class="mini">' +
+            oin(j, 'loadQty', o.loadQty, 'Parts per furnace load') +
+            '<span class="noset">parts / load</span></div><div class="mini" style="margin-top:4px">' +
+            oin(j, 'rate', o.rate, 'Furnace rate R/h') +
+            '<span class="noset">R/h</span></div></td>';
+        else
+          cells =
+            '<td>' +
+            (CALC.noSetup(o)
+              ? '<span class="noset">no set-up</span>'
+              : oin(j, 'setupMin', CALC.setupMin(o), 'Set-up minutes (once per batch)')) +
+            '</td><td>' +
+            oin(j, 'runMin', o.runMin, 'Run minutes per part') +
+            '</td><td><details><summary>' +
+            (num(o.rate) ? R(num(o.rate)) + '/h' : '<span class="warn">No rate</span>') +
+            '</summary><label class="f"><span>Set-up R/h</span>' +
+            (CALC.noSetup(o)
+              ? '<span>Not applicable</span>'
+              : oin(j, 'setupRate', o.setupRate, 'Set-up rate R/h')) +
+            '</label><label class="f"><span>Run R/h</span>' +
+            oin(j, 'rate', o.rate, 'Run rate R/h') +
+            '</label></details></td>';
+        return (
+          '<tr' +
+          (o.kind ? ' class="extra"' : '') +
+          '><td style="font-family:var(--mono)">OP' +
+          (j + 1) * 10 +
+          '</td><td><select data-o="' +
+          j +
+          '" data-k="mc" aria-label="Machine"' +
+          dis() +
+          '>' +
+          machOptions(o.mc) +
+          '</select></td><td><input data-o="' +
+          j +
+          '" data-k="name" value="' +
+          esc(o.name) +
+          '" aria-label="Operation name"' +
+          dis() +
+          '></td>' +
+          cells +
+          '<td>' +
+          (EDIT
+            ? '<div class="mini"><button class="btn small" type="button" data-oa="up" data-o="' +
+              j +
+              '" aria-label="Move up">&uarr;</button><button class="btn small" type="button" data-oa="down" data-o="' +
+              j +
+              '" aria-label="Move down">&darr;</button><button class="btn small" type="button" data-oa="del" data-o="' +
+              j +
+              '" aria-label="Remove step">&#10005;</button></div>'
+            : '') +
+          '</td></tr>'
+        );
+      }
+      function renderRouting() {
+        var el = $('routesec');
+        if (!el) return;
+        el.innerHTML =
+          '<div class="head"><h2>Routing</h2><span class="note">steps run in order and renumber themselves · times in minutes</span></div>' +
+          '<div class="tablewrap"><table class="ops"><thead><tr><th>Op</th><th style="min-width:220px">Machine / work centre</th><th style="min-width:160px">Operation</th><th>Set-up (min)</th><th>Run (min / part)</th><th>Rates / supplier</th><th></th></tr></thead><tbody>' +
+          (P.ops.map(opRow).join('') ||
+            '<tr><td colspan="7" class="note">No steps yet: add the first one below.</td></tr>') +
+          '</tbody></table></div>' +
+          (EDIT
+            ? '<label class="f" style="max-width:440px"><span>Add a step</span><select id="addOp"><option value="">Choose a machine or process…</option>' +
+              machOptions('') +
+              '</select></label>'
+            : '') +
+          '<p class="explain">Type times as 12, 2.5, 2,5, 1/2 or 1 1/2 minutes; 1h30 and 90s work too. Programming, material, heat treatment and outside work carry no set-up.</p>' +
+          '<div class="markup"><label class="f" style="grid-auto-flow:column;align-items:center;gap:8px"><span>Routing markup %</span>' +
+          inp('parts.0.routingMarkupPct', P.routingMarkupPct, 'number', 'e.g. 25') +
+          '</label><span class="note" id="rmnote"></span></div>' +
+          '<div class="head" style="margin-top:4px"><h3>Routing cost per part at different batch sizes</h3><span class="spacer"></span>' +
+          (EDIT
+            ? '<button class="btn link" type="button" data-act="dqreset">Back to 1, 5, 10, 20, 50, 100</button>'
+            : '') +
+          '</div><div class="tablewrap"><table class="dq"><thead><tr><th>Batch qty</th><th class="n">Set-up / part</th><th class="n">Run / part</th><th class="n">Heat treat / part</th><th class="n">Outside / part</th><th class="n">Routing cost / part</th><th class="n">With markup / part</th><th class="n">Batch routing total</th></tr></thead><tbody id="dqbody">' +
+          P.demoQtys
+            .map(function (q, k) {
+              return (
+                '<tr><td><input type="text" inputmode="numeric" autocomplete="off" class="num" data-dq="' +
+                k +
+                '" value="' +
+                q +
+                '" aria-label="Batch quantity ' +
+                (k + 1) +
+                '"' +
+                dis() +
+                '></td><td class="n" data-c="setup"></td><td class="n" data-c="run"></td><td class="n" data-c="ht"></td><td class="n" data-c="out"></td><td class="n" data-c="cost"></td><td class="n" data-c="sell"></td><td class="n" data-c="tot"></td></tr>'
+              );
+            })
+            .join('') +
+          '</tbody></table></div>' +
+          '<p class="explain"><b>How the price per part changes with the batch:</b> set-up is paid once per batch, so it is shared by every part in it (set-up minutes &times; set-up rate &divide; 60 &divide; batch qty). Run time is paid for every part (run minutes &times; run rate &divide; 60). Heat treatment is charged per furnace load (loads the batch needs &times; cycle + handling hours &times; furnace rate &divide; batch qty), and outside work per part, or per batch &divide; batch qty. The routing markup is then added on top. These batch sizes only show the effect: type any number (e.g. 34) to see it. <b>The quantities at the top of the page are what the part is priced and quoted at.</b></p>';
+      }
+      function refreshRouting() {
+        var body = $('dqbody');
+        if (!body) return;
+        var mk = num(P.routingMarkupPct);
+        [].forEach.call(body.querySelectorAll('tr'), function (tr, k) {
+          var q = P.demoQtys[k] || 1,
+            c = CALC.routeCost(P, q),
+            put = function (n, t) {
+              var td = tr.querySelector('[data-c="' + n + '"]');
+              if (td) td.textContent = t;
+            };
+          put('setup', R(c.setup));
+          put('run', R(c.run));
+          put('ht', R(c.ht));
+          put('out', R(c.out));
+          put('cost', R(c.cost));
+          put('sell', R(c.cost * (1 + mk / 100)));
+          put('tot', R(c.cost * (1 + mk / 100) * q));
+        });
+        var r1 = CALC.routeCost(P, 1);
+        if ($('rmnote'))
+          $('rmnote').textContent =
+            'Per part: ' +
+            fmt3(r1.setupMin) +
+            ' min set-up per batch, ' +
+            fmt3(r1.runMin) +
+            ' min run' +
+            (P.routingMarkupPct === '' || P.routingMarkupPct == null ? ' · enter the routing markup' : '');
+      }
+
+      /* ---------- bought-in, at cost ---------- */
+      function renderBoughtIn() {
+        var el = $('bisec');
+        if (!el) return;
+        var c = P.mat.ccy || 'ZAR';
+        el.innerHTML =
+          '<div class="head"><h2>Bought-in</h2><span class="note">coatings, tools, jigs and extras: charged at cost, no markup</span></div><div class="fields">' +
+          fld('Coatings per part (' + esc(c) + ')', 'parts.0.coat', P.coat, 'number') +
+          fld('Tools, jigs and extras (' + esc(c) + ')', 'parts.0.extras', P.extras, 'number') +
+          '<label class="f"><span>Extras charged</span><select data-k="parts.0.extrasPer"' +
+          dis() +
+          '><option value="part">Per part</option><option value="batch"' +
+          (P.extrasPer === 'batch' ? ' selected' : '') +
+          '>Once per batch</option></select></label></div><p class="note" style="margin:0">Enter a finish once: here, or as an outside step in the routing. Bought-in costs use the material currency' +
+          (c !== 'ZAR' ? ' (' + esc(c) + ", converted at today's rate)" : '') +
+          '.</p>';
+      }
+
+      /* ---------- full cost breakdown (bottom) ---------- */
+      function renderCost() {
+        var el = $('costsec');
+        if (!el) return;
+        el.innerHTML =
+          '<div class="head"><h2>Cost breakdown</h2><span class="note">per part, at the quantities at the top · ZAR, excl. VAT</span></div>' +
+          '<div class="markup"><label class="f" style="grid-auto-flow:column;align-items:center;gap:8px"><span>Material markup %</span>' +
+          inp('parts.0.material.markupPct', P.material.markupPct, 'number', 'e.g. 20') +
+          '</label><label class="f" style="grid-auto-flow:column;align-items:center;gap:8px"><span>Routing markup %</span>' +
+          inp('parts.0.routingMarkupPct', P.routingMarkupPct, 'number', 'e.g. 25') +
+          '</label><span class="note">These are the same markups as in Material and Routing above: change them here or there.</span></div>' +
+          '<div class="tablewrap"><table><thead><tr><th class="n">Qty</th><th class="n">Material / part</th><th class="n">Routing / part</th><th class="n">Bought-in / part</th><th class="n">Cost / part</th><th class="n">Price / part</th><th class="n">Total</th><th class="n">Margin</th></tr></thead><tbody id="cbody"></tbody></table></div>' +
+          '<p class="explain" id="cexplain"></p><p class="note needs" id="cneeds" style="margin:0"></p>';
+      }
+      function refreshCost() {
+        var body = $('cbody');
+        if (!body) return;
+        var qs = P.qtys.length ? P.qtys : [];
+        body.innerHTML = qs.length
+          ? qs
+              .map(function (q) {
+                var c = CALC.price(P, q);
+                return (
+                  '<tr><td class="n">' +
+                  q +
+                  '</td><td class="n">' +
+                  R(c.material.cost) +
+                  (c.material.markupPct
+                    ? '<div class="note">sells ' + R(c.material.selling) + '</div>'
+                    : '') +
+                  '</td><td class="n">' +
+                  R(c.routing.cost) +
+                  (c.routing.markupPct ? '<div class="note">sells ' + R(c.routing.selling) + '</div>' : '') +
+                  '</td><td class="n">' +
+                  R(c.boughtIn.cost) +
+                  '</td><td class="n">' +
+                  R(c.cost) +
+                  '</td><td class="n"><b>' +
+                  R(c.price) +
+                  '</b></td><td class="n">' +
+                  R(c.total) +
+                  '</td><td class="n">' +
+                  pct(c.marginPct) +
+                  '<div class="note">' +
+                  R(c.profit * q) +
+                  '</div></td></tr>'
+                );
+              })
+              .join('')
+          : '<tr><td colspan="8" class="note">Enter the quantity at the top of the page.</td></tr>';
+        var mk = CALC.markups(P);
+        $('cexplain').innerHTML =
+          'Cost = material + routing + bought-in. Price = material &times; (1 + ' +
+          pct(mk.material) +
+          ') + routing &times; (1 + ' +
+          pct(mk.routing) +
+          ') + bought-in at cost. Margin = (price &minus; cost) &divide; price; the figure under it is the profit on the whole batch. A quote uses this price as it is (it only converts currency and rounds).';
+        var nd = needs();
+        $('cneeds').textContent = nd.length
+          ? 'Still needed before this part can be priced: ' + nd.join(' · ') + '.'
+          : '';
+      }
+      function refresh() {
+        if (!P) return;
+        if (isStock(P)) refreshStock();
+        else {
+          var o = CALC.material(P);
+          if ($('msum')) $('msum').innerHTML = manualSum();
+          if ($('mi')) $('mi').textContent = (o.incl || 0).toFixed(2);
+          if ($('mm')) $('mm').textContent = (o.per1m || 0).toFixed(2);
+        }
+        refreshRouting();
+        refreshCost();
+        var nd = needs();
+        $('topneeds').textContent = nd.length ? 'Needs: ' + nd.join(' · ') : '';
+        $('topneeds').className = 'note ' + (nd.length ? 'needs' : 'good');
+        if (!nd.length && P.qtys.length) {
+          var c = CALC.price(P, P.qtys[0]);
+          $('topneeds').textContent = R(c.price) + ' per part at ' + P.qtys[0];
+        }
+      }
+
+      /* ---------- save ---------- */
+      function partBody() {
+        var b = JSON.parse(JSON.stringify(P));
+        delete b.computed;
+        return b;
+      }
+      function save() {
+        if (saving) return saving;
+        if (!EDIT) return Promise.resolve();
+        if (!String(P.pn || '').trim()) {
+          toast('Give the part number first.');
+          if ($('fpn')) $('fpn').focus();
+          return Promise.reject(new Error('Give the part number first.'));
+        }
+        var ver = editVersion;
+        $('saveError').hidden = true;
+        $('dirty').textContent = 'Saving…';
+        $('bSave').disabled = true;
+        saving = api('/api/partlib/save', { part: partBody(), base: P.id ? P.v : null })
+          .then(function (d) {
+            if (!d || !d.ok) {
+              var e = new Error((d && d.err) || 'Could not save the part.');
+              e.d = d;
+              throw e;
+            }
+            var mine = editVersion === ver;
+            if (mine) {
+              /* take the server's copy: its numbers are the stored ones, its prices the checked ones */
+              P = d.part;
+              Q.parts[0] = P;
+            } else {
+              P.id = d.id;
+              P.v = d.v;
+              P.uid = d.part.uid;
+              P.saved = d.part.saved;
+              P.computed = d.part.computed;
+            }
+            Q.id = P.id;
+            dirty(!mine);
+            if (location.search.indexOf('id=' + d.id) < 0)
+              history.replaceState(null, '', '/part-edit?id=' + encodeURIComponent(d.id));
+            $('pid').textContent = P.id + ' · v' + P.v;
+            if (mine) {
+              var ae = document.activeElement,
+                k = ae && ae.getAttribute && ae.getAttribute('data-k');
+              if (!(k && ae.closest('#main'))) render();
+              else refresh();
+            }
+            toast('Saved ' + d.id);
+          })
+          .catch(function (e) {
+            var d = e.d || {};
+            $('saveError').hidden = false;
+            $('saveError').innerHTML =
+              esc(e.message || 'Save failed. Check the connection and try again.') +
+              (d.code === 'DUPLICATE' && d.id
+                ? ' <a href="/part-edit?id=' + encodeURIComponent(d.id) + '">Open ' + esc(d.id) + '</a>'
+                : '');
+            $('dirty').textContent = 'Not saved';
+            $('dirty').className = 'note bad';
+            throw e;
+          });
+        saving = saving.then(
+          function (r) {
+            saving = null;
+            $('bSave').disabled = false;
+            return r;
+          },
+          function (e) {
+            saving = null;
+            $('bSave').disabled = false;
+            throw e;
+          }
+        );
+        return saving;
+      }
+
+      /* ---------- typing ---------- */
+      /* read a number box: invalid text is marked and leaves the part unchanged */
+      function readNum(t) {
+        var kind = t.getAttribute('data-num'),
+          p = kind === 'minutes' ? PC.parseMinutes(t.value) : PC.parseNum(t.value);
+        t.classList.toggle('invalid', !p.ok);
+        t.title = p.ok ? '' : 'Not a number: type e.g. 2.5, 2,5, 1/2 or 1 1/2';
+        return p;
+      }
+      /* the same field shown twice (markups in their section and in the breakdown): keep the other box in step */
+      function syncSame(k, el) {
+        [].forEach.call(document.querySelectorAll('[data-k="' + k + '"]'), function (x) {
+          if (x !== el) x.value = el.value;
+        });
+      }
+      document.addEventListener('input', function (e) {
+        var t = e.target,
+          k = t.getAttribute && t.getAttribute('data-k');
+        if (t.hasAttribute && t.hasAttribute('data-dq')) {
+          if (!EDITC) return;
+          var n = Math.round(PC.parseNum(t.value).value);
+          t.classList.toggle('invalid', !(n > 0));
+          if (n > 0) {
+            P.demoQtys[+t.getAttribute('data-dq')] = n;
+            dirty(true);
+            refreshRouting();
+          }
+          return;
+        }
+        if (!k || !EDITC || !t.closest('#main, #edrawer')) return;
+        dirty(true);
+        if (t.hasAttribute('data-o')) {
+          var o = P.ops[+t.getAttribute('data-o')];
+          if (t.hasAttribute('data-num')) {
+            var pn = readNum(t);
+            if (!pn.ok) return;
+            if (k === 'setupMin') o.setupH = PC.store(pn.value / 60);
+            else o[k] = PC.store(pn.value);
+          } else o[k] = t.value;
+          return refresh();
+        }
+        var v;
+        if (t.hasAttribute('data-num')) {
+          var p = readNum(t);
+          if (!p.ok) return;
+          v = p.empty ? '' : PC.store(p.value);
+          syncSame(k, t);
+        } else if (t.type === 'checkbox') v = !!t.checked;
+        else if (k === 'parts.0.qtys') v = PC.qtyList(t.value);
+        else v = t.value;
+        var sk = /^parts\.0\.material\.(.+)$/.exec(k);
+        if (sk && sk[1] === 'zeroConfirmed') P.material.zeroConfirmed = !!t.checked;
+        else setPath(k, v);
+        if (sk && sk[1] === 'landed.unitCost') {
+          var m0 = P.material,
+            rc = m0.recorded && m0.recorded.unitCost,
+            same =
+              rc != null &&
+              v !== '' &&
+              Number(v) === Number(rc) &&
+              (m0.landed.currency || 'ZAR') === (m0.recorded.currency || 'ZAR') &&
+              m0.landed.basis === m0.recorded.basis,
+            was = m0.landed.source;
+          m0.landed.source = v === '' ? '' : same ? 'STOCK_RECORDED' : 'MANUAL_OVERRIDE';
+          if (was === 'BRADLEY_REPLY') eqDrop(m0.landed);
+          if (m0.landed.source !== was) {
+            var pos = t.selectionStart;
+            renderSelected();
+            var el2 = document.querySelector('#ssel [data-k="' + k + '"]');
+            if (el2) {
+              el2.focus();
+              try {
+                el2.setSelectionRange(pos, pos);
+              } catch (x) {}
+            }
+          }
+        }
+        if (sk && sk[1] === 'landed.basis' && P.material.landed.source === 'BRADLEY_REPLY') {
+          P.material.landed.source = 'MANUAL_OVERRIDE';
+          eqDrop(P.material.landed);
+        }
+        if (sk && (sk[1] === 'landed.basis' || sk[1] === 'required.unit')) renderSelected();
+        if (k === 'parts.0.mat.ccy') {
+          renderParts();
+          renderBoughtIn();
+        }
+        if (k === 'parts.0.pn') document.title = (P.pn ? P.pn + ' · ' : '') + 'Part';
+        refresh();
+      });
+      /* tidy a number box when leaving it: "1 1/2" reads back as 1.5, "1h30" as 90 */
+      document.addEventListener(
+        'blur',
+        function (e) {
+          var t = e.target;
+          if (!t || !t.hasAttribute || !t.hasAttribute('data-num') || t.classList.contains('invalid')) return;
+          var kind = t.getAttribute('data-num'),
+            p = kind === 'minutes' ? PC.parseMinutes(t.value) : PC.parseNum(t.value);
+          if (p.ok && !p.empty) t.value = nTxt(p.value);
+        },
+        true
+      );
+      document.addEventListener('change', function (e) {
+        var t = e.target,
+          k = t.getAttribute && t.getAttribute('data-k');
+        if (t.id === 'files') {
+          addDrawing(t.files && t.files[0]);
+          t.value = '';
+          return;
+        }
+        if (!EDITC) return;
+        if (t.hasAttribute('data-o') && (k === 'mc' || k === 'htId' || k === 'per')) {
+          var o = P.ops[+t.getAttribute('data-o')];
+          if (k === 'mc') {
+            var f = opFor(t.value);
+            o.mc = t.value;
+            o.name = f.name;
+            o.kind = f.kind;
+            o.rate = f.rate;
+            o.setupRate = f.setupRate;
+            o.supplier = f.supplier;
+          } else o[k] = t.value;
+          dirty(true);
+          renderRouting();
+          return refresh();
+        }
+        if (t.id === 'addOp' && t.value) {
+          var ins = P.ops.length;
+          for (var j = P.ops.length - 1; j >= 0; j--)
+            if (BEND.indexOf(P.ops[j].mc) >= 0 || /^(CMM|CM1|Polis)/.test(P.ops[j].mc)) ins = j;
+          P.ops.splice(ins, 0, opFor(t.value));
+          dirty(true);
+          renderRouting();
+          refresh();
+          var sel = document.querySelector(
+            '[data-o="' + ins + '"][data-k="' + (CALC.noSetup(P.ops[ins]) ? 'runMin' : 'setupMin') + '"]'
+          );
+          if (sel) sel.focus();
+          return;
+        }
+        if (k === 'parts.0.qtys' || k === 'parts.0.extrasPer') refresh();
+      });
+      document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('button, #drop');
+        if (!b) return;
+        var act = b.getAttribute('data-act'),
+          oa = b.getAttribute('data-oa');
+        if (b.id === 'drop' || act === 'drawing') return $('files').click();
+        if (b.id === 'bSave') return save().catch(function () {});
+        if (act === 'quote') {
+          var go =
+            DIRTY || !P.id
+              ? EDIT
+                ? save()
+                : Promise.reject(new Error('Save the part first.'))
+              : Promise.resolve();
+          return go.then(
+            function () {
+              if (!DIRTY && P.id) location.href = '/quote-new?part=' + encodeURIComponent(P.id);
+            },
+            function () {}
+          );
+        }
+        if (act === 'viewer') return openViewer();
+        if (act === 'vclose') return closeViewer();
+        if (act === 'vshow') {
+          V.show = b.getAttribute('data-v');
+          return renderViewer(true);
+        }
+        if (act === 'balloon') return autoBalloon();
+        if (act === 'crit') {
+          var it = V.items[+b.getAttribute('data-i')];
+          it.crit = !it.crit;
+          V.dirty = true;
+          return renderSide();
+        }
+        if (act === 'critsave') {
+          b.disabled = true;
+          return api('/api/partlib/crit?id=' + encodeURIComponent(P.id), {
+            items: V.items,
+            by: 'Part page'
+          }).then(function (d) {
+            if (!d || !d.ok) {
+              b.disabled = false;
+              return toast((d && d.err) || 'Not saved.');
+            }
+            V.dirty = false;
+            toast('Critical dimensions saved: ' + d.crit + ' of ' + d.count + '.');
+            renderSide();
+          });
+        }
+        if (act === 'dqreset') {
+          P.demoQtys = PC.DEMO_QTYS.slice();
+          dirty(true);
+          renderRouting();
+          return refresh();
+        }
+        /* stock views and the price request text work read-only too */
+        if (act === 'stab') {
+          SS.view = b.getAttribute('data-v');
+          return renderStockTable();
+        }
+        if (act === 'sexp') {
+          var kk = b.getAttribute('data-key');
+          SS.open[kk] = !SS.open[kk];
+          return renderStockTable();
+        }
+        if (act === 'srefresh') return refreshPiece();
+        if (act === 'sfold') {
+          SS.find = !SS.find;
+          foldSearch();
+          if (SS.find && $('smid')) $('smid').focus();
+          return;
+        }
+        if (act === 'enq') {
+          EQ.part = 0;
+          $('ebox').innerHTML = enqHtml();
+          dialogReturn = document.activeElement;
+          $('edrawer').hidden = false;
+          dialogState();
+          renderEqConn();
+          renderEqList();
+          eqBusy();
+          eqApi('/api/quote-stock/connection').then(function (d) {
+            if (!d || !d.ok) return;
+            EQ.conf = { configured: !!d.configured, gate: !!d.gate };
+            EQ.user = d.user || null;
+            renderEqConn();
+            renderEqList();
+            eqBusy();
+          });
+          eqLoad().then(eqPoll);
+          return $('eqMsg').focus();
+        }
+        if (act === 'eqin') return eqIn();
+        if (act === 'eqout') return eqOut();
+        if (act === 'eqsend') return eqSend();
+        if (act === 'eqretry') return eqRetry(b.getAttribute('data-q'));
+        if (act === 'eqrefresh') return eqLoad().then(eqPoll);
+        if (act === 'equse') return EDITC ? eqUse(b) : toast('Prices are used at the Quote station.');
+        if (act === 'enqclose') return closeEnq();
+        if (act === 'enqcopy') {
+          var txt =
+            'Price enquiry' +
+            ($('eqMid').value.trim() ? '\nMID: ' + $('eqMid').value.trim() : '') +
+            '\nMaterial: ' +
+            $('eqDesc').value.trim() +
+            '\nPrice per: ' +
+            $('eqBasis').value.replace('PER_', '').toLowerCase() +
+            '\nReference: ' +
+            $('eqRef').value.trim() +
+            '\n\n' +
+            $('eqMsg').value.trim();
+          var done = function () {
+            toast('Request copied: paste it into Stock-System → Price enquiries.');
+          };
+          if (navigator.clipboard && navigator.clipboard.writeText)
+            return navigator.clipboard.writeText(txt).then(done, function () {
+              $('eqMsg').select();
+              toast('Copying was blocked: the question is selected, press Ctrl+C.');
+            });
+          $('eqMsg').select();
+          return toast('Press Ctrl+C to copy the selected question.');
+        }
+        if (!EDITC) return;
+        if (act === 'mmode') {
+          var to = b.getAttribute('data-mode');
+          if (!P.material || P.material.v !== 1 || !P.material.landed) {
+            var mk0 = P.material && P.material.markupPct;
+            P.material = newMaterial(to);
+            if (mk0 != null) P.material.markupPct = mk0;
+          } else P.material.mode = to;
+          if (to === 'stock') resetStockView();
+          dirty(true);
+          return renderParts();
+        }
+        if (act === 'sfind') {
+          var mid = ($('smid').value || '').trim();
+          if (!mid)
+            return ($('sstat').textContent =
+              'Type the MID first (as written on the stock, leading zeros included).');
+          return stockSearch({
+            mid: mid,
+            availability: 'ACTIVE',
+            categoryScope: $('sfc').value,
+            sourceScope: $('sfs').value,
+            limit: 50
+          });
+        }
+        if (act === 'ssearch') {
+          var sq = ($('sq').value || '').trim();
+          if (!sq) return ($('sstat').textContent = 'Type part of the description or size first.');
+          return stockSearch({
+            search: sq,
+            availability: 'ACTIVE',
+            categoryScope: $('sfc').value,
+            sourceScope: $('sfs').value,
+            limit: 50
+          });
+        }
+        if (act === 'smore') return stockSearch(SS.params, true);
+        if (act === 'sclear') {
+          SS.seq++;
+          SS.params = null;
+          SS.items = [];
+          SS.view = 'all';
+          SS.status = '';
+          $('smid').value = '';
+          $('sq').value = '';
+          $('sstat').textContent = '';
+          return renderStockTable();
+        }
+        if (act === 'suse') return usePiece(b.getAttribute('data-id'));
+        if (act === 'sremove') {
+          var m1 = P.material;
+          m1.piece = null;
+          m1.recorded = null;
+          m1.landed = {
+            unitCost: '',
+            currency: 'ZAR',
+            basis: m1.landed.basis || 'MM',
+            source: '',
+            reason: ''
+          };
+          m1.zeroConfirmed = false;
+          delete CUR[P.uid];
+          dirty(true);
+          foldSearch();
+          renderSelected();
+          return refresh();
+        }
+        if (act === 'sreset' || act === 'scur') {
+          if (act === 'scur' && CUR[P.uid] && CUR[P.uid].piece) {
+            var keepLanded =
+                P.material.landed.source === 'MANUAL_OVERRIDE' || P.material.landed.source === 'BRADLEY_REPLY'
+                  ? P.material.landed
+                  : null,
+              keepReq = P.material.required;
+            applyPiece(P, CUR[P.uid].piece, CUR[P.uid].at);
+            P.material.required = keepReq;
+            if (keepLanded) P.material.landed = keepLanded;
+          } else if (P.material.recorded) {
+            var xr = P.material.recorded;
+            P.material.landed = {
+              unitCost: xr.unitCost == null ? '' : xr.unitCost,
+              currency: xr.currency || 'ZAR',
+              basis: xr.basis || 'MM',
+              source: xr.unitCost == null ? '' : 'STOCK_RECORDED',
+              reason: ''
+            };
+          }
+          dirty(true);
+          renderSelected();
+          return refresh();
+        }
+        if (oa) {
+          var L = P.ops,
+            j = +b.getAttribute('data-o');
+          if (oa === 'del') L.splice(j, 1);
+          if (oa === 'up' && j > 0) L.splice(j - 1, 0, L.splice(j, 1)[0]);
+          if (oa === 'down' && j < L.length - 1) L.splice(j + 1, 0, L.splice(j, 1)[0]);
+          dirty(true);
+          renderRouting();
+          return refresh();
+        }
+      });
+      /* a PDF dropped anywhere on the drawing section (or the drop zone) is the drawing; elsewhere it is ignored */
+      ['dragover', 'dragleave', 'drop'].forEach(function (ev) {
+        document.addEventListener(ev, function (e) {
+          var zone = e.target.closest && e.target.closest('#dwgsec');
+          if (ev === 'dragover') {
+            e.preventDefault();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = zone && EDIT ? 'copy' : 'none';
+            if ($('drop')) $('drop').classList.toggle('over', !!zone);
+          } else if (ev === 'dragleave') {
+            if ($('drop')) $('drop').classList.remove('over');
+          } else {
+            e.preventDefault();
+            if ($('drop')) $('drop').classList.remove('over');
+            if (zone && EDIT && e.dataTransfer && e.dataTransfer.files.length)
+              addDrawing(e.dataTransfer.files[0]);
+          }
+        });
+      });
+      $('edrawer').addEventListener('click', function (e) {
+        if (e.target === this) closeEnq();
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          if (!$('edrawer').hidden) return closeEnq();
+          if (!$('viewer').hidden) return closeViewer();
+        }
+        if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+          e.preventDefault();
+          return save().catch(function () {});
+        }
+        if (e.key === 'Enter' && e.target && e.target.id === 'drop') $('files').click();
+        if (e.key === 'Enter' && e.target && /^eq(User|Gate|Pass)$/.test(e.target.id)) {
+          e.preventDefault();
+          return eqIn();
+        }
+        if (e.key === 'Enter' && e.target && (e.target.id === 'smid' || e.target.id === 'sq')) {
+          e.preventDefault();
+          var go = document.querySelector(
+            '[data-act="' + (e.target.id === 'smid' ? 'sfind' : 'ssearch') + '"]'
+          );
+          if (go) go.click();
+        }
+      });
+      document.addEventListener('visibilitychange', function () {
+        var t = document.visibilityState === 'visible' && EQ.user && !EQ.busy ? eqTarget() : -1;
+        if (t >= 0) eqLoad().then(eqPoll);
+      });
+      window.addEventListener('beforeunload', function (e) {
+        if ((DIRTY && EDIT) || V.run || V.dirty) {
+          e.preventDefault();
+          e.returnValue = '';
+        }
+      });
+
+      /* ---------- start ---------- */
+      Promise.all([
+        api('/api/quote-role'),
+        api('/api/quote-init'),
+        api('/api/quote-stock/status').catch(function () {
+          return {};
+        }),
+        api('/api/quote-stock/connection').catch(function () {
+          return {};
+        })
+      ])
+        .then(function (a) {
+          var role = a[0] || {},
+            init = a[1] || {};
+          if (!init.ok) throw new Error('This station cannot open the part library.');
+          EDIT = EDITC = !!role.edit;
+          M = init.machines || [];
+          HTC = init.ht || [];
+          FXR = (init.rates && init.rates.rates) || {};
+          CALC = PC.make({ machines: M, ht: HTC, fx: FXR });
+          STOCKON = !!(a[2] && a[2].configured);
+          EQ.conf = { configured: !!(a[3] && a[3].configured), gate: !!(a[3] && a[3].gate) };
+          EQ.user = (a[3] && a[3].user) || null;
+          var id = (/[?&]id=([^&]+)/.exec(location.search) || [])[1];
+          if (id)
+            return api('/api/partlib/get?id=' + encodeURIComponent(decodeURIComponent(id))).then(
+              function (d) {
+                if (!d || !d.ok) throw new Error((d && d.err) || 'That part was not found.');
+                P = d.part;
+                EDIT = EDITC = !!d.edit;
+              }
+            );
+          if (!EDIT) throw new Error('Parts are made at the Quote station.');
+          P = blankPart();
+        })
+        .then(function () {
+          if (!P.demoQtys || !P.demoQtys.length) P.demoQtys = PC.DEMO_QTYS.slice();
+          Q = { id: P.id || '', status: 'draft', ccy: 'ZAR', fxRate: 0, parts: [P] };
+          render();
+          dirty(false);
+          if (!P.id && $('fpn')) $('fpn').focus();
+          if (P.id && isStock(P)) refreshPiece();
+        })
+        .catch(function (e) {
+          $('main').innerHTML =
+            '<section class="panel"><p class="bad" style="margin:0">' +
+            esc(e.message) +
+            '</p><p style="margin:0"><a class="btn" href="/part-library">Back to the part library</a></p></section>';
+        });
+    </script>
+  </body>
+</html>

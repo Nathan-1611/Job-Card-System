@@ -46,6 +46,22 @@
       "target": "pc",
       "why": "One-page quote builder (Quote station; Management/Admin view)."
     },
+    "quote-new.html": {
+      "target": "pc",
+      "why": "Customer quote from part-library parts (Quote station; Management/Admin view)."
+    },
+    "part-library.html": {
+      "target": "pc",
+      "why": "Part library list (Quote station; Management/Admin view)."
+    },
+    "part-edit.html": {
+      "target": "pc",
+      "why": "Part page: drawing, ballooning, material, routing, cost breakdown (Quote station)."
+    },
+    "partcalc.js": {
+      "target": "pc",
+      "why": "Part pricing shared by the Part page, the quote page and the server."
+    },
     "schedule.html": {
       "target": "pc",
       "why": "Scheduler: Management/Supervisor, badge sign-off on a USB reader."
