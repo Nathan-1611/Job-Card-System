@@ -98,6 +98,26 @@
     });
     return out;
   }
+  function quantities(v) {
+    var tokens = Array.isArray(v)
+      ? v
+      : String(v == null ? '' : v)
+          .split(/[,;\s]+/)
+          .filter(Boolean);
+    if (
+      tokens.length > 12 ||
+      tokens.some(function (n) {
+        return !/^\d+$/.test(String(n)) || Number(n) < 1 || Number(n) > 100000;
+      })
+    )
+      return null;
+    var values = tokens.map(Number);
+    return values.some(function (n, i) {
+      return values.indexOf(n) !== i;
+    })
+      ? null
+      : values;
+  }
   var DEMO_QTYS = [1, 5, 10, 20, 50, 100],
     UNIT_BASE = { MM: 'MM', M: 'MM', G: 'G', KG: 'G' },
     UNIT_X = { MM: 1, M: 1000, G: 1, KG: 1000 },
@@ -280,7 +300,45 @@
             NO_MATERIAL: 'material'
           }[mat.err] || 'material'
         );
+      (p.ops || []).forEach(function (o) {
+        if (
+          [o.setupH, o.runMin, o.rate, o.setupRate, o.cost, o.handling, o.holdH].some(function (v) {
+            return num(v) < 0;
+          })
+        )
+          w.push('non-negative operation costs and times');
+        if (o.kind === 'outside' && !(num(o.cost) > 0))
+          w.push('outside price for ' + (o.name || o.mc || 'operation'));
+        if (o.kind === 'ht' && !(htCycle(o) > 0)) w.push('heat treatment cycle');
+        if (o.kind !== 'outside' && (o.kind === 'ht' || num(o.runMin) > 0) && !(num(o.rate) > 0))
+          w.push('hourly rate for ' + (o.mc || 'operation'));
+        if (!noSetup(o) && num(o.setupH) > 0 && !(num(o.setupRate) > 0))
+          w.push('setup rate for ' + (o.mc || 'operation'));
+      });
       var B = p.material || {};
+      if (
+        [p.coat, p.extras, mat.cost].some(function (v) {
+          return num(v) < 0;
+        })
+      )
+        w.push('non-negative material and bought-in costs');
+      if (B.mode === 'stock' && B.piece && B.piece.available === false) w.push('available material');
+      if (
+        B.mode === 'stock' &&
+        B.recorded &&
+        B.recorded.costStatus === 'ZERO' &&
+        !num((B.landed || {}).unitCost) &&
+        !B.zeroConfirmed
+      )
+        w.push('confirm zero material cost');
+      if ((num(p.coat) || num(p.extras)) && !(rateOf((p.mat || {}).ccy) > 0))
+        w.push('exchange rate for bought-in costs');
+      if (
+        [B.markupPct, p.routingMarkupPct].some(function (v) {
+          return num(v) < 0;
+        })
+      )
+        w.push('valid markups');
       if (B.markupPct === '' || B.markupPct == null) w.push('material markup %');
       if (p.routingMarkupPct === '' || p.routingMarkupPct == null) w.push('routing markup %');
       if (
@@ -333,6 +391,277 @@
       summary: summary
     };
   }
+  // Shared preview and server calculation. A line can only use the inputs of its selected version.
+  function quotation(Q, CALC, day) {
+    function forLine(l) {
+      return l.pricingInputs ? make(l.pricingInputs) : CALC;
+    }
+    function today() {
+      return day || new Date(Date.now() + 7200000).toISOString().slice(0, 10);
+    }
+    function addDays(d, k) {
+      var x = new Date(d + 'T12:00:00');
+      x.setDate(x.getDate() + k);
+      return x.toISOString().slice(0, 10);
+    }
+    function workdaysTo(day, from) {
+      if (!day) return 0;
+      var d = new Date((from || today()) + 'T12:00:00'),
+        end = new Date(day + 'T12:00:00'),
+        n = 0;
+      while (d < end) {
+        d.setDate(d.getDate() + 1);
+        if (d.getDay() !== 0 && d.getDay() !== 6) n++;
+      }
+      return n;
+    }
+    function dateTxt(d) {
+      if (!d) return '–';
+      var x = new Date(d + 'T12:00:00');
+      return isNaN(x.getTime())
+        ? d
+        : x.toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    /* ---------- money: library price -> rounding -> quote currency (no margin here) ---------- */
+    function fxOn() {
+      return Q.ccy !== 'ZAR' && num(Q.fxRate) > 0;
+    }
+    function toQuote(zar) {
+      return fxOn() ? zar / (num(Q.fxRate) * (1 - num(Q.fxBuf) / 100)) : zar;
+    }
+    function zarPrice(l, q) {
+      var p = forLine(l).price(l, q).price,
+        st = num(Q.round);
+      if (st > 0) p = Math.ceil(p / st - 1e-9) * st;
+      return p;
+    }
+    function unitPrice(l, q) {
+      return Math.round(toQuote(zarPrice(l, q)) * 100) / 100;
+    }
+    function money(v, ccy) {
+      ccy = ccy || Q.ccy;
+      return (
+        (ccy === 'ZAR' ? 'R ' : ccy + ' ') +
+        num(v).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      );
+    }
+    function lineNeeds(l) {
+      var w = forLine(l)
+        .needs(l)
+        .filter(function (x) {
+          return x !== 'quantity';
+        });
+      if (!l.qtys.length) w.push('quantity');
+      if (!l.dispatch) w.push('dispatch date');
+      if (l.invalidQty) w.push('whole quantities from 1 to 100000');
+      return w;
+    }
+    function quoteNeeds() {
+      var out = [];
+      if (!String(Q.cust || '').trim()) out.push('Enter the client.');
+      if (!Q.parts.length) out.push('Add at least one part.');
+      if (!(Q.fxBuf >= 0 && Q.fxBuf < 100) || !(Q.round >= 0))
+        out.push('Check rounding and the exchange buffer (0 to below 100%).');
+      if (Q.ccy !== 'ZAR' && !(num(Q.fxRate) > 0)) out.push('Enter a positive exchange rate.');
+      Q.parts.forEach(function (l, i) {
+        var n = lineNeeds(l);
+        if (n.length) out.push((l.pn || 'Part ' + (i + 1)) + ': ' + n.join(', '));
+      });
+      return out;
+    }
+
+    /* ---------- a library part becomes a quote line (a copy, with where it came from) ---------- */
+    var SNAP = [
+      'pn',
+      'rev',
+      'name',
+      'finish',
+      'draw',
+      'mat',
+      'coat',
+      'extras',
+      'extrasPer',
+      'routingMarkupPct',
+      'ops',
+      'material',
+      'balloon',
+      'pricingInputs',
+      'uid'
+    ];
+    function lineFrom(part, keep) {
+      var l = {};
+      SNAP.forEach(function (k) {
+        if (part[k] !== undefined) l[k] = JSON.parse(JSON.stringify(part[k]));
+      });
+      l.lib = { id: part.id, v: part.v };
+      l.desc = part.name || '';
+      l.qtys = keep && keep.qtys ? keep.qtys.slice() : (part.qtys || []).slice();
+      l.dispatch = (keep && keep.dispatch) || Q.dispatchAll || '';
+      if (keep && keep.orderQty) l.orderQty = keep.orderQty;
+      if (keep && keep.orderSelected === false) l.orderSelected = false;
+      return l;
+    }
+    /* the record saved to quotes.jsonl: this page's fields plus those the board, issuing and release already read */
+    function toRecord() {
+      var parts = Q.parts.map(function (l) {
+        var o = JSON.parse(JSON.stringify(l)),
+          mat = forLine(l).material(l);
+        o.desc = l.name || l.desc || '';
+        o.qtyAsked = l.qtys.join(', ');
+        o.qtys = l.qtys.slice();
+        o.orderQty =
+          num(l.orderQty) > 0 && l.qtys.indexOf(num(l.orderQty)) >= 0
+            ? num(l.orderQty)
+            : l.qtys.length === 1
+              ? l.qtys[0]
+              : 0;
+        o.showBreaks = l.qtys.length > 1;
+        o.margin = 0;
+        o.round = Q.round;
+        o.pricing = 'part-v2';
+        o.qc = { on: false, dims: 0 };
+        o.factors = [];
+        o.mat = JSON.parse(JSON.stringify(l.mat || {}));
+        if (l.material && l.material.mode === 'stock') {
+          /* older readers (job pack): description and a per-part cost, never an invented per-mm price */
+          var pc = l.material.piece || {};
+          o.mat.mode = 'piece';
+          o.mat.desc = [pc.mid ? 'MID ' + pc.mid : '', pc.description, pc.size].filter(Boolean).join(' · ');
+          o.mat.pieceCost = mat.ok ? Math.round(mat.cost * 1e6) / 1e6 : 0;
+          o.mat.waste = 0;
+        } else {
+          o.mat.mode = 'mm';
+          o.mat.desc = [l.mat && l.mat.name, l.mat && l.mat.matSize].filter(Boolean).join(' ');
+          o.mat.costPerMm = mat.ok ? Math.round(mat.per1mm * mat.rate * 1e6) / 1e6 : 0;
+          o.mat.partLen = num(l.mat && l.mat.mmPerPart);
+          o.mat.allow = 0;
+          o.mat.waste = 0;
+        }
+        return o;
+      });
+      var rec = {};
+      for (var k in Q) if (k !== 'dispatchAll') rec[k] = Q[k];
+      rec.parts = parts;
+      rec.cur = 0;
+      rec.builder = 'one-page';
+      rec.kind = 'library';
+      rec.margin = 0;
+      if (parts[0])
+        [
+          'pn',
+          'rev',
+          'desc',
+          'qtys',
+          'orderQty',
+          'showBreaks',
+          'ops',
+          'mat',
+          'margin',
+          'round',
+          'qc',
+          'draw'
+        ].forEach(function (f) {
+          if (parts[0][f] !== undefined) rec[f] = parts[0][f];
+        });
+      var val = 0,
+        ready = 0;
+      Q.parts.forEach(function (l) {
+        var q = l.qtys[0] || 1;
+        val += zarPrice(l, q) * q;
+        if (!lineNeeds(l).length) ready++;
+      });
+      rec.value = Math.round(val);
+      rec.nParts = parts.length;
+      rec.done = parts.length ? Math.round((ready / parts.length) * 100) : 0;
+      var l0 = Q.parts[0];
+      rec.summary = l0
+        ? (l0.qtys.length ? l0.qtys : [1]).map(function (n) {
+            var p = zarPrice(l0, n);
+            return {
+              n: n,
+              price: Math.round(p * 100) / 100,
+              total: Math.round(p * n),
+              wd: workdaysTo(l0.dispatch)
+            };
+          })
+        : null;
+      rec.readiness = quoteNeeds();
+      rec.customerSnapshot = doc();
+      return rec;
+    }
+    /* what the client sees (frozen into the record when the quote is issued) */
+    function doc() {
+      return {
+        cust: Q.cust,
+        contact: Q.contact,
+        email: Q.email,
+        phone: Q.phone,
+        ref: Q.ref,
+        req: Q.req,
+        notes: Q.notes,
+        ccy: Q.ccy,
+        dispatchTerms: 'We will confirm the proposed dispatch dates when we receive your order.',
+        validDays: Q.validDays,
+        date: (Q.sent || today()).slice(0, 10),
+        parts: Q.parts.map(function (l) {
+          return {
+            uid: l.uid,
+            pn: l.pn,
+            rev: l.rev,
+            desc: l.name || l.desc || '',
+            finish: l.finish || '',
+            dispatch: l.dispatch,
+            prices: l.qtys.map(function (q) {
+              var u = unitPrice(l, q);
+              return { qty: q, unit: u, total: Math.round(u * q * 100) / 100 };
+            })
+          };
+        })
+      };
+    }
+
+    return {
+      today,
+      addDays,
+      dateTxt,
+      fxOn,
+      toQuote,
+      zarPrice,
+      unitPrice,
+      money,
+      lineNeeds,
+      quoteNeeds,
+      lineFrom,
+      toRecord,
+      doc
+    };
+  }
+  function inputs(p, ctx) {
+    var ops = p.ops || [],
+      fx = {},
+      currencies = [(p.mat || {}).ccy, ((p.material || {}).landed || {}).currency];
+    currencies.forEach(function (c) {
+      if (c && c !== 'ZAR' && ctx.fx && ctx.fx[c]) fx[c] = ctx.fx[c];
+    });
+    return {
+      fx: fx,
+      machines: (ctx.machines || [])
+        .filter(function (m) {
+          return ops.some(function (o) {
+            return o.mc === m.code;
+          });
+        })
+        .map(function (m) {
+          return { code: m.code, kind: m.kind };
+        }),
+      ht: (ctx.ht || []).filter(function (h) {
+        return ops.some(function (o) {
+          return o.htId === h.id;
+        });
+      })
+    };
+  }
   function cents(v) {
     return Math.round(v * 100) / 100;
   }
@@ -342,9 +671,12 @@
     store: store,
     num: num,
     qtyList: qtyList,
+    quantities: quantities,
     DEMO_QTYS: DEMO_QTYS,
     UNIT_BASE: UNIT_BASE,
     UNIT_X: UNIT_X,
+    quotation: quotation,
+    inputs: inputs,
     make: make
   };
 });

@@ -1,6 +1,10 @@
 JOB TRACKER v1.0  (29 Nov 2026)  -  roll-out notes
 =====================================================
 
+LATER LOCAL DEVELOPMENT (3 Dec 2026, unreleased)
+ Library quotations now use server pricing and individual production releases. See quoting/QUOTE-BACKEND.md
+ for the workflow, older-order handling and acceptance checklist. The original v1.0 notes follow.
+
 FIRST-TIME SET-UP ON THE SERVER PC
  1. Install Node.js 22.13+ (or run INSTALL-HELPERS.bat, which also installs Python 3.12, the Python packages and ffmpeg).
  2. Start the server:  node server.js   (set JOBBACKUP to a folder on ANOTHER drive first).

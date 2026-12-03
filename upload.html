@@ -708,7 +708,7 @@
         );
       }
       /* the PDF is turned into page pictures right here (pdf.js runs in this browser), so the old tablets only need to show pictures */
-      function pages(f, pcc, el) {
+      function pages(f, pcc, el, done) {
         var say = function (t) {
           el.show(
             '',
@@ -732,6 +732,7 @@
               i = 1;
             function next() {
               if (i > n) {
+                if (done) done();
                 info(pcc);
                 return;
               }
@@ -798,7 +799,7 @@
                     bl,
                     null,
                     function (ok, r) {
-                      if (!ok) throw new Error(r.err || 'upload');
+                      if (!ok) return fail(new Error((r && r.err) || 'upload'));
                       i++;
                       next();
                     }
@@ -2898,6 +2899,50 @@
             })
             .then(function (q) {
               if (!q || q.ok === false) throw new Error('quotation not found');
+              // The order desk has published the job already. Only prepare tablet previews here.
+              if (q.kind === 'library') {
+                var uid = new URLSearchParams(location.search).get('line'),
+                  p = q.parts.filter(function (x) {
+                    return x.uid === uid;
+                  })[0];
+                var back =
+                  ' <a class="btn" href="/quote-new?id=' +
+                  encodeURIComponent(q.id) +
+                  '">Back to quotation</a>';
+                if (!p || !p.handoff || p.handoff.state !== 'released' || !p.draw)
+                  return autoMsg('Release individual parts from the quotation.' + back);
+                var title =
+                  'PCC ' +
+                  esc(p.pcc) +
+                  ' released. ' +
+                  (p.balloon ? 'Library balloons copied. ' : 'Check ballooning in Order intake. ');
+                $('po').value = q.po;
+                return autoGet(
+                  '/files/drawings/' + encodeURIComponent(p.pcc) + '.pdf',
+                  p.draw.name,
+                  'application/pdf'
+                )
+                  .then(function (f) {
+                    pages(
+                      f,
+                      p.pcc,
+                      {
+                        show: function (state, msg) {
+                          autoMsg(title + msg + back, state === 'bad');
+                        }
+                      },
+                      function () {
+                        autoMsg(title + 'Tablet pages prepared.' + back);
+                      }
+                    );
+                  })
+                  .catch(function () {
+                    autoMsg(
+                      title + 'Could not load the drawing. Retry tablet preparation from the quote.' + back,
+                      true
+                    );
+                  });
+              }
               var parts = q.parts && q.parts.length ? q.parts : [q],
                 rows = [],
                 files = [],

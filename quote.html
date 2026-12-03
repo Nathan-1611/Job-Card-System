@@ -5151,8 +5151,16 @@
                 return (
                   '<div style="margin:2px 0"><span class="pchip">' +
                   e(p.pn) +
+                  (p.rev ? ' · ' + e(p.rev) : '') +
                   (p.qty ? ' &times; ' + p.qty : '') +
-                  '</span></div>'
+                  '</span>' +
+                  (p.production && i.st === 'won'
+                    ? '<div class="mut">' +
+                      e(p.production.label) +
+                      (p.production.pcc ? ' · PCC ' + e(p.production.pcc) : '') +
+                      '</div>'
+                    : '') +
+                  '</div>'
                 );
               })
               .join('') +
@@ -5377,6 +5385,7 @@
       function setQStatus(id, st, x) {
         return api('/api/quote-get?id=' + encodeURIComponent(id))
           .then(function (q) {
+            if (q.kind === 'library') q.base = q.saved;
             q.status = st;
             if (st === 'sent') {
               q.sent = todayS();
@@ -5387,7 +5396,9 @@
             if (st === 'draft') {
               q.followUp = '';
             }
-            return api('/api/quote-save', q);
+            return api('/api/quote-save', q).then(function (d) {
+              if (!d.ok) throw Error(d.err || 'Could not save the status.');
+            });
           })
           .then(function () {
             return api('/api/quote-list');
@@ -5395,6 +5406,9 @@
           .then(function (L) {
             BL = L;
             renderBoard();
+          })
+          .catch(function (err) {
+            alert(err.message);
           });
       }
       function qAction(a, id) {

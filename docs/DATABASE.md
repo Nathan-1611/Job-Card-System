@@ -26,7 +26,8 @@ There is no database server. Data is **plain files beside `server.js`** (paths o
 | `archive/late-events.jsonl` | JSONL | `POST /api/event` | events that arrived for an already-closed PCC |
 | `archive/routing-prefs.jsonl` | JSONL | parts page | newest line per part/rev wins |
 | `master.jsonl` | JSONL, `t` field = kind | importer, `masterAppend` | `legacy_pcc`, `setup_note`, `part_info`, ... |
-| `quotes.jsonl` | JSONL | `quote-save` | last line per `id` is current |
+| `part-library.jsonl` | JSONL | part library | last version per ID is current. Retain every (ID, version) referenced by a quote |
+| `quotes.jsonl` | JSONL | `quote-save`, `quote-release` | last line per `id` is current. Keep issued revisions and per-line production links. See [handoff recovery](quoting/QUOTE-BACKEND.md) |
 | `pricebook.jsonl` | JSONL | importer | price history |
 | `packdata.jsonl`, `deliveries.jsonl` | JSONL | pack/delivery pages | last line per key wins |
 | `devices.json` | JSON (rewritten) | `/api/device` | cookie `did` to station name = role |

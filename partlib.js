@@ -29,6 +29,7 @@ var MAX_OPS = 60;
 
 function Store(file) {
   var cache = null,
+    versions = new Map(),
     stamp = '';
   function load() {
     var st = null;
@@ -37,6 +38,7 @@ function Store(file) {
     } catch (e) {}
     var k = st ? st.mtimeMs + ':' + st.size : 'none';
     if (cache && k === stamp) return cache;
+    versions.clear();
     var all = {};
     if (st) {
       var lines = fs.readFileSync(file, 'utf8').split('\n');
@@ -44,7 +46,10 @@ function Store(file) {
         if (!l.trim()) return;
         try {
           var r = JSON.parse(l);
-          if (r && r.id) all[r.id] = r;
+          if (r && r.id) {
+            all[r.id] = r;
+            versions.set(r.id + '@' + r.v, r);
+          }
         } catch (e) {
           if (i < lines.length - 1)
             console.log('part-library.jsonl: unreadable line ' + (i + 1) + ' skipped');
@@ -71,7 +76,7 @@ function Store(file) {
       var m = /^P-(\d+)$/.exec(k);
       if (m) mx = Math.max(mx, +m[1]);
     });
-    return 'P-' + ('0000' + (mx + 1)).slice(-5);
+    return 'P-' + String(mx + 1).padStart(5, '0');
   }
   function byKey(pn, rev) {
     var k = idKey(pn, rev),
@@ -82,7 +87,17 @@ function Store(file) {
     });
     return hit;
   }
-  return { all: load, append: append, nextId: nextId, byKey: byKey, file: file };
+  return {
+    version: function (id, v) {
+      load();
+      return versions.get(id + '@' + v);
+    },
+    all: load,
+    append: append,
+    nextId: nextId,
+    byKey: byKey,
+    file: file
+  };
 }
 function idKey(pn, rev) {
   return (
@@ -211,6 +226,7 @@ function recompute(part, prev, ctx, who, now) {
       who,
       now
     ); /* stamps changedAt / selectedAt, exact computed */
+  part.pricingInputs = PC.inputs(part, ctx);
   part.computed = calc.summary(part);
   part.computed.at = now;
   part.computed.demo = part.demoQtys.map(function (q) {
@@ -322,6 +338,8 @@ function route(req, res, url, q, h) {
         id = String((b.part || {}).id || '').replace(/[^A-Za-z0-9-]/g, ''),
         all = S.all(),
         prev = id ? all[id] : null;
+      if (b.part && !PC.quantities(b.part.qtys))
+        return out(400, { ok: false, err: 'Use up to 12 distinct whole quantities from 1 to 100000.' });
       if (id && !prev) return out(404, { ok: false, err: 'That part is not in the library any more.' });
       if (!p.pn) return out(400, { ok: false, code: 'NO_PN', err: 'Give the part number.' });
       var dup = S.byKey(p.pn, p.rev);
@@ -338,7 +356,7 @@ function route(req, res, url, q, h) {
             dup.id +
             '). Open that one.'
         });
-      if (prev && b.base != null && String(b.base) !== String(prev.v))
+      if (prev && String(b.base) !== String(prev.v))
         return out(409, {
           ok: false,
           code: 'CHANGED',
@@ -362,6 +380,15 @@ function route(req, res, url, q, h) {
         (prev && prev.uid) ||
         p.uid ||
         'pl-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+      if (
+        Object.keys(all).some(function (k) {
+          return k !== p.id && all[k].uid === p.uid;
+        })
+      )
+        return out(409, {
+          ok: false,
+          err: 'This part identity already exists. Reopen the original or create a new part.'
+        });
       p.created = prev ? prev.created : now;
       p.createdBy = prev ? prev.createdBy : who;
       p.balloon = prev ? prev.balloon || null : null;
@@ -429,6 +456,8 @@ function route(req, res, url, q, h) {
     return readRaw(req, 100e6, function (err, buf) {
       if (err) return out(413, { ok: false, err: err });
       if (buf.slice(0, 5).toString() !== '%PDF-') return out(400, { ok: false, err: 'Not a PDF.' });
+      if (S.all()[bp.id].v !== bp.v || (q.base != null && Number(q.base) !== bp.v))
+        return out(409, { ok: false, err: 'Part changed. Reload before saving the ballooned drawing.' });
       if (fs.existsSync(bf) && !q.replace)
         return out(409, {
           ok: false,
@@ -463,7 +492,14 @@ function route(req, res, url, q, h) {
       /* note it on the part (a new version line, prices unchanged) */
       var np = JSON.parse(JSON.stringify(bp));
       np.v = (+bp.v || 1) + 1;
-      np.balloon = { at: now, by: who, name: name, count: Math.max(0, Math.round(+q.count || 0)) };
+      np.balloon = {
+        sha256: require('crypto').createHash('sha256').update(buf).digest('hex'),
+        drawing: (bp.draw || {}).file || '',
+        at: now,
+        by: who,
+        name: name,
+        count: Math.max(0, Math.round(+q.count || 0))
+      };
       np.saved = now;
       np.by = who;
       try {

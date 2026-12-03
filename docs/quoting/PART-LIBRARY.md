@@ -2,18 +2,11 @@
 
 `part-library.html` (list) · `part-edit.html` (Part page) · `quote-new.html` (customer quote) · `partcalc.js` (pricing) · `partlib.js` (store and routes)
 
-**Status, 2 December 2026.** Built locally and checked against a scratch copy with fictional data. Nothing committed or deployed; no staff acceptance.
-
-|                | State                                                                                                                                                                                                                                       |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Built          | Part library with server-side pricing, Part page (drawing, auto-ballooning, critical dimensions, material, routing, cost breakdown), stripped-back quote page with an always-visible quotation preview, release through the existing route |
-| Tested         | `tests/part-library.test.js` (7 tests), full suite 61/61, `npm run check`, Prettier. Browser check of every flow on a scratch server (127.0.0.1:12230), with the fake Stock and the isolated acceptance Stock                               |
-| Deployed       | No                                                                                                                                                                                                                                          |
-| Staff-accepted | No                                                                                                                                                                                                                                          |
+**3 December 2026.** Local development. See the [backend review and handoff](QUOTE-BACKEND.md) for the current behaviour, limitations and migration sequence. The earlier L1 handover reported 61 passing tests and scratch browser checks. Staff acceptance remains outstanding.
 
 ## Decisions (Nicolas, 2 December 2026)
 
-- Parts are made once, in a part library. A quote pulls parts in with their price; it does not price them.
+- Parts are made once, in a part library. The server prices quote quantities from the selected library version.
 - Markups are on cost: price = cost × (1 + markup %). The resulting margin is shown, not entered.
 - Material and routing each have their own markup. Coatings and extras (bought-in) are charged at cost.
 - A quote has no margin of its own: it only converts currency (rate and buffer) and rounds.
@@ -41,7 +34,7 @@
    - **Message to the client** (optional, printed).
    - Currency, rounding and validity are folded away.
    - The **quotation preview** is always visible beside the form. It shows the company logo, quotation no. and revision, date, client box, details (reference, required by, valid until, currency excl. VAT), message, then Part / Description / Qty / Unit price / Total / Dispatch, terms and the company line. **Print / PDF** prints only the quotation.
-   - **Send and follow up**: Mark as sent, Accepted… (ordered quantity per part, client PO), Rejected… (reason), Back to draft. **Release to floor** (Management, after acceptance) uses the existing `/upload?embed=1&auto=…` release.
+   - **Send and follow up**: Mark as sent, Accepted… (ordered quantity per part, client PO), Rejected… (reason), Back to draft. **Release to scheduler and floor** is per ordered line. Management or Admin confirms the PO and date. The server creates a linked PCC. The upload page prepares tablet images afterwards.
 
 The quotations board's **+ New quote** now opens `/quote-new`. Quotes made before stay in `quote-one.html`; a library quote opened there is sent on to `/quote-new`.
 
@@ -83,8 +76,8 @@ Quote station: makes and edits parts, balloons, quotes. Management / Admin: view
 - General tolerance (`/api/gentol`) is still set per PCC, not from the library.
 - `balloon-edit.html` (moving or adding balloons by hand) works on PCCs. On the Part page you can auto-balloon, balloon again, and change critical dimensions.
 - The ballooning engine also numbers notes (for example the general-tolerance note). This is unchanged engine behaviour.
-- Release keeps only machining and heat-treat steps (audit F1). A part whose routing has no floor machine (for example only manual milling and finishing) is not released automatically; the release page says the routing is missing.
-- The board value uses each part's first quantity, as in the one-page builder.
+- Release keeps only machining and heat-treat steps (audit F1). A part whose routing has no floor machine (for example only manual milling and finishing) is not released automatically; the quote shows a blocked status. Mixed routes list work requiring separate handling.
+- The board estimates open quotes at the first quantity. New accepted quotes use only the ordered breaks.
 - Library parts cannot be deleted or archived yet.
 - `quote-one.html` keeps its own copy of the Stock and price-request code for older quotes.
-- `quote-logo.png` (Airwave Engineering + TiTaMED) is in the repository, which is public on GitHub, like the existing `logo.png` and company address.
+- `quote-logo.png` (Airwave Engineering + TiTaMED) is present locally. Check permission before publishing it.

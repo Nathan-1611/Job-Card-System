@@ -700,6 +700,7 @@
         }, 3200);
       }
       function dirty(on) {
+        if (P) CALC = PC.make(!on && P.pricingInputs ? P.pricingInputs : { machines: M, ht: HTC, fx: FXR });
         if (on) editVersion++;
         DIRTY = on;
         $('dirty').textContent =
@@ -909,7 +910,13 @@
           '</label><label class="f"><span>Name</span>' +
           inp('parts.0.name', P.name, '', 'e.g. Main body', ' autocomplete="off"') +
           '</label><label class="f"><span>Quantity (or 1, 10, 25)</span>' +
-          inp('parts.0.qtys', P.qtys.join(', '), '', 'e.g. 10', ' id="fqty" autocomplete="off"') +
+          inp(
+            'parts.0.qtys',
+            P.invalidQty || P.qtys.join(', '),
+            '',
+            'e.g. 10',
+            ' id="fqty" autocomplete="off"'
+          ) +
           '</label></div>' +
           '<div class="fields">' +
           fld('Finish', 'parts.0.finish', P.finish, '', 'e.g. anodise black') +
@@ -1281,6 +1288,8 @@
         return fetch(
           '/api/partlib/balloon?id=' +
             encodeURIComponent(P.id) +
+            '&base=' +
+            encodeURIComponent(P.v) +
             '&name=' +
             encodeURIComponent(name) +
             '&count=' +
@@ -3132,6 +3141,14 @@
       function save() {
         if (saving) return saving;
         if (!EDIT) return Promise.resolve();
+        if (P.invalidQty || document.querySelector('#main input.invalid')) {
+          var msg = P.invalidQty
+            ? 'Use up to 12 different whole quantities from 1 to 100000.'
+            : 'Correct the highlighted numbers before saving.';
+          $('saveError').hidden = false;
+          $('saveError').textContent = msg;
+          return Promise.reject(Error(msg));
+        }
         if (!String(P.pn || '').trim()) {
           toast('Give the part number first.');
           if ($('fpn')) $('fpn').focus();
@@ -3248,8 +3265,12 @@
           v = p.empty ? '' : PC.store(p.value);
           syncSame(k, t);
         } else if (t.type === 'checkbox') v = !!t.checked;
-        else if (k === 'parts.0.qtys') v = PC.qtyList(t.value);
-        else v = t.value;
+        else if (k === 'parts.0.qtys') {
+          var quantities = PC.quantities(t.value);
+          P.invalidQty = quantities ? '' : t.value;
+          t.classList.toggle('invalid', !quantities);
+          v = quantities || [];
+        } else v = t.value;
         var sk = /^parts\.0\.material\.(.+)$/.exec(k);
         if (sk && sk[1] === 'zeroConfirmed') P.material.zeroConfirmed = !!t.checked;
         else setPath(k, v);
@@ -3657,8 +3678,8 @@
         .then(function () {
           if (!P.demoQtys || !P.demoQtys.length) P.demoQtys = PC.DEMO_QTYS.slice();
           Q = { id: P.id || '', status: 'draft', ccy: 'ZAR', fxRate: 0, parts: [P] };
-          render();
           dirty(false);
+          render();
           if (!P.id && $('fpn')) $('fpn').focus();
           if (P.id && isStock(P)) refreshPiece();
         })

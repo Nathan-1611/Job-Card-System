@@ -5,8 +5,8 @@
      bought-in at cost). This page adds no margin: it only converts currency (with the forex buffer) and rounds.
      A quote keeps a copy of each part as it was when it was pulled in (line.lib = {id, v}); a draft offers Update when the
      library part changes, an issued quote never changes.
-     Saves the quotes.jsonl record shape (builder 'one-page', kind 'library') so the board, issuing (quoteissue.js),
-     acceptance and release to floor (upload.html) keep working. Older quotes still open in quote-one.html. -->
+     The server rebuilds library quotes in libraryquote.js. quotehandoff.js releases each ordered line.
+     upload.html prepares tablet pages. Older quotes still open in quote-one.html. -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -495,6 +495,19 @@
         color: var(--bad);
         border-bottom: 2px solid var(--bad);
       }
+      .production {
+        display: grid;
+        gap: 8px;
+        padding: 14px 0;
+        border-top: 1px solid #536175;
+      }
+      .production .btn,
+      .production .f {
+        justify-self: start;
+      }
+      .production a {
+        color: inherit;
+      }
       .ro .edit-only {
         display: none !important;
       }
@@ -575,6 +588,7 @@
         CALC = PC.make({}),
         FXR = {},
         Q = null,
+        DESK = false,
         EDIT = false /* Quote station */,
         EDITC = false /* ...and a draft, so its content may change */,
         DIRTY = false,
@@ -630,227 +644,9 @@
           d.remove();
         }, 3200);
       }
-      /* PURE:BEGIN — dates, prices, quote lines and the saved record. No page (DOM) code in here: tests/part-library.test.js
-         runs this block on its own with Q, CALC and num, to prove the record still works for the board, issuing and release. */
-      function today() {
-        return new Date().toISOString().slice(0, 10);
+      function pricing() {
+        return PC.quotation(Q, CALC);
       }
-      function addDays(d, k) {
-        var x = new Date(d + 'T12:00:00');
-        x.setDate(x.getDate() + k);
-        return x.toISOString().slice(0, 10);
-      }
-      function workdaysTo(day, from) {
-        if (!day) return 0;
-        var d = new Date((from || today()) + 'T12:00:00'),
-          end = new Date(day + 'T12:00:00'),
-          n = 0;
-        while (d < end) {
-          d.setDate(d.getDate() + 1);
-          if (d.getDay() !== 0 && d.getDay() !== 6) n++;
-        }
-        return n;
-      }
-      function dateTxt(d) {
-        if (!d) return '–';
-        var x = new Date(d + 'T12:00:00');
-        return isNaN(x.getTime())
-          ? d
-          : x.toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' });
-      }
-
-      /* ---------- money: library price -> rounding -> quote currency (no margin here) ---------- */
-      function fxOn() {
-        return Q.ccy !== 'ZAR' && num(Q.fxRate) > 0;
-      }
-      function toQuote(zar) {
-        return fxOn() ? zar / (num(Q.fxRate) * (1 - num(Q.fxBuf) / 100)) : zar;
-      }
-      function zarPrice(l, q) {
-        var p = CALC.price(l, q).price,
-          st = num(Q.round);
-        if (st > 0) p = Math.ceil(p / st - 1e-9) * st;
-        return p;
-      }
-      function unitPrice(l, q) {
-        return Math.round(toQuote(zarPrice(l, q)) * 100) / 100;
-      }
-      function money(v, ccy) {
-        ccy = ccy || Q.ccy;
-        return (
-          (ccy === 'ZAR' ? 'R ' : ccy + ' ') +
-          num(v).toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-        );
-      }
-      function lineNeeds(l) {
-        var w = CALC.needs(l).filter(function (x) {
-          return x !== 'quantity';
-        });
-        if (!l.qtys.length) w.push('quantity');
-        if (!l.dispatch) w.push('dispatch date');
-        return w;
-      }
-      function quoteNeeds() {
-        var out = [];
-        if (!String(Q.cust || '').trim()) out.push('Enter the client.');
-        if (!Q.parts.length) out.push('Add at least one part.');
-        if (Q.ccy !== 'ZAR' && !(num(Q.fxRate) > 0)) out.push('Enter a positive exchange rate.');
-        Q.parts.forEach(function (l, i) {
-          var n = lineNeeds(l);
-          if (n.length) out.push((l.pn || 'Part ' + (i + 1)) + ': ' + n.join(', '));
-        });
-        return out;
-      }
-
-      /* ---------- a library part becomes a quote line (a copy, with where it came from) ---------- */
-      var SNAP = [
-        'pn',
-        'rev',
-        'name',
-        'finish',
-        'draw',
-        'mat',
-        'coat',
-        'extras',
-        'extrasPer',
-        'routingMarkupPct',
-        'ops',
-        'material',
-        'balloon',
-        'uid'
-      ];
-      function lineFrom(part, keep) {
-        var l = {};
-        SNAP.forEach(function (k) {
-          if (part[k] !== undefined) l[k] = JSON.parse(JSON.stringify(part[k]));
-        });
-        l.lib = { id: part.id, v: part.v };
-        l.desc = part.name || '';
-        l.qtys = keep && keep.qtys ? keep.qtys.slice() : (part.qtys || []).slice();
-        l.dispatch = (keep && keep.dispatch) || Q.dispatchAll || '';
-        if (keep && keep.orderQty) l.orderQty = keep.orderQty;
-        if (keep && keep.orderSelected === false) l.orderSelected = false;
-        return l;
-      }
-      /* the record saved to quotes.jsonl: this page's fields plus those the board, issuing and release already read */
-      function toRecord() {
-        var parts = Q.parts.map(function (l) {
-          var o = JSON.parse(JSON.stringify(l)),
-            mat = CALC.material(l);
-          o.desc = l.name || l.desc || '';
-          o.qtyAsked = l.qtys.join(', ');
-          o.qtys = l.qtys.length ? l.qtys.slice() : [1];
-          o.orderQty =
-            num(l.orderQty) > 0 && l.qtys.indexOf(num(l.orderQty)) >= 0
-              ? num(l.orderQty)
-              : l.qtys.length === 1
-                ? l.qtys[0]
-                : 0;
-          o.showBreaks = l.qtys.length > 1;
-          o.margin = 0;
-          o.round = Q.round;
-          o.pricing = 'part-v2';
-          o.qc = { on: false, dims: 0 };
-          o.factors = [];
-          o.mat = JSON.parse(JSON.stringify(l.mat || {}));
-          if (l.material && l.material.mode === 'stock') {
-            /* older readers (job pack): description and a per-part cost, never an invented per-mm price */
-            var pc = l.material.piece || {};
-            o.mat.mode = 'piece';
-            o.mat.desc = [pc.mid ? 'MID ' + pc.mid : '', pc.description, pc.size].filter(Boolean).join(' · ');
-            o.mat.pieceCost = mat.ok ? Math.round(mat.cost * 1e6) / 1e6 : 0;
-            o.mat.waste = 0;
-          } else {
-            o.mat.mode = 'mm';
-            o.mat.desc = [l.mat && l.mat.name, l.mat && l.mat.matSize].filter(Boolean).join(' ');
-            o.mat.costPerMm = mat.ok ? Math.round(mat.per1mm * mat.rate * 1e6) / 1e6 : 0;
-            o.mat.partLen = num(l.mat && l.mat.mmPerPart);
-            o.mat.allow = 0;
-            o.mat.waste = 0;
-          }
-          return o;
-        });
-        var rec = {};
-        for (var k in Q) if (k !== 'dispatchAll') rec[k] = Q[k];
-        rec.parts = parts;
-        rec.cur = 0;
-        rec.builder = 'one-page';
-        rec.kind = 'library';
-        rec.margin = 0;
-        if (parts[0])
-          [
-            'pn',
-            'rev',
-            'desc',
-            'qtys',
-            'orderQty',
-            'showBreaks',
-            'ops',
-            'mat',
-            'margin',
-            'round',
-            'qc',
-            'draw'
-          ].forEach(function (f) {
-            if (parts[0][f] !== undefined) rec[f] = parts[0][f];
-          });
-        var val = 0,
-          ready = 0;
-        Q.parts.forEach(function (l) {
-          var q = l.qtys[0] || 1;
-          val += zarPrice(l, q) * q;
-          if (!lineNeeds(l).length) ready++;
-        });
-        rec.value = Math.round(val);
-        rec.nParts = parts.length;
-        rec.done = parts.length ? Math.round((ready / parts.length) * 100) : 0;
-        var l0 = Q.parts[0];
-        rec.summary = l0
-          ? (l0.qtys.length ? l0.qtys : [1]).map(function (n) {
-              var p = zarPrice(l0, n);
-              return {
-                n: n,
-                price: Math.round(p * 100) / 100,
-                total: Math.round(p * n),
-                wd: workdaysTo(l0.dispatch)
-              };
-            })
-          : null;
-        rec.readiness = quoteNeeds();
-        rec.customerSnapshot = doc();
-        return rec;
-      }
-      /* what the client sees (frozen into the record when the quote is issued) */
-      function doc() {
-        return {
-          cust: Q.cust,
-          contact: Q.contact,
-          email: Q.email,
-          phone: Q.phone,
-          ref: Q.ref,
-          req: Q.req,
-          notes: Q.notes,
-          ccy: Q.ccy,
-          validDays: Q.validDays,
-          date: (Q.sent || today()).slice(0, 10),
-          parts: Q.parts.map(function (l) {
-            return {
-              uid: l.uid,
-              pn: l.pn,
-              rev: l.rev,
-              desc: l.name || l.desc || '',
-              finish: l.finish,
-              dispatch: l.dispatch,
-              prices: l.qtys.map(function (q) {
-                var u = unitPrice(l, q);
-                return { qty: q, unit: u, total: Math.round(u * q * 100) / 100 };
-              })
-            };
-          })
-        };
-      }
-      /* PURE:END */
-
       /* ---------- page ---------- */
       function dirty(on) {
         if (on) editVersion++;
@@ -914,7 +710,7 @@
           (Q.status !== 'draft' && EDIT
             ? '<p class="note" style="margin:0">This quote has been ' +
               ({ sent: 'sent', won: 'accepted', lost: 'rejected' }[Q.status] || Q.status) +
-              ': its content is locked. Back to draft (below) makes a new revision.</p>'
+              '. Its content is locked. Copy it from the board for a new enquiry.</p>'
             : '') +
           '<section class="panel" aria-label="Client"><div class="head"><h2>Client</h2></div><div class="fields">' +
           fld(
@@ -951,7 +747,7 @@
           '<details class="panel"><summary style="cursor:pointer;font-weight:600">Currency, rounding and validity <span class="note">' +
           esc(Q.ccy) +
           ' · rounded up to ' +
-          (num(Q.round) ? money(num(Q.round), 'ZAR') : 'the cent') +
+          (num(Q.round) ? pricing().money(num(Q.round), 'ZAR') : 'the cent') +
           ' · valid ' +
           esc(Q.validDays) +
           ' days</span></summary><div class="fields" style="margin-top:8px"><label class="f"><span>Currency</span><select data-k="ccy"' +
@@ -1008,15 +804,15 @@
         el.innerHTML = Q.parts.length
           ? Q.parts
               .map(function (l, i) {
-                var nd = lineNeeds(l),
+                var nd = pricing().lineNeeds(l),
                   cur = LIB[l.lib && l.lib.id],
                   ch = '';
                 if (EDITC && cur && cur.v !== l.lib.v) {
                   var was = l.qtys.map(function (q) {
-                      return unitPrice(l, q);
+                      return pricing().unitPrice(l, q);
                     }),
                     now = l.qtys.map(function (q) {
-                      return unitPrice(lineFrom(cur, l), q);
+                      return pricing().unitPrice(pricing().lineFrom(cur, l), q);
                     }),
                     diff = JSON.stringify(was) !== JSON.stringify(now);
                   ch =
@@ -1027,7 +823,7 @@
                       ? 'Library price changed: ' +
                         l.qtys
                           .map(function (q, k) {
-                            return q + ' @ ' + money(was[k]) + ' &rarr; ' + money(now[k]);
+                            return q + ' @ ' + pricing().money(was[k]) + ' &rarr; ' + pricing().money(now[k]);
                           })
                           .join(', ')
                       : 'The library part changed (price the same).') +
@@ -1048,6 +844,12 @@
                   esc(l.lib ? l.lib.id : '') +
                   ' &#8599;</a><div>' +
                   esc(l.name || l.desc || '') +
+                  (Q.status !== 'draft' && l.production
+                    ? '<div class="note">' +
+                      esc(l.production.label) +
+                      (l.production.pcc ? ' · PCC ' + esc(l.production.pcc) : '') +
+                      '</div>'
+                    : '') +
                   '</div></div><div>' +
                   (EDITC
                     ? '<button class="btn small" type="button" data-act="del" data-i="' +
@@ -1059,7 +861,7 @@
                   '</div><div class="lf"><label class="f"><span>Quantity (or 10, 25, 50)</span><input data-l="' +
                   i +
                   '" data-lk="qtys" value="' +
-                  esc(l.qtys.join(', ')) +
+                  esc(l.invalidQty || l.qtys.join(', ')) +
                   '" autocomplete="off"' +
                   dis() +
                   '></label><label class="f"><span>Dispatch</span><input type="date" data-l="' +
@@ -1080,19 +882,39 @@
               .join('')
           : '<p class="note" style="margin:0">No parts yet: press <b>+ Add parts</b> and pick them from the part library.</p>';
         var ready = Q.parts.filter(function (l) {
-          return !lineNeeds(l).length;
+          return !pricing().lineNeeds(l).length;
         }).length;
         if ($('partsum'))
-          $('partsum').textContent = Q.parts.length
-            ? Q.parts.length + ' part' + (Q.parts.length === 1 ? '' : 's') + ' · ' + ready + ' ready'
-            : '';
+          $('partsum').textContent =
+            Q.status !== 'draft'
+              ? ''
+              : Q.parts.length
+                ? Q.parts.length + ' part' + (Q.parts.length === 1 ? '' : 's') + ' · ' + ready + ' ready'
+                : '';
       }
       function linePrices(l, nd) {
-        nd = nd || lineNeeds(l);
+        if (Q.status !== 'draft' && Q.issued) {
+          var fixed = Q.issued.document.parts.filter(function (x) {
+            return x.uid === l.uid;
+          })[0];
+          if (fixed)
+            return fixed.prices
+              .map(function (c) {
+                return c.qty + ' @ ' + pricing().money(c.unit) + ' = ' + pricing().money(c.total);
+              })
+              .join(' · ');
+        }
+        nd = nd || pricing().lineNeeds(l);
         if (nd.length) return '<span class="warn">Needs: ' + esc(nd.join(', ')) + '</span>';
         return l.qtys
           .map(function (q) {
-            return q + ' @ ' + money(unitPrice(l, q)) + ' = ' + money(unitPrice(l, q) * q);
+            return (
+              q +
+              ' @ ' +
+              pricing().money(pricing().unitPrice(l, q)) +
+              ' = ' +
+              pricing().money(pricing().unitPrice(l, q) * q)
+            );
           })
           .join(' · ');
       }
@@ -1127,7 +949,7 @@
                     '<div class="note">' +
                     (p.needs.length
                       ? '<span class="warn">needs ' + esc(p.needs.join(', ')) + '</span>'
-                      : money(p.price, 'ZAR') + ' per part at ' + p.q) +
+                      : pricing().money(p.price, 'ZAR') + ' per part at ' + p.q) +
                     '</div></div>' +
                     (on[p.id]
                       ? '<span class="note good">on this quote</span>'
@@ -1174,7 +996,7 @@
             })
           )
             return toast(p.pn + ' is already on this quote.');
-          Q.parts.push(lineFrom(p));
+          Q.parts.push(pricing().lineFrom(p));
           dirty(true);
           renderLines();
           renderPicker();
@@ -1203,14 +1025,31 @@
         var el = $('sheet');
         if (!el || !Q) return;
         var frozen = Q.status !== 'draft' && Q.issued && Q.issued.document,
-          d = frozen || doc(),
-          incomplete = !frozen && quoteNeeds().length > 0,
+          d = frozen || pricing().doc(),
+          incomplete = !frozen && pricing().quoteNeeds().length > 0,
           alternatives = d.parts.some(function (p) {
             return p.prices.length > 1;
           }),
           total = 0,
           rows = d.parts
-            .map(function (p) {
+            .map(function (p, i) {
+              var unpriced =
+                !frozen &&
+                ((Q.ccy !== 'ZAR' && !pricing().fxOn()) ||
+                  Q.fxBuf == null ||
+                  Q.fxBuf < 0 ||
+                  Q.fxBuf >= 100 ||
+                  pricing()
+                    .lineNeeds(Q.parts[i])
+                    .some(function (n) {
+                      return n !== 'dispatch date';
+                    }));
+              if (!p.prices.length)
+                return (
+                  '<tr><td>' +
+                  esc(p.pn) +
+                  '</td><td colspan="5">Enter quantities to price this part.</td></tr>'
+                );
               return p.prices
                 .map(function (c, k) {
                   total += c.total;
@@ -1232,28 +1071,28 @@
                     '</td><td class="n">' +
                     c.qty +
                     '</td><td class="n">' +
-                    (incomplete && !(c.unit > 0)
+                    (unpriced
                       ? '<span class="incomplete">to follow</span>'
-                      : money(c.unit, d.ccy)) +
+                      : pricing().money(c.unit, d.ccy)) +
                     '</td><td class="n">' +
-                    (incomplete && !(c.unit > 0) ? '' : money(c.total, d.ccy)) +
+                    (unpriced ? '' : pricing().money(c.total, d.ccy)) +
                     '</td><td>' +
-                    (k ? '' : esc(p.dispatch ? dateTxt(p.dispatch) : '–')) +
+                    (k ? '' : esc(p.dispatch ? pricing().dateTxt(p.dispatch) : '–')) +
                     '</td></tr>'
                   );
                 })
                 .join('');
             })
             .join(''),
-          valid = addDays(d.date, Math.max(1, num(d.validDays) || 30));
+          valid = pricing().addDays(d.date, Math.max(1, num(d.validDays) || 30));
         el.innerHTML =
-          (Q.status === 'draft' ? '<div class="draftmark">DRAFT</div>' : '') +
+          (!frozen ? '<div class="draftmark">DRAFT</div>' : '') +
           '<div class="top"><img class="logo" src="/quote-logo.png" alt="Airwave Engineering · TiTaMED"><div class="title"><h1>QUOTATION</h1><div><b>' +
           esc(Q.id || 'Draft') +
           '</b>' +
           (frozen ? ' · revision ' + Q.issued.revision : '') +
           '</div><div>' +
-          esc(dateTxt(d.date)) +
+          esc(pricing().dateTxt(d.date)) +
           '</div></div></div>' +
           '<div class="kv"><div class="box"><b>Quotation for</b><div style="font-weight:700;font-size:15px">' +
           (d.cust ? esc(d.cust) : '<span class="incomplete">Client</span>') +
@@ -1265,9 +1104,9 @@
           esc(Q.id || 'Draft') +
           '</span>' +
           (d.ref ? '<span>Your reference</span><span>' + esc(d.ref) + '</span>' : '') +
-          (d.req ? '<span>Required by</span><span>' + esc(dateTxt(d.req)) + '</span>' : '') +
+          (d.req ? '<span>Required by</span><span>' + esc(pricing().dateTxt(d.req)) + '</span>' : '') +
           '<span>Valid until</span><span>' +
-          esc(dateTxt(valid)) +
+          esc(pricing().dateTxt(valid)) +
           '</span><span>Currency</span><span>' +
           esc(d.ccy) +
           ', excl. VAT</span></div></div></div>' +
@@ -1277,7 +1116,7 @@
             '<tr><td colspan="6" style="color:#8a8f98;padding:18px 7px">Parts appear here as you add them.</td></tr>') +
           '</tbody></table>' +
           (!alternatives && d.parts.length && !incomplete
-            ? '<div class="total"><div>Total ' + money(total, d.ccy) + ' excl. VAT</div></div>'
+            ? '<div class="total"><div>Total ' + pricing().money(total, d.ccy) + ' excl. VAT</div></div>'
             : '') +
           '<div class="terms">' +
           (alternatives
@@ -1286,12 +1125,14 @@
           '<p style="margin:0 0 4px">Prices in ' +
           esc(d.ccy) +
           ', excluding VAT. This quotation is valid until ' +
-          esc(dateTxt(valid)) +
-          '. Dispatch dates are from receipt of order and are confirmed on order.</p><p style="margin:0">' +
+          esc(pricing().dateTxt(valid)) +
+          '. ' +
+          esc(d.dispatchTerms || 'Dispatch dates are from receipt of order and are confirmed on order.') +
+          '</p><p style="margin:0">' +
           esc(COMPANY) +
           '</p></div>';
         if ($('partsum') && EDITC) {
-          var nd = quoteNeeds();
+          var nd = pricing().quoteNeeds();
           $('dirty').title = nd.join(' ');
         }
       }
@@ -1299,7 +1140,7 @@
         var el = $('statuscard');
         if (!el) return;
         var s = Q.status || 'draft',
-          nd = quoteNeeds(),
+          nd = pricing().quoteNeeds(),
           h =
             '<div class="head"><h2>Send and follow up</h2><span class="note">' +
             esc({ draft: 'draft', sent: 'sent', won: 'accepted', lost: 'rejected' }[s] || s) +
@@ -1313,37 +1154,14 @@
           h += '<div class="mini">';
           if (s === 'draft')
             h += '<button class="btn primary" type="button" data-st="sent">Mark as sent</button>';
-          if (
-            s !== 'won' ||
-            Q.parts.some(function (p) {
-              return p.orderSelected !== false && !(Number(p.orderQty) > 0);
-            })
-          )
+          if (s === 'draft' || s === 'sent')
             h += '<button class="btn" type="button" data-st="won">Accepted…</button>';
           if (s !== 'lost' && s !== 'won')
             h += '<button class="btn" type="button" data-st="lost">Rejected…</button>';
-          if (s !== 'draft' && EDIT)
+          if (s !== 'draft' && EDIT && !hasJobs())
             h += '<button class="btn" type="button" data-st="draft">Back to draft</button>';
           h += '</div><div id="stform" style="display:grid;gap:8px"></div>';
-          var pc =
-            Q.pcc ||
-            Q.parts
-              .filter(function (p) {
-                return p.pcc;
-              })
-              .map(function (p) {
-                return p.pcc;
-              })
-              .join(', ');
-          if (s === 'won' && pc)
-            h += '<p class="note" style="margin:0">Released to the floor as PCC ' + esc(pc) + '.</p>';
-          else if (s === 'won' && !EDIT)
-            h +=
-              '<div class="fields"><label class="f"><span>Client PO number</span><input id="relPo" value="' +
-              esc(Q.po) +
-              '"></label></div><div class="mini"><button class="btn primary" type="button" data-act="release">Release to floor</button></div><p class="note" style="margin:0" id="relMsg">Creates a PCC for every ordered part, with its drawing, ballooned drawing and routing from the part library.</p>';
-          else if (s === 'won')
-            h += '<p class="note" style="margin:0">Accepted. Management releases it to the floor.</p>';
+          if (s === 'won') h += production();
         }
         el.innerHTML = h;
       }
@@ -1361,6 +1179,7 @@
                   (p.orderSelected === false ? '' : ' checked') +
                   '> ' +
                   esc(p.pn || 'Part ' + (i + 1)) +
+                  (p.rev ? ' · rev ' + esc(p.rev) : '') +
                   '</label><label class="f"><span>Ordered quantity</span><select id="acceptQty' +
                   i +
                   '"><option value="">Choose…</option>' +
@@ -1402,7 +1221,7 @@
           });
         var before = JSON.parse(JSON.stringify(Q));
         if (st === 'sent' || st === 'won') {
-          var missing = quoteNeeds();
+          var missing = Q.status === 'sent' && Q.issued ? [] : pricing().quoteNeeds();
           if (st === 'won')
             Q.parts.forEach(function (p, i) {
               var inc = $('acceptPart' + i);
@@ -1432,15 +1251,16 @@
             return Promise.resolve();
           }
         }
-        var body = { id: Q.id, status: st },
-          t = today();
+        var body = { id: Q.id, base: Q.saved, status: st },
+          t = pricing().today();
         if (st === 'sent') {
+          body.preview = pricing().doc().parts;
           body.sent = t;
-          body.followUp = addDays(t, 7);
+          body.followUp = pricing().addDays(t, 7);
         }
         if (st === 'won') {
           body.parts = Q.parts.map(function (p) {
-            return { orderQty: p.orderQty, orderSelected: p.orderSelected !== false };
+            return { uid: p.uid, orderQty: p.orderQty, orderSelected: p.orderSelected !== false };
           });
           body.po = (($('stPo') || {}).value || Q.po || '').trim();
         }
@@ -1458,6 +1278,7 @@
             Q.followUp = '';
             Q.sent = '';
           }
+          $('form').inert = true;
           go = save(true);
         } else
           go = api('/api/quote-save', body).then(function (d) {
@@ -1466,6 +1287,7 @@
           });
         return Promise.resolve(go)
           .then(function () {
+            $('form').inert = false;
             render();
             toast(
               {
@@ -1477,42 +1299,162 @@
             );
           })
           .catch(function (e) {
+            $('form').inert = false;
             Q = before;
             render();
             $('saveError').hidden = false;
             $('saveError').textContent = e.message;
           });
       }
-      function release() {
-        if (
+      function hasJobs() {
+        return (
+          !!Q.pcc ||
           Q.parts.some(function (p) {
-            return p.orderSelected !== false && !(Number(p.orderQty) > 0);
+            return p.handoff || p.pcc;
+          })
+        );
+      }
+      function tabletUrl(p) {
+        return '/upload?embed=1&auto=' + encodeURIComponent(Q.id) + '&line=' + encodeURIComponent(p.uid);
+      }
+      function production() {
+        var h =
+          '<h3>Production</h3><p class="note">Management or Admin releases each ordered part. Confirm the PO and dispatch date. The scheduler still needs to allocate machine time.</p>';
+        if (
+          DESK &&
+          Q.parts.some(function (p) {
+            return p.production && p.production.state === 'ready';
           })
         )
-          return ($('relMsg').textContent =
-            'Confirm the ordered quantities first: open this quote at the Quote station and accept it again.');
-        var po = (($('relPo') || {}).value || '').trim();
-        if (!po)
-          return ($('relMsg').innerHTML = '<span class="bad">Enter the client PO number first.</span>');
+          h +=
+            '<label class="f"><span>Customer PO for this order</span><input id="relPo" maxlength="40" ' +
+            (hasJobs() ? 'readonly ' : '') +
+            'value="' +
+            esc(Q.po) +
+            '"></label>';
+        Q.parts.forEach(function (p, i) {
+          var s = p.production || {},
+            ready = s.state === 'ready',
+            pending = s.state === 'pending';
+          h +=
+            '<section class="production"><strong>' +
+            esc(p.pn) +
+            (p.rev ? ' · rev ' + esc(p.rev) : '') +
+            (p.orderSelected !== false ? ' × ' + esc(p.orderQty) : '') +
+            '</strong><div>' +
+            esc(s.label) +
+            (s.pcc ? ' · PCC ' + esc(s.pcc) : '') +
+            (s.due ? ' · ' + esc(pricing().dateTxt(s.due)) : '') +
+            '</div>';
+          if (s.manual && s.manual.length)
+            h += '<div class="warn">Handle separately · ' + esc(s.manual.join(' · ')) + '</div>';
+          if (DESK && (ready || pending)) {
+            if (ready)
+              h +=
+                '<label class="f"><span>Confirmed dispatch</span><input id="due' +
+                i +
+                '" type="date" value="' +
+                esc(p.dispatch) +
+                '"></label>';
+            h +=
+              '<button class="btn primary" type="button" data-act="release" data-i="' +
+              i +
+              '">' +
+              (pending ? 'Finish release' : 'Release to scheduler and floor') +
+              '</button>';
+          }
+          if (DESK && s.state === 'released' && p.draw)
+            h += '<a href="' + esc(tabletUrl(p)) + '">Prepare tablet pages again</a>';
+          h += '</section>';
+        });
+        return h + '<div id="relMsg" role="alert" class="bad"></div>';
+      }
+      function release(i, button) {
+        var p = Q.parts[i],
+          s = p.production,
+          po = (($('relPo') || {}).value || Q.po || '').trim(),
+          due = s.due || ($('due' + i) || {}).value;
+        if (!po || !due) return ($('relMsg').textContent = 'Enter the PO and confirm dispatch first.');
+        var note = (s.manual || []).length
+          ? '\n\nI will handle these separately\n' + s.manual.join('\n')
+          : '';
         if (
           !confirm(
-            'Release to floor?\n' +
-              Q.parts
-                .filter(function (p) {
-                  return p.orderSelected !== false;
-                })
-                .map(function (p) {
-                  return p.pn + ' × ' + p.orderQty;
-                })
-                .join('\n') +
-              '\nPO: ' +
-              po
+            'Release ' +
+              p.pn +
+              ' ' +
+              (p.rev || '') +
+              ' × ' +
+              p.orderQty +
+              ' for ' +
+              po +
+              '?\nDispatch ' +
+              due +
+              note
           )
         )
           return;
-        location.href = '/upload?embed=1&auto=' + encodeURIComponent(Q.id) + '&po=' + encodeURIComponent(po);
+        button.disabled = true;
+        api('/api/quote-release', {
+          id: Q.id,
+          revision: Q.issued.revision,
+          base: Q.saved,
+          uid: p.uid,
+          po: po,
+          due: due,
+          confirmManual: true
+        })
+          .then(function (r) {
+            if (!r.ok) throw Error(r.err || 'Release failed.');
+            Q = r.quote;
+            if (p.draw) {
+              location.href = tabletUrl(p);
+              return;
+            }
+            render();
+            toast('Released PCC ' + r.pcc);
+          })
+          .catch(function (e) {
+            button.disabled = false;
+            $('relMsg').textContent = e.message + ' Reload to check the latest release status.';
+          });
       }
-
+      function requestRecord() {
+        var rec = { kind: 'library' };
+        [
+          'id',
+          'status',
+          'cust',
+          'contact',
+          'email',
+          'phone',
+          'ref',
+          'req',
+          'notes',
+          'ccy',
+          'po',
+          'lostWhy',
+          'followUp',
+          'round',
+          'fxRate',
+          'fxBuf',
+          'validDays'
+        ].forEach(function (k) {
+          rec[k] = Q[k];
+        });
+        rec.parts = Q.parts.map(function (p) {
+          return {
+            uid: p.uid,
+            lib: p.lib,
+            qtys: p.qtys,
+            dispatch: p.dispatch,
+            orderQty: p.orderQty,
+            orderSelected: p.orderSelected !== false
+          };
+        });
+        if (Q.status === 'sent' || Q.status === 'won') rec.preview = pricing().doc().parts;
+        return rec;
+      }
       /* ---------- save ---------- */
       function save(statusChange) {
         if (saving) return saving;
@@ -1522,8 +1464,21 @@
           toast('Nothing to save yet: add the client or a part.');
           return Promise.resolve();
         }
+        if (
+          Q.parts.some(function (p) {
+            return p.invalidQty;
+          }) ||
+          [Q.fxRate, Q.fxBuf, Q.validDays].some(function (v) {
+            return v == null || !isFinite(v);
+          })
+        ) {
+          $('saveError').hidden = false;
+          $('saveError').textContent =
+            'Check whole quantities, validity and exchange settings before saving.';
+          return Promise.reject(Error($('saveError').textContent));
+        }
         var ver = editVersion,
-          rec = toRecord();
+          rec = requestRecord();
         if (Q.id) rec.base = Q.saved || '';
         $('saveError').hidden = true;
         $('dirty').textContent = 'Saving…';
@@ -1534,6 +1489,10 @@
             Q.id = d.id;
             Q.saved = d.saved || Q.saved;
             if (d.issued) Q.issued = d.issued;
+            if (editVersion === ver && d.quote) {
+              Q = Object.assign(blankQuote(), d.quote, { dispatchAll: Q.dispatchAll });
+              render();
+            }
             dirty(editVersion !== ver);
             if (location.search.indexOf('id=' + d.id) < 0)
               history.replaceState(null, '', '/quote-new?id=' + encodeURIComponent(d.id));
@@ -1570,7 +1529,7 @@
         if ($('lp' + i)) $('lp' + i).innerHTML = linePrices(l);
         renderSheet();
         var ready = Q.parts.filter(function (x) {
-          return !lineNeeds(x).length;
+          return !pricing().lineNeeds(x).length;
         }).length;
         if ($('partsum'))
           $('partsum').textContent =
@@ -1590,8 +1549,12 @@
           var i = +t.getAttribute('data-l'),
             lk = t.getAttribute('data-lk'),
             l = Q.parts[i];
-          if (lk === 'qtys') l.qtys = PC.qtyList(t.value);
-          else l[lk] = t.value;
+          if (lk === 'qtys') {
+            var values = PC.quantities(t.value);
+            l.invalidQty = values ? '' : t.value;
+            l.qtys = values || [];
+            t.setAttribute('aria-invalid', String(!!l.invalidQty));
+          } else l[lk] = t.value;
           dirty(true);
           return afterLineChange(i);
         }
@@ -1615,7 +1578,12 @@
         if (k === 'fxRate' || k === 'fxBuf' || k === 'validDays') {
           var p = PC.parseNum(v);
           t.style.borderColor = p.ok ? '' : 'var(--bad)';
-          if (!p.ok) return;
+          if (!p.ok) {
+            Q[k] = null;
+            dirty(true);
+            renderStatus();
+            return;
+          }
           v = k === 'validDays' ? Math.max(1, Math.round(p.value)) || 30 : p.value;
         }
         if (k === 'round') v = num(v);
@@ -1643,7 +1611,7 @@
         if (act === 'print') return window.print();
         if (st) return statusAction(st);
         if (act === 'stgo') return statusSave(b.getAttribute('data-to'));
-        if (act === 'release') return release();
+        if (act === 'release') return release(i, b);
         if (!EDITC) return;
         if (act === 'pick') {
           PICK.open = !PICK.open;
@@ -1682,7 +1650,7 @@
           var l = Q.parts[i],
             cur = LIB[l.lib.id];
           if (!cur) return;
-          Q.parts[i] = lineFrom(cur, l);
+          Q.parts[i] = pricing().lineFrom(cur, l);
           dirty(true);
           renderLines();
           return toast(l.pn + ' updated to the library version (v' + cur.v + ').');
@@ -1749,6 +1717,8 @@
             );
             Q.status = 'draft';
             Q.parts.forEach(function (p) {
+              delete p.handoff;
+              delete p.production;
               delete p.pcc;
               delete p.orderQty;
               delete p.orderSelected;
@@ -1768,6 +1738,7 @@
             init = a[1] || {};
           if (!init.ok) throw new Error('This station cannot open quotations.');
           EDIT = !!role.edit;
+          DESK = !!role.release;
           FXR = (init.rates && init.rates.rates) || {};
           CALC = PC.make({ machines: init.machines || [], ht: init.ht || [], fx: FXR });
           var seen = {};
@@ -1807,7 +1778,7 @@
                 return api('/api/partlib/get?id=' + encodeURIComponent(id)).then(function (d) {
                   if (d && d.ok) {
                     LIB[d.part.id] = d.part;
-                    Q.parts.push(lineFrom(d.part));
+                    Q.parts.push(pricing().lineFrom(d.part));
                   }
                 });
               });
@@ -1823,7 +1794,7 @@
           if (PICK.open) loadPick();
           if (!Q.id && $('fcust')) $('fcust').focus();
           if (Q.id && Q.status === 'draft' && EDIT) loadLib();
-          if (location.hash === '#accept') {
+          if (location.hash === '#accept' && (Q.status === 'sent' || Q.status === 'draft')) {
             statusAction('won');
             $('statuscard').scrollIntoView();
           }

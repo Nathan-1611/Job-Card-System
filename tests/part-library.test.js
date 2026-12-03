@@ -1,7 +1,6 @@
 /* PART LIBRARY (stage L1, 2 Dec 2026): number entry and pricing (partcalc.js, rule part-v2), the library routes and
    their roles (partlib.js), and the customer quote made from library parts (quote-new.html) still working for the
-   quotations board, issuing and release to floor. The quote page's record code is read from the page itself
-   (PURE:BEGIN..PURE:END). Fictional data only, in temp folders made by tests/helpers.js. */
+   quotations board, issuing and release to floor. The shared quote calculation is exercised with fictional data. */
 'use strict';
 var test = require('node:test'),
   assert = require('node:assert/strict'),
@@ -375,12 +374,8 @@ test('PART LIBRARY routes: Quote station makes parts, Management views, prices w
 
 /* ---------- the customer quote (quote-new.html) ---------- */
 function quotePage() {
-  var src = fs.readFileSync(path.join(H.ROOT, 'quote-new.html'), 'utf8'),
-    a = src.indexOf('/* PURE:BEGIN'),
-    b = src.indexOf('/* PURE:END */');
-  assert.ok(a > 0 && b > a, 'pure block found in quote-new.html');
-  var ctx = { num: PC.num, CALC: PC.make({ machines: MACH, ht: HTC, fx: {} }) };
-  vm.runInNewContext(src.slice(a, b), ctx);
+  var ctx = {},
+    calc = PC.make({ machines: MACH, ht: HTC, fx: {} });
   ctx.Q = {
     status: 'draft',
     cust: 'Fictional Rigging Co',
@@ -397,7 +392,7 @@ function quotePage() {
     validDays: 30,
     parts: []
   };
-  return ctx;
+  return Object.assign(ctx, PC.quotation(ctx.Q, calc));
 }
 function plain(x) {
   return JSON.parse(JSON.stringify(x));
@@ -493,7 +488,7 @@ test('QUOTE from library parts saves a record the board, issuing, quote matching
   })[0];
   assert.equal(row.value, unit5 * 5, 'board value at the first quantity');
 
-  var sent = await app.post('/api/quote-save', { id: id, status: 'sent' }, MG);
+  var sent = await app.post('/api/quote-save', { id: id, base: s.json.saved, status: 'sent' }, MG);
   assert.equal(sent.json.ok, true, sent.text);
   assert.equal(
     sent.json.issued.document.parts[0].prices[0].unit,
@@ -516,7 +511,7 @@ test('QUOTE from library parts saves a record the board, issuing, quote matching
 
   var won = await app.post(
     '/api/quote-save',
-    { id: id, status: 'won', parts: [{ orderQty: 10 }], po: 'PO-SYN-1' },
+    { id: id, base: sent.json.saved, status: 'won', parts: [{ uid: l.uid, orderQty: 10 }], po: 'PO-SYN-1' },
     MG
   );
   assert.equal(won.json.ok, true, won.text);
@@ -592,4 +587,228 @@ test('QUOTE line from the library: a Bradley price approved on the library part 
     'MANUAL_OVERRIDE',
     'a changed price is not Bradley’s'
   );
+});
+
+test('Server prices pinned revisions and releases only accepted lines to jobs and scheduling', async function (t) {
+  let app = await H.start({ open: false });
+  t.after(() => app.clean());
+  const qs = { Cookie: 'did=QS' },
+    mg = { Cookie: 'did=MG' };
+  fs.writeFileSync(
+    app.file('devices.json'),
+    JSON.stringify({ QS: { machine: 'Quote 1' }, MG: { machine: 'Management 1' } })
+  );
+  async function post(url, data, role = qs) {
+    const r = await app.post(url, data, role);
+    assert.equal(r.json && r.json.ok, true, r.text);
+    return r.json;
+  }
+  const pdf = '%PDF-1.4\nfictional test drawing\n',
+    file = (await post('/api/quote-pdf', pdf)).id;
+  const a = (await post('/api/partlib/save', { part: { ...spacer(), draw: { file, name: 'A.pdf' } } })).part;
+  const b = (await post('/api/partlib/save', { part: { ...spacer(), rev: 'B' } })).part;
+  const c = (await post('/api/partlib/save', { part: { ...spacer(), rev: 'C' } })).part;
+  await post('/api/partlib/save', { part: { ...a, routingMarkupPct: '70' }, base: a.v });
+  app = await app.restart();
+  const parts = [a, b, c].map((p, i) => ({
+    lib: { id: p.id, v: p.v },
+    uid: p.uid,
+    qtys: [5, 10],
+    dispatch: '2030-02-0' + (i + 1),
+    ops: [],
+    pn: 'ignore',
+    pcc: 'ignore',
+    handoff: {},
+    pricingInputs: {}
+  }));
+  const input = {
+    kind: 'library',
+    parts,
+    cust: 'Example',
+    round: 1,
+    value: 4,
+    customerSnapshot: { parts: [] }
+  };
+  const save = '/api/quote-save',
+    rel = '/api/quote-release';
+  const draft = await post(save, input),
+    id = draft.id;
+  assert.equal(draft.quote.parts[0].pn, a.pn);
+  assert.equal(draft.quote.parts[0].pcc, undefined);
+  assert.equal(draft.quote.customerSnapshot.parts[0].prices[1].unit, Math.ceil(a.computed.perQty[0].price));
+  assert.equal(
+    (await app.post(save, { ...input, parts: [{ ...parts[0], lib: { id: a.id, v: 99 } }] }, qs)).status,
+    400
+  );
+  assert.equal((await app.post(save, { ...input, parts: [{ ...parts[0], qtys: [1.5] }] }, qs)).status, 400);
+  assert.equal(
+    (await app.post(save, { ...input, id, base: draft.saved, status: 'sent', preview: [] }, qs)).status,
+    400
+  );
+  const sent = await post(save, { id, base: draft.saved, status: 'sent' }, mg);
+  const choices = parts.map((p, i) => ({ uid: p.uid, orderSelected: i < 2, orderQty: i === 0 ? 10 : 5 }));
+  const accept = { id, base: sent.saved, status: 'won', parts: choices };
+  assert.equal((await app.post(save, { ...accept, base: draft.saved }, mg)).status, 409);
+  assert.equal((await app.post(save, { ...accept, parts: choices.slice().reverse() }, mg)).status, 400);
+  const won = await post(save, accept, mg);
+  assert.equal(
+    won.quote.value,
+    sent.issued.document.parts[0].prices[1].total + sent.issued.document.parts[1].prices[0].total
+  );
+  assert.equal(won.quote.parts[2].production.state, 'excluded');
+  assert.equal(won.quote.parts[0].production.label, 'Awaiting PO');
+  const cmd = {
+    id,
+    base: won.saved,
+    uid: a.uid,
+    revision: 1,
+    confirmManual: true,
+    po: 'ORDER-1',
+    due: '2030-02-09'
+  };
+  assert.equal((await app.post(rel, cmd, qs)).status, 403);
+  for (const change of [
+    { uid: c.uid },
+    { revision: 2 },
+    { po: '' },
+    { confirmManual: false },
+    { base: draft.saved },
+    { due: '2030-02-30' }
+  ]) {
+    assert.equal((await app.post(rel, { ...cmd, ...change }, mg)).status, 400);
+  }
+  let first = await post(rel, cmd, mg);
+  // Recreate the state after the event append but before the final quote append.
+  const pending = app
+    .lines('quotes.jsonl')
+    .map(JSON.parse)
+    .find((x) => x.id === id && x.parts[0].handoff && x.parts[0].handoff.state === 'pending');
+  fs.appendFileSync(app.file('quotes.jsonl'), JSON.stringify(pending) + '\n');
+  app = await app.restart();
+  const recovered = await post(rel, cmd, mg);
+  assert.equal(recovered.pcc, first.pcc);
+  first = recovered;
+  assert.equal((await post(rel, cmd, mg)).pcc, first.pcc);
+  assert.equal(fs.readFileSync(app.file('uploads/drawings/' + first.pcc + '.pdf'), 'utf8'), pdf);
+  assert.equal(
+    (await app.post(save, { ...input, id, base: first.quote.saved, status: 'draft' }, qs)).status,
+    400
+  );
+  const second = await post(rel, { ...cmd, base: first.quote.saved, uid: b.uid, due: '' }, mg);
+  assert.notEqual(first.pcc, second.pcc);
+  const jobs = (await app.get('/api/jobs', mg)).json,
+    one = jobs.find((j) => j.no === first.pcc),
+    two = jobs.find((j) => j.no === second.pcc);
+  assert.deepEqual(
+    [one.rev, one.qty, one.dueDate, two.rev, two.qty, two.dueDate],
+    ['A', 10, cmd.due, 'B', 5, parts[1].dispatch]
+  );
+  assert.deepEqual(
+    one.route.map((r) => r.h),
+    [1.17, 6.32]
+  );
+  assert.equal(one.source.partUid, a.uid);
+  assert.equal(one.source.steps[1].onCard, false);
+  assert.equal(one.source.material.perPart.unit, 'MM');
+  assert.equal(one.source.material.unitCost, undefined);
+  assert.equal(
+    app
+      .lines('events.jsonl')
+      .map(JSON.parse)
+      .filter((e) => e.type === 'job_release').length,
+    2
+  );
+  const board = (await app.get('/api/sched?wc=mill', mg)).json;
+  const items = board.machines.concat([board.unassigned]).flatMap((col) => col.items);
+  assert.ok(items.some((x) => x.pcc === first.pcc));
+  assert.ok(items.some((x) => x.pcc === second.pcc));
+  assert.equal((await app.get('/api/won', mg)).json.pending.length, 0);
+  await post('/api/job?withdraw=1', { pcc: first.pcc }, mg);
+  assert.equal((await app.get('/api/quote-get?id=' + id, mg)).json.parts[0].production.state, 'withdrawn');
+});
+test('A stopped release resumes the reserved PCC after either write', function () {
+  const hand = require('../quotehandoff'),
+    p = {
+      pn: 'TEST',
+      uid: 'line',
+      orderQty: 2,
+      ops: [{ mc: 'M', runMin: 4 }],
+      pricingInputs: { machines: [{ code: 'M', kind: 'mill' }] }
+    };
+  let q = {
+    id: 'Q',
+    kind: 'library',
+    pricingVersion: 1,
+    status: 'won',
+    cust: 'Example',
+    saved: 'base',
+    parts: [p],
+    issued: {
+      revision: 1,
+      document: { parts: [{ uid: p.uid, dispatch: '2030-01-01', prices: [{ qty: 2 }] }] }
+    }
+  };
+  const cmd = { uid: p.uid, revision: 1, base: q.saved, po: 'PO', confirmManual: true };
+  let stored,
+    count = 0,
+    attempt = 0;
+  const events = new Set();
+  const io = {
+    machines: {},
+    clean: (job) => ({ job }),
+    checkFiles() {},
+    reserve: () => String(++count),
+    save(x) {
+      stored = plain(x);
+    },
+    publish(h) {
+      if (++attempt === 1) throw Error('before event');
+      events.add(h.key);
+      if (attempt === 2) throw Error('after event');
+    }
+  };
+  assert.throws(() => hand.release(q, cmd, io), /before event/);
+  assert.equal(stored.parts[0].handoff.state, 'pending');
+  assert.throws(() => hand.release(plain(stored), cmd, io), /after event/);
+  assert.equal(hand.release(plain(stored), cmd, io).pcc, '1');
+  assert.equal(count, 1);
+  assert.equal(events.size, 1);
+  assert.equal(stored.parts[0].handoff.state, 'released');
+});
+
+test('Saved inputs hold material FX and heat cycles stable, including a direct acceptance and revision', function () {
+  const L = require('../libraryquote'),
+    ctx = { machines: MACH, ht: HTC, fx: { USD: 18 } },
+    p = { ...spacer(), uid: 'line', id: 'P-1', v: 1 };
+  p.material.landed.currency = 'USD';
+  p.pricingInputs = plain(PC.inputs(p, ctx));
+  const store = { version: () => p },
+    input = {
+      kind: 'library',
+      id: 'Q',
+      cust: 'Example',
+      saved: '2030-01-02T22:30:00Z',
+      parts: [{ uid: p.uid, lib: { id: p.id, v: 1 }, dispatch: '2030-02-03', qtys: [10], orderQty: 10 }]
+    };
+  const draft = L.save(input, null, store, ctx),
+    changed = { machines: [], ht: [], fx: { USD: 29 } };
+  const won = L.save({ ...input, status: 'won' }, draft, store, changed);
+  assert.deepEqual(won.issued.document.parts, draft.customerSnapshot.parts);
+  assert.equal(won.issued.document.date, '2030-01-03');
+  assert.equal(won.parts[0].pricingInputs.fx.USD, 18);
+  const reopened = L.save(input, won, store, changed);
+  assert.equal(L.save({ ...input, status: 'sent' }, reopened, store, changed).issued.revision, 2);
+});
+test('Part quantities never silently round, truncate or deduplicate', function () {
+  assert.deepEqual(PC.quantities('1, 10; 50'), [1, 10, 50]);
+  for (const value of [
+    '1.5',
+    '-1',
+    '2,2',
+    '1e3',
+    '100001',
+    'one',
+    Array.from({ length: 13 }, (_, i) => i + 1)
+  ])
+    assert.equal(PC.quantities(value), null);
 });

@@ -473,6 +473,81 @@ function quoteSuggest(q) {
 var QFILE = path.join(DIR, 'quotes.jsonl'),
   MATFILE = path.join(DIR, 'materials.json'),
   MATXFILE = path.join(DIR, 'materials-extra.json');
+const libraryQuote = require('./libraryquote'),
+  handoff = require('./quotehandoff'),
+  quoteFiles = require('./quotefiles');
+function pricingContext() {
+  return { machines: quoteMachineList(), ht: htCatalog(), fx: (RT.load(RATESF) || {}).rates || {} };
+}
+function quoteStamp(prev) {
+  return new Date(Math.max(Date.now(), (Date.parse(prev && prev.saved) || 0) + 1)).toISOString();
+}
+function saveQuote(q) {
+  fs.appendFileSync(QFILE, JSON.stringify(q) + '\n', { flush: true });
+}
+function floorState(pcc) {
+  if (CLOSED.has(pcc)) return 'closed';
+  readAll();
+  const events = CACHE.byPcc.get(pcc) || [];
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (events[i].type === 'job_withdraw') return 'withdrawn';
+    if (events[i].type === 'job_release') return 'released';
+  }
+  return 'missing';
+}
+function releaseDesk(by) {
+  function files(p) {
+    return quoteFiles.files(p, PLIBSTORE.all()[p.lib.id], UPD, safe2);
+  }
+  return {
+    by,
+    clean: cleanJob,
+    machines: machineList(),
+    checkFiles: files,
+    reserve: (key) => pccReserve(1, key, true)[0],
+    save(q) {
+      q.saved = quoteStamp(q);
+      q.by = by;
+      saveQuote(q);
+    },
+    publish(h, p) {
+      readAll();
+      const events = CACHE.byPcc.get(h.pcc) || [];
+      if (events.some((e) => e.type === 'job_release' && e.eid === h.key)) return;
+      if (
+        CLOSED.has(h.pcc) ||
+        events.some((e) => !String(e.eid).startsWith(h.key + ':')) ||
+        allJobs().some((j) => String(j.no) === h.pcc)
+      )
+        throw Error('PCC already in use. Reconcile this order before retrying.');
+      const list = files(p),
+        job = h.job;
+      quoteFiles.stage(list, job, UPD, safe2);
+      const common = {
+        station: 'RELEASE',
+        byName: h.by,
+        serverTime: Date.now(),
+        lateBy: 0,
+        opNo: null,
+        pcc: h.pcc,
+        pn: job.pn,
+        rev: job.rev
+      };
+      for (const f of list) {
+        const eid = h.key + ':' + f.kind;
+        if (!events.some((e) => e.eid === eid))
+          appendEvent({
+            ...common,
+            eid,
+            type: 'file_upload',
+            d: { kind: f.kind, name: f.name, size: f.size, po: job.po }
+          });
+      }
+      appendEvent({ ...common, eid: h.key, type: 'job_release', d: { job } });
+      jobsCache.t = 0;
+    }
+  };
+}
 function qAll() {
   var m = {};
   try {
@@ -834,7 +909,7 @@ var PCCFILE = path.join(DIR, 'pcc-counter.json');
 function pccTop() {
   var top = 0;
   function see(p) {
-    if (/^\d{3,7}$/.test(String(p || ''))) top = Math.max(top, +p);
+    if (/^\d{1,9}$/.test(String(p || ''))) top = Math.max(top, +p);
   }
   try {
     legLoad();
@@ -857,7 +932,7 @@ function pccTop() {
   } catch (e) {}
   return top;
 }
-function pccReserve(n, why) {
+function pccReserve(n, why, strict) {
   var top = pccTop(),
     out = [];
   for (var i = 1; i <= n; i++) out.push(String(top + i));
@@ -866,7 +941,9 @@ function pccReserve(n, why) {
       PCCFILE,
       JSON.stringify({ last: top + n, at: new Date().toISOString(), why: String(why || '').slice(0, 80) })
     );
-  } catch (e) {}
+  } catch (e) {
+    if (strict) throw Error('Could not reserve a PCC.');
+  }
   return out;
 }
 function libList(pn, rev) {
@@ -1764,7 +1841,7 @@ function appendEvent(o) {
   // the ONLY way a line is added to the live log
   readAll();
   o.seq = CACHE.last + 1;
-  fs.appendFileSync(LOG, JSON.stringify(o) + '\n');
+  fs.appendFileSync(LOG, JSON.stringify(o) + '\n', { flush: o.type === 'job_release' });
   readAll();
   return o;
 }
@@ -6020,9 +6097,7 @@ var server = http.createServer(function (req, res) {
       readBody: readBody,
       send: send,
       store: PLIBSTORE,
-      ctx: function () {
-        return { machines: quoteMachineList(), ht: htCatalog(), fx: (RT.load(RATESF) || {}).rates || {} };
-      },
+      ctx: pricingContext,
       dir: DIR,
       upd: UPD,
       ballib: BALLIB,
@@ -8706,7 +8781,11 @@ var server = http.createServer(function (req, res) {
   /* QUOTING: pricebook.jsonl (Estitrack quotes + invoiced lines, made by tools/estitrack-import.js prices) joined with master.jsonl actual hours and machines-ref.json rates.
      Nothing is typed in: the suggestion is what the same part really cost and was really charged. The mark-up is learned from the shop's own past jobs (invoiced price / hours x machine rate). */
   if (url === '/api/quote-role')
-    return send(res, 200, JSON.stringify({ ok: true, edit: isQuote(req), view: isMonQA(req) })); // Quote station = builds quotations; Management (order desk) = sees the board and marks Sent / Accepted / Rejected
+    return send(
+      res,
+      200,
+      JSON.stringify({ ok: true, edit: isQuote(req), release: isDesk(req), view: isMonQA(req) })
+    ); // Quote station = builds quotations; Management (order desk) = sees the board and marks Sent / Accepted / Rejected
   if (url === '/quote') {
     if (!isMonQA(req))
       return send(
@@ -8848,7 +8927,12 @@ var server = http.createServer(function (req, res) {
                   return p.pn;
                 })
                 .map(function (p) {
-                  return { pn: p.pn, rev: p.rev || '', qty: +p.orderQty || 0 };
+                  return {
+                    pn: p.pn,
+                    rev: p.rev || '',
+                    qty: p.orderSelected === false ? 0 : +p.orderQty || 0,
+                    production: x.kind === 'library' ? handoff.status(x, p, floorState) : undefined
+                  };
                 }),
               followUp: x.followUp,
               summary: x.summary
@@ -8864,7 +8948,33 @@ var server = http.createServer(function (req, res) {
   if (url === '/api/quote-get') {
     if (!isMonQA(req)) return send(res, 403, JSON.stringify({ ok: false }));
     var qg = qAll()[q.id];
-    return send(res, qg ? 200 : 404, JSON.stringify(qg || { ok: false }));
+    return send(res, qg ? 200 : 404, JSON.stringify(handoff.view(qg, floorState) || { ok: false }));
+  }
+  if (url === '/api/quote-release' && req.method === 'POST') {
+    if (!isDesk(req))
+      return send(res, 403, JSON.stringify({ ok: false, err: 'Release from Management or Admin.' }));
+    return readBody(req, res, function (b) {
+      try {
+        const order = qAll()[b.id],
+          link = handoff.release(order, b, releaseDesk(devName(req)));
+        return send(
+          res,
+          200,
+          JSON.stringify({ ok: true, pcc: link.pcc, quote: handoff.view(order, floorState) })
+        );
+      } catch (e) {
+        return send(
+          res,
+          400,
+          JSON.stringify({
+            ok: false,
+            err: e.code
+              ? 'Could not prepare the job. Reload the quote and check the files before retrying.'
+              : e.message
+          })
+        );
+      }
+    });
   }
   if (url === '/api/quote-save' && req.method === 'POST') {
     if (!isMonQA(req))
@@ -8872,6 +8982,7 @@ var server = http.createServer(function (req, res) {
     return readBody(req, res, function (b) {
       var qa2 = qAll(),
         id = String(b.id || '').replace(/[^A-Za-z0-9-]/g, '');
+      const original = b;
       if (!isQuote(req)) {
         // the order desk (Management) cannot make or edit a quotation: it can only mark an existing one Sent, Accepted (won) or Rejected (lost); nothing else in the record is taken from the browser
         var cur = qa2[id],
@@ -8916,6 +9027,9 @@ var server = http.createServer(function (req, res) {
             });
         }
         if (st === 'lost') nb.lostWhy = String(b.lostWhy || '').slice(0, 80);
+        nb.base = b.base;
+        if (cur.kind === 'library' && st === 'sent' && b.preview) nb.preview = b.preview;
+        if (cur.kind === 'library' && st === 'won') nb.parts = original.parts;
         b = nb;
       }
       if (!id && !b.pn && !b.cust && !(b.ops && b.ops.length) && !(b.parts && b.parts.length))
@@ -8927,9 +9041,15 @@ var server = http.createServer(function (req, res) {
           var m = /^Q-(\d{4})-(\d+)$/.exec(k);
           if (m && +m[1] === yr) mx = Math.max(mx, +m[2]);
         });
-        id = 'Q-' + yr + '-' + ('000' + (mx + 1)).slice(-4);
+        id = 'Q-' + yr + '-' + String(mx + 1).padStart(4, '0');
       }
       var prevQ = qa2[id] || null;
+      const library = b.kind === 'library' || (prevQ && prevQ.kind === 'library');
+      if (
+        library &&
+        ((prevQ && prevQ.kind !== 'library') || (!prevQ && original.id) || (prevQ && b.base == null))
+      )
+        return send(res, 409, JSON.stringify({ ok: false, err: 'Reopen this quote before saving.' }));
       if (b.base != null) {
         // the one-page builder sends the version it opened: refuse to overwrite someone else's later save
         if (prevQ && String(b.base) !== String(prevQ.saved || ''))
@@ -8945,29 +9065,47 @@ var server = http.createServer(function (req, res) {
         delete b.base;
       }
       b.id = id;
-      b.saved = new Date().toISOString();
+      b.saved = quoteStamp(prevQ);
       b.by = devName(req);
-      try {
-        QENQ.guardSave(b, prevQ, QENQSTORE); // a "Bradley reply" price must come from Use this price (checked against Stock), never typed in
-        QMAT.applyToRecord(b, prevQ, b.by || 'station', b.saved); // stock material values worked out here, exactly, not taken from the browser
-      } catch (e) {
-        return send(
-          res,
-          400,
-          JSON.stringify({ ok: false, err: 'Material values could not be worked out: ' + e.message })
-        );
+      if (library) {
+        try {
+          b = libraryQuote.save(b, prevQ, PLIBSTORE, pricingContext());
+        } catch (e) {
+          return send(res, 400, JSON.stringify({ ok: false, err: e.message }));
+        }
+      } else {
+        try {
+          QENQ.guardSave(b, prevQ, QENQSTORE); // a "Bradley reply" price must come from Use this price (checked against Stock), never typed in
+          QMAT.applyToRecord(b, prevQ, b.by || 'station', b.saved); // stock material values worked out here, exactly, not taken from the browser
+        } catch (e) {
+          return send(
+            res,
+            400,
+            JSON.stringify({ ok: false, err: 'Material values could not be worked out: ' + e.message })
+          );
+        }
+        try {
+          require('./quoteissue').prepare(b, prevQ, b.saved);
+        } catch (e) {
+          return send(res, 400, JSON.stringify({ ok: false, err: e.message }));
+        }
       }
       try {
-        require('./quoteissue').prepare(b, prevQ, b.saved);
-      } catch (e) {
-        return send(res, 400, JSON.stringify({ ok: false, err: e.message }));
-      }
-      try {
-        fs.appendFileSync(QFILE, JSON.stringify(b) + '\n');
+        saveQuote(b);
       } catch (e) {
         return send(res, 500, JSON.stringify({ ok: false, err: 'Could not save the quote.' }));
       }
-      send(res, 200, JSON.stringify({ ok: true, id: id, saved: b.saved, issued: b.issued || null }));
+      send(
+        res,
+        200,
+        JSON.stringify({
+          ok: true,
+          id: id,
+          saved: b.saved,
+          issued: b.issued || null,
+          quote: library ? handoff.view(b, floorState) : undefined
+        })
+      );
     });
   }
   /* HAND-OFF: the server is the USB stick. A programmer opens /handoff?pcc=... and saves the PCC's drawing, ballooned drawing and customer model(s) into a folder. When they confirm, the model files leave the server (moved to library/_delivered, purged after 30 days); the programmer's own part library is now the keeper. */
@@ -9681,7 +9819,7 @@ var server = http.createServer(function (req, res) {
         wpo[k] = { po: k, cust: j.cust || '', pccs: [] };
         wo.push(wpo[k]);
       }
-      var qm = quoteMatch(j.pn);
+      var qm = j.source && j.source.quoteId ? wq[j.source.quoteId] : quoteMatch(j.pn);
       wpo[k].pccs.push({
         no: j.no,
         pn: j.pn,
@@ -9707,7 +9845,7 @@ var server = http.createServer(function (req, res) {
             x.parts &&
             x.parts.length &&
             x.parts.every(function (p) {
-              return p.pcc;
+              return p.pcc || p.orderSelected === false;
             })
           )
         );
@@ -9715,12 +9853,13 @@ var server = http.createServer(function (req, res) {
       .map(function (x) {
         return {
           id: x.id,
+          library: x.kind === 'library',
           pn: x.pn,
           cust: x.cust,
           po: x.po || '',
           parts: (x.parts && x.parts.length ? x.parts : [x])
             .filter(function (p) {
-              return p.pn && !p.pcc;
+              return p.pn && !p.pcc && p.orderSelected !== false;
             })
             .map(function (p) {
               return { pn: p.pn, rev: p.rev || '', qty: +p.orderQty || 0 };
@@ -9785,6 +9924,15 @@ var server = http.createServer(function (req, res) {
       var qm = null;
       try {
         var qax = qAll();
+        if (jb.source && jb.source.quoteId) {
+          const origin = qax[jb.source.quoteId];
+          const line =
+            origin &&
+            origin.issued &&
+            origin.issued.revision === jb.source.revision &&
+            origin.parts.find((p) => p.uid === jb.source.partUid);
+          if (line) qm = Object.assign({}, origin, line);
+        }
         Object.keys(qax).forEach(function (k) {
           var x = qax[k];
           if (
@@ -9802,7 +9950,7 @@ var server = http.createServer(function (req, res) {
         });
       } catch (e) {}
       var byPcc = !!qm;
-      if (!qm) qm = quoteMatch(jb.pn) || {}; // the quote this PCC was released from (by PCC), else the best quote for the part
+      if (!qm) qm = jb.source && jb.source.quoteId ? {} : quoteMatch(jb.pn) || {}; // the quote this PCC was released from (by PCC), else the best quote for the part
       var qSrc = qm.id ? { id: qm.id, status: qm.status } : null;
       jb = Object.assign({}, jb, {
         pn: qm.pn || jb.pn,

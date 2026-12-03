@@ -2,6 +2,16 @@ JOB TRACKER v1.0 (29 Nov 2026): see RELEASE-NOTES-v1.0.txt first (set-up, going 
 
 Shop Floor Job Tracker - v0.95 (25 Nov 2026)
 
+LIBRARY QUOTATIONS (local update, 3 December 2026)
+The following applies to the new Part library workflow. Earlier quotation screens are described below.
+Save each part, choose QUOTE, check quantities and proposed dispatch dates, then review the customer preview.
+Mark as sent freezes the offer. It does not email the customer. On acceptance, tick only ordered parts and select their agreed quantities.
+Management or Admin opens the accepted quotation, enters the PO, checks the confirmed dispatch date on each part and releases it individually.
+Check any steps listed for separate handling. The PCC appears on the floor and supported machine queues. Allocate time in the scheduler.
+For an interrupted release, reload the quotation and use Finish release. Check the existing PCC before any manual intake.
+Wait for tablet pages to finish. If necessary, prepare them again from the quotation. Check drawings, ballooning and inspection requirements.
+Older orders without a verified link need manual review. See docs/quoting/QUOTE-BACKEND.md.
+
 RUN
 1. Install Node.js on the server PC.
 2. Put index.html and server.js in one folder.

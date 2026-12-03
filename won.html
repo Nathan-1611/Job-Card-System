@@ -213,12 +213,14 @@
               .map(function (x) {
                 return (
                   '<tr><td>' +
-                  esc(x.id) +
+                  (x.library
+                    ? '<a href="/quote-new?id=' + encodeURIComponent(x.id) + '">' + esc(x.id) + '</a>'
+                    : esc(x.id)) +
                   '</td><td>' +
                   (x.parts && x.parts.length
                     ? x.parts
                         .map(function (p) {
-                          return esc(p.pn) + (p.qty ? ' x ' + p.qty : '');
+                          return esc(p.pn) + (p.rev ? ' · ' + esc(p.rev) : '') + (p.qty ? ' x ' + p.qty : '');
                         })
                         .join('<br>')
                     : esc(x.pn)) +
@@ -230,7 +232,7 @@
                 );
               })
               .join('') +
-            '</table><div class="mu" style="margin-top:6px">Open the Order desk and drop the purchase order to release them.</div></div>' +
+            '</table><div class="mu" style="margin-top:6px">Open a linked quote to release each ordered part. For older orders, use the Order desk.</div></div>' +
             h;
         $('w').innerHTML = h || '<div class="mu">No orders on the floor yet.</div>';
       }
