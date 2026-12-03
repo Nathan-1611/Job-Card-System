@@ -35,6 +35,8 @@ A library part describes how to make and price something. The same revision can 
 
 ## Airwave implementation sequence
 
+**First implementation, 3 December.** The [commercial database rehearsal](../../commercial/README.md) now imports copied logs into PostgreSQL, checks the result and exercises split releases and deliveries with fictional data. The running application still writes the original logs. The import and comparison portion of step 1 is available for review.
+
 Airwave's product boundaries keep Stock, commercial work and manufacturing independently deployable. Use the Java service and PostgreSQL conventions from Airwave. Reconcile the existing commercial pilot in `modules/api` before choosing its replacement or extension. Keep Stock as the sole inventory writer. Use shared identity for accounts and grants. Exchange versioned requests and acknowledgements across product boundaries.
 
 1. **Build a read-only PostgreSQL import and comparison first.** In a dedicated commercial schema, import fictional part versions, quotes and issued lines from the append-only logs. Keep source IDs, version keys and unmapped rows. Preserve issued amounts exactly. Compare the current version, every quantity break, currency, selected quantity, dates and linked PCC. Run the import twice and require identical results. Keep Nathan as the single writer during comparison.

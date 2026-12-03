@@ -12,6 +12,7 @@
     "format": "prettier --write \"*.js\" \"*.html\" ui.css \"tools/*.js\" \"scripts/*.js\" \"tests/*.js\"",
     "format:check": "prettier --check \"*.js\" \"*.html\" ui.css \"tools/*.js\" \"scripts/*.js\" \"tests/*.js\"",
     "test": "node --test \"tests/*.test.js\"",
+    "test:commercial": "node commercial/verify.js",
     "docs": "node scripts/gen-docs.js",
     "loadtest": "node tools/loadtest.js --url http://localhost:3000 --stations 35 --monitors 3 --seconds 60"
   },
