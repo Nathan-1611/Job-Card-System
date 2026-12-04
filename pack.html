@@ -174,6 +174,37 @@
       .cv .tick {
         display: none;
       }
+      /* PCC + PO QR code, top left of the cover. Drawn in the browser by /qrcode.js (no outside service); see docs/QRCODE.md */
+      .cv .qr {
+        position: absolute;
+        left: 22px;
+        top: 16px;
+        width: 116px;
+        height: 116px;
+      }
+      .cv .qr svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .cv .qrt {
+        position: absolute;
+        left: 14px;
+        top: 131px;
+        width: 132px;
+        font-size: 10.5px;
+        line-height: 1.2;
+        text-align: center;
+      }
+      .cv .qrt div {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .tb .warn {
+        color: #ffd27a;
+        font-size: 13px;
+      }
       @media screen {
         .cv input.f:hover,
         .cv input.f:focus {
@@ -300,11 +331,12 @@
   </head>
   <body>
     <div class="tb">
-      <b>Job pack</b><span class="m" id="info">Loading…</span><span style="flex: 1"></span
-      ><span class="ok" id="sv"></span><button class="g" id="save">Save changes</button
-      ><button id="print">Print the full pack</button>
+      <b>Job pack</b><span class="m" id="info">Loading…</span><span class="warn" id="qrw"></span
+      ><span style="flex: 1"></span><span class="ok" id="sv"></span
+      ><button class="g" id="save">Save changes</button><button id="print">Print the full pack</button>
     </div>
     <div id="out"></div>
+    <script src="/qrcode.js"></script>
     <script>
       function $(i) {
         return document.getElementById(i);
@@ -372,6 +404,35 @@
         });
         if (!v.fin) v.fin = {};
         return v;
+      }
+      /* ---------- QR code on the cover: PCC + PO, made offline by /qrcode.js (docs/QRCODE.md) ----------
+         The PO is the one the PCC carries (entered when the quote was won and the order released). "No PO" is the
+         order desk's placeholder, so it counts as none and the code then holds the PCC only. */
+      function poOf(j) {
+        var p = String(j.po == null ? '' : j.po).trim();
+        return /^no\s*po$/i.test(p) ? '' : p;
+      }
+      function qrBlock(j) {
+        if (!window.QR) return ''; /* /qrcode.js not served: the pack still works, build() shows a warning */
+        var po = poOf(j),
+          t = QR.jobText(j.no, po),
+          s;
+        try {
+          s = QR.svg(t, { ecl: 'Q', border: 4 });
+        } catch (e) {
+          return '';
+        }
+        return (
+          '<div class="qr" title="' +
+          esc(t) +
+          '">' +
+          s +
+          '</div><div class="qrt"><div>PCC ' +
+          esc(j.no) +
+          '</div><div>' +
+          (po ? (/^po\b/i.test(po) ? '' : 'PO ') + esc(po) : 'no PO') +
+          '</div></div>'
+        );
       }
       /* ---------- the routing cover, redrawn on the layout of the scanned sheet ---------- */
       function cover(p) {
@@ -471,6 +532,7 @@
           );
         }
         h += '<div class="cv">';
+        h += qrBlock(j);
         h += A(
           140,
           52,
@@ -920,6 +982,19 @@
           (tot === 1 ? '' : 's') +
           (er ? ' · ' + er : '') +
           ' · click a field to change it, click a box to tick it';
+        /* screen only (the toolbar is never printed): say when the QR code is missing or holds no PO */
+        var nopo = DATA.packs
+          .filter(function (p) {
+            return !p.err && !poOf(p.job);
+          })
+          .map(function (p) {
+            return p.no;
+          });
+        $('qrw').textContent = !window.QR
+          ? 'QR code missing: the server does not send /qrcode.js'
+          : nopo.length
+            ? 'No PO yet on PCC ' + nopo.join(', ') + ': the QR code holds the PCC number only'
+            : '';
       }
       function tools() {
         var s = DATA.packs.filter(function (p) {
