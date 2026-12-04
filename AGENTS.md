@@ -182,7 +182,7 @@ Extra lock: **Management PIN** (`JOB_MGMT_PIN`, default = settings PIN) via cook
 | `balloon-edit.html` | Balloon editor (add/move/delete/renumber, ★ critical, save/print). | `/api/ballooned`, `/api/balloonrules`, `/api/upload`, `/api/crit` |
 | `balloon-check.html` | Supervisor/Management search of a PCC → editor → print. | `/api/ballooned`, `/api/jobs`, `/api/crit` |
 | `qcentry.html`, `qcreport.html` | QC size entry per balloon/serial; printable final inspection report. | `/api/meas`, `/api/report3d`, `/api/jobs` |
-| `pack.html`, `delivery.html`, `won.html` | Job pack, delivery notes, "Orders on the floor". | `/api/pack`, `/api/delivery`, `/api/won` |
+| `pack.html`, `delivery.html`, `won.html` | Job pack (routing cover carries a PCC + PO QR code, see `docs/QRCODE.md`), delivery notes, "Orders on the floor". | `/api/pack`, `/qrcode.js`, `/api/delivery`, `/api/won` |
 | `closeout.html` | Close-off of finished PCCs (finals + docs + pack ready → archive). PIN-locked. | `/api/closeout*` |
 | `handoff.html` | Programmer pulls drawing/ballooned/models for a PCC (copies, never moves). | `/api/handoff*` |
 | `export.html` | Time export (hours per PCC/op/operator). PIN-locked. | `/api/export` |
@@ -191,7 +191,7 @@ Extra lock: **Management PIN** (`JOB_MGMT_PIN`, default = settings PIN) via cook
 
 ### 6.3 Browser scripts (shared, served by the server)
 
-`balloon.js` — drawing ballooning engine: pdf.js reads outlines/lines/text, groups dimension glyphs, places balloons in white space, rewrites the PDF as `<name>_FO.pdf` with pdf-lib; `Balloon.run(bytes, pdfjs, PDFLib, progress)`. Runs **in the browser on a Management PC** (not the server). `camplan.js` — quote add-on that calls the planner after a STEP drop and fills routing/stock. `stlview.js` — plain-WebGL STL viewer (tablet, part history, companion). `methodview.js` — method overview of a part revision (ops, model, video, drawing pages, notes). `awake.js` — keep-screen-on + screen saver (per device, `localStorage awakeCfg`). `gear.js` — settings wheel on standalone pages.
+`balloon.js` — drawing ballooning engine: pdf.js reads outlines/lines/text, groups dimension glyphs, places balloons in white space, rewrites the PDF as `<name>_FO.pdf` with pdf-lib; `Balloon.run(bytes, pdfjs, PDFLib, progress)`. Runs **in the browser on a Management PC** (not the server). `camplan.js` — quote add-on that calls the planner after a STEP drop and fills routing/stock. `stlview.js` — plain-WebGL STL viewer (tablet, part history, companion). `methodview.js` — method overview of a part revision (ops, model, video, drawing pages, notes). `awake.js` — keep-screen-on + screen saver (per device, `localStorage awakeCfg`). `gear.js` — settings wheel on standalone pages. `qrcode.js` — offline QR code generator (SVG, byte mode, versions 1-10); `QR.jobText`/`QR.parseJob` define the `PCC:<pcc>;PO:<po>` payload printed on the job pack cover and read by the tool store (TiTaVEND). Full notes: `docs/QRCODE.md`.
 
 ### 6.4 `step3d/` (Python helpers, called by the server through `child_process`)
 

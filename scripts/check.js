@@ -52,6 +52,7 @@ var BROWSER = pages.concat(
     'camplan.js',
     'gear.js',
     'methodview.js',
+    'qrcode.js',
     'spec.js',
     'stlview.js'
   ].map(function (n) {

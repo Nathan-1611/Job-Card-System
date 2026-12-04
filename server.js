@@ -5992,6 +5992,15 @@ var server = http.createServer(function (req, res) {
     return send(res, 200, rfc(path.join(DIR, 'stlview.js')), 'text/javascript; charset=utf-8');
   if (url === '/balloon.js')
     return send(res, 200, rfc(path.join(DIR, 'balloon.js')), 'text/javascript; charset=utf-8');
+  if (url === '/qrcode.js') {
+    // offline QR code generator (PCC + PO on the job pack cover); see docs/QRCODE.md.
+    // A missing file answers 404 at once: the pack's <script src> must never hang, or the whole pack page waits on it.
+    try {
+      return send(res, 200, rfc(path.join(DIR, 'qrcode.js')), 'application/javascript; charset=utf-8');
+    } catch (e) {
+      return send(res, 404, '', 'application/javascript; charset=utf-8');
+    }
+  }
   if (url === '/calendar.js')
     return send(res, 200, rfc(path.join(DIR, 'calendar.js')), 'application/javascript; charset=utf-8');
   if (url === '/awake.js')
