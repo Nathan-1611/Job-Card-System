@@ -3786,6 +3786,23 @@ function badgeState() {
   BDC = { k: k, v: m };
   return m;
 }
+// a printed employee QR badge (EMP:<number>, Badges page) is looked up by employee number. The tablet takes the EMP: off and
+// sends only the number. The employee's registered card(s) decide: any active card = OK, all switched off = refused.
+// The printed code is not a secret, so it never carries a sign-off role (mgmt / head): those still need the card.
+function badgeByEmp(emp) {
+  var want = String(emp || '')
+      .trim()
+      .toUpperCase(),
+    bst = badgeState(),
+    best = null;
+  if (!want) return null;
+  Object.keys(bst).forEach(function (k) {
+    var x = bst[k];
+    if (String(x.emp).toUpperCase() !== want) return;
+    if (!best || (x.active && !best.active) || (x.active === best.active && x.at > best.at)) best = x;
+  });
+  return best ? { emp: best.emp, name: best.name, active: best.active, role: '', disc: '' } : null;
+}
 // roles on a badge: 'mgmt' (management) or 'head' (head of a discipline: Mill, Lathe or Wire, at most 2 per discipline). A schedule update needs management + the head of every discipline it touches.
 var SIGN_DISCS = ['Mill', 'Lathe', 'Wire'],
   SIGN_MAXHEADS = 2;
@@ -5994,6 +6011,14 @@ var server = http.createServer(function (req, res) {
     return send(res, 200, rfc(path.join(DIR, 'balloon.js')), 'text/javascript; charset=utf-8');
   if (url === '/calendar.js')
     return send(res, 200, rfc(path.join(DIR, 'calendar.js')), 'application/javascript; charset=utf-8');
+  if (url === '/qrcode.js') {
+    // QR codes for the pack cover and the employee badges (docs/QR-CODES.md). A missing file answers 404 at once:
+    // the pack's <script src> is parser-blocking, so a hanging request would freeze the whole page.
+    var qrf = path.join(DIR, 'qrcode.js');
+    if (!fs.existsSync(qrf))
+      return send(res, 404, '// qrcode.js missing', 'application/javascript; charset=utf-8');
+    return send(res, 200, rfc(qrf), 'application/javascript; charset=utf-8');
+  }
   if (url === '/awake.js')
     return send(res, 200, rfc(path.join(DIR, 'awake.js')), 'application/javascript; charset=utf-8');
   if (url === '/api/rest' && q.station) {
@@ -7342,7 +7367,7 @@ var server = http.createServer(function (req, res) {
   if (url === '/api/badge') {
     // a tablet asks who a scanned card belongs to: name, number and role (mgmt / head + discipline) come back
     var bdu = String(q.uid || '').toUpperCase(),
-      bdb = badgeState()[bdu];
+      bdb = bdu ? badgeState()[bdu] : badgeByEmp(q.emp);
     if (!bdb) return send(res, 200, JSON.stringify({ ok: false, err: 'unknown' }));
     if (!bdb.active) return send(res, 200, JSON.stringify({ ok: false, err: 'inactive' }));
     return send(

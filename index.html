@@ -1613,7 +1613,7 @@
         return e.lateBy > 15000 && e.clientTime ? e.clientTime : e.serverTime;
       }
 
-      const VER = 'v1.0.1 · 30 Nov 2026';
+      const VER = 'v1.0.2 · 5 Dec 2026';
       let STATION = '',
         DEV = null,
         NEED = false,
@@ -3196,17 +3196,24 @@
         if (PROFILE !== 'qc') setTimeout(sendStatus, 400);
       }
 
-      /* who a badge belongs to: a card ID (8, 14 or 20 hex characters, typed by the dock or a USB reader) is looked up on the server; demo numbers only while DEMO is on */
+      /* who a badge belongs to: a card ID (8, 14 or 20 hex characters, typed by the dock or a USB reader) is looked up on the server; demo numbers only while DEMO is on.
+         A printed employee QR badge reads EMP:<number> (Badges page): the EMP: part is not needed, it is taken off here and only the number goes to the server. */
       const isUid = (s) => /^([0-9A-F]{8}|[0-9A-F]{14}|[0-9A-F]{20})$/.test(s);
+      const empOf = (s) => {
+        const m = /^EMP[^A-Za-z0-9]{0,3}([A-Za-z0-9._-]{1,12})$/i.exec(s);
+        return m ? m[1] : '';
+      };
       function badgeWho(code, cb) {
-        const c = String(code || '')
+        let c = String(code || '')
           .trim()
           .toUpperCase();
+        const emp = empOf(c);
+        if (emp) c = emp;
         if (DEMO && BADGES[c]) return cb({ id: c, name: BADGES[c] });
-        if (!isUid(c)) return cb(null, 'Badge not recognised. Scan again.');
+        if (!emp && !isUid(c)) return cb(null, 'Badge not recognised. Scan again.');
         xhr(
           'GET',
-          '/api/badge?uid=' + c,
+          '/api/badge?' + (emp ? 'emp=' : 'uid=') + encodeURIComponent(c),
           null,
           function (j) {
             if (j && j.ok) cb({ id: String(j.emp), name: j.name, role: j.role || '', disc: j.disc || '' });
@@ -3277,7 +3284,7 @@
           if (e.key === 'Enter') {
             const c = buf;
             buf = '';
-            if (c.length >= 6) {
+            if (c.length >= 6 || /^EMP[^A-Za-z0-9]/i.test(c)) {
               e.preventDefault();
               if (qs2) qRelease(c);
               else if (sg) signBadge(c);

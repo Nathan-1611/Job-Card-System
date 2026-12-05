@@ -97,6 +97,34 @@
       .cv .big {
         font-size: 22px;
       }
+      /* QR code of the PCC (PCC:<pcc>;PO:<po>, docs/QR-CODES.md): top left, left of the company address */
+      .cv .qr {
+        position: absolute;
+        left: 22px;
+        top: 16px;
+        width: 116px;
+        height: 116px;
+      }
+      .cv .qr svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .cv .qrt {
+        position: absolute;
+        left: 22px;
+        top: 131px;
+        width: 116px;
+        text-align: center;
+        font-size: 10px;
+        line-height: 1.2;
+        white-space: normal;
+      }
+      .tb .warn {
+        color: #b86e00;
+        font-weight: 700;
+        margin-left: 12px;
+      }
       .cv .h {
         font-size: 25px;
         text-decoration: underline;
@@ -300,11 +328,12 @@
   </head>
   <body>
     <div class="tb">
-      <b>Job pack</b><span class="m" id="info">Loading…</span><span style="flex: 1"></span
-      ><span class="ok" id="sv"></span><button class="g" id="save">Save changes</button
-      ><button id="print">Print the full pack</button>
+      <b>Job pack</b><span class="m" id="info">Loading…</span><span class="warn" id="qrw"></span
+      ><span style="flex: 1"></span><span class="ok" id="sv"></span
+      ><button class="g" id="save">Save changes</button><button id="print">Print the full pack</button>
     </div>
     <div id="out"></div>
+    <script src="/qrcode.js"></script>
     <script>
       function $(i) {
         return document.getElementById(i);
@@ -372,6 +401,29 @@
         });
         if (!v.fin) v.fin = {};
         return v;
+      }
+      /* ---------- QR code of the PCC: the tool store (TiTaVEND) scans it to book tools to this job ---------- */
+      function poOf(j) {
+        var po = String((j && j.po) || '').trim();
+        return /^no po$/i.test(po) ? '' : po;
+      }
+      function qrBlock(j) {
+        if (!window.QR) return '';
+        var txt = QR.jobText(j.no, poOf(j)),
+          svg = '';
+        try {
+          svg = QR.svg(txt, { ecl: 'Q', border: 4 });
+        } catch (e) {
+          return '';
+        }
+        return (
+          '<div class="qr">' +
+          svg +
+          '</div><div class="qrt">PCC ' +
+          esc(j.no) +
+          (poOf(j) ? '<br>PO ' + esc(poOf(j)) : '') +
+          '</div>'
+        );
       }
       /* ---------- the routing cover, redrawn on the layout of the scanned sheet ---------- */
       function cover(p) {
@@ -471,6 +523,7 @@
           );
         }
         h += '<div class="cv">';
+        h += qrBlock(j);
         h += A(
           140,
           52,
@@ -895,6 +948,18 @@
           });
         });
         $('out').innerHTML = o;
+        var noPo = DATA.packs
+          .filter(function (p) {
+            return !p.err && !poOf(p.job);
+          })
+          .map(function (p) {
+            return p.no;
+          });
+        $('qrw').textContent = !window.QR
+          ? 'QR code missing (qrcode.js not served)'
+          : noPo.length
+            ? 'No PO in the QR code of PCC ' + noPo.join(', ')
+            : '';
         var ss = document.querySelectorAll('.sheet');
         if (ss.length) ss[ss.length - 1].className += ' last';
         var er = DATA.packs
