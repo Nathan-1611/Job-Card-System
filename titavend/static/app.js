@@ -707,6 +707,7 @@ async function facets() { if (!S.facets) S.facets = await api("GET", "/api/tools
    pick any mix of Type, Section, Size, Description, Maker, Material, Drawer –
    every list only shows what is still available, with counts)
    ====================================================================== */
+const ISO_NAMES = { P: "steel", M: "stainless", K: "cast iron", N: "aluminium / non-ferrous", S: "titanium / superalloys", H: "hardened steel" };
 const FACETS = [
   ["type", "Type"], ["section", "Section"], ["size", "Size"], ["description", "Description"],
   ["manufacturer", "Manufacturer"], ["material", "Material (ISO)"], ["drawer", "Drawer"], ["supplier", "Supplier"],
@@ -768,6 +769,7 @@ async function finder(root, opts = {}) {
     <aside class="facets">
       <input class="fsearch" placeholder="Search anything: name, bin, barcode, size…" value="${esc(f.q)}">
       <div class="chips" style="margin:8px 0" data-role="status">${[["", "All"], ["instock", "In stock"], ["low", "Below min"], ["out", "Empty"]].map(([k, l]) => `<button class="chip ${f.status === k ? "on" : ""}" data-st="${k}">${l}</button>`).join("")}</div>
+      <div class="isobar" data-role="iso"></div>
       <div class="row" style="margin-bottom:6px"><b class="grow">Filters</b><button class="btn small" data-role="clear">Clear all</button></div>
       <div data-role="facets"></div>
     </aside>
@@ -785,9 +787,20 @@ async function finder(root, opts = {}) {
   $r("sort").value = f.sort;
   let limit = 250;
 
+  // ISO material groups as big buttons at the top (like the PMKNSH buttons on the old Excel sheet): filters what is left by material
+  const drawIso = () => {
+    const words = f.q.toLowerCase().split(/\s+/).filter(Boolean), sel = f.sel.material;
+    const base = tools.filter(t => passStatus(t, f.status) && passSearch(t, words) && passFacets(t, f.sel, "material"));
+    $r("iso").innerHTML = `<div class="isohead"><b>Material</b><span class="muted">${sel.size ? "tools for " + Array.from(sel).map(m => ISO_NAMES[m]).join(" + ") : "tap to show only tools for that material"}</span></div><div class="isobtns">` +
+      "PMKNSH".split("").map(m => {
+        const cnt = base.filter(t => { const iso = isoOf(t); if (!iso.includes(m)) return false; for (const x of sel) if (!iso.includes(x)) return false; return true; }).length;
+        return `<button class="isob ${m} ${sel.has(m) ? "on" : ""} ${cnt || sel.has(m) ? "" : "none"}" data-iso="${m}" title="ISO ${m}: ${ISO_NAMES[m]}"><b>${m}</b><small>${cnt}</small></button>`;
+      }).join("") + `</div>`;
+  };
   const drawFacets = () => {
+    drawIso();
     const box = $r("facets");
-    box.innerHTML = FACETS.map(([k, label]) => {
+    box.innerHTML = FACETS.filter(([k]) => k !== "material").map(([k, label]) => {
       const base = tools.filter(t => passStatus(t, f.status) && passSearch(t, f.q.toLowerCase().split(/\s+/).filter(Boolean)) && passFacets(t, f.sel, k));
       const counts = new Map();
       base.forEach(t => { const v = fval(t, k); (Array.isArray(v) ? v : [v]).forEach(x => counts.set(x, (counts.get(x) || 0) + 1)); });
@@ -853,6 +866,8 @@ async function finder(root, opts = {}) {
     if (fe) { f.edit[fe.dataset.fedit] = true; return redraw(); }
     const fdn = e.target.closest("[data-fdone]");
     if (fdn) { f.edit[fdn.dataset.fdone] = false; return redraw(); }
+    const ib = e.target.closest("[data-iso]");
+    if (ib) { const s = f.sel.material, m = ib.dataset.iso; s.has(m) ? s.delete(m) : s.add(m); return redraw(); }
     const chip = e.target.closest("button[data-fv]");
     if (chip) { const s = f.sel[chip.dataset.fk]; s.has(chip.dataset.fv) ? s.delete(chip.dataset.fv) : s.add(chip.dataset.fv); return redraw(); }
     const tr = e.target.closest("tr[data-bin]");
