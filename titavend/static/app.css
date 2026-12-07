@@ -267,3 +267,21 @@ details.help summary{cursor:pointer;color:var(--info);font-size:13px;font-weight
 .pcopt input{margin-top:4px}
 .lookup .hero .logo{width:52px;height:52px;font-size:28px;border-radius:12px}
 .lookup .hero h1{font-size:30px;margin:0}
+
+/* ---- pop-ups: the page behind never takes the scroll wheel ---- */
+html.modal-open,html.modal-open body,html:has(#modal:not([hidden])),html:has(#modal:not([hidden])) body{overflow:hidden}
+.modal-card,.facets,.flist,.tbl-wrap{overscroll-behavior:contain}
+/* Find a tool: almost the whole screen; filters and results each scroll on their own */
+.modal-card.xl{max-width:min(1700px,98vw);width:98vw;height:94vh;max-height:94vh;display:flex;flex-direction:column;overflow:hidden;padding:18px 20px}
+.modal-card.xl #modalBody{flex:1;min-height:0;display:flex;flex-direction:column}
+.modal-card.xl #findBox{flex:1;min-height:0}
+.modal-card.xl .finder{height:100%;grid-template-columns:340px 1fr;align-items:stretch}
+.modal-card.xl .facets{max-height:none;height:100%;min-height:0}
+.modal-card.xl .results{display:flex;flex-direction:column;min-height:0}
+.modal-card.xl .tbl-wrap{flex:1;min-height:0}
+.modal-card.xl .flist{max-height:38vh}
+/* a slicer with picks folds up to just the picks */
+.facet.picked .fbody{padding-bottom:12px}
+.picks{display:flex;flex-wrap:wrap;gap:6px}
+.pick{border:1px solid #bfdbfe;background:#eff6ff;color:#1e3a8a;border-radius:999px;padding:4px 10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.pick:hover{background:#fee2e2;border-color:#fca5a5;color:#991b1b}

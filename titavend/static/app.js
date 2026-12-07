@@ -57,14 +57,17 @@ function toast(msg, kind = "", action, fn, ms = 4000) {
 }
 function fail(e) { toast(e.message || String(e), "bad", null, null, 6000); }
 
-function openModal(html, narrow) {
+// size: true or "narrow" = small form, "xl" = almost the whole screen (Find a tool)
+function openModal(html, size) {
   $("#modalBody").innerHTML = html;
-  $(".modal-card").classList.toggle("narrow", !!narrow);
+  $(".modal-card").classList.toggle("narrow", size === true || size === "narrow");
+  $(".modal-card").classList.toggle("xl", size === "xl");
   $("#modal").hidden = false;
+  document.documentElement.classList.add("modal-open");   // the page behind must not take the scroll wheel
   const f = $("#modalBody [autofocus]") || $("#modalBody input:not([type=checkbox]), #modalBody select");
   if (f) setTimeout(() => f.focus(), 30);
 }
-function closeModal() { $("#modal").hidden = true; $("#modalBody").innerHTML = ""; if (location.hash.startsWith("#/vend")) focusScan(); }
+function closeModal() { $("#modal").hidden = true; $("#modalBody").innerHTML = ""; document.documentElement.classList.remove("modal-open"); if (location.hash.startsWith("#/vend")) focusScan(); }
 $("#modal").addEventListener("mousedown", e => { if (e.target.id === "modal") closeModal(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#modal").hidden) closeModal(); });
 
@@ -313,7 +316,7 @@ function route() {
   const views = { vend: viewVend, stock: viewStock, dashboard: viewDashboard, trends: viewTrends, budget: viewBudget, reorder: viewReorder, orders: viewOrders, reports: viewReports, admin: viewAdmin };
   const nav = NAV.find(x => x[0] === page);
   if (!views[page] || (nav && !has(nav[2])) || (S.me.via_badge && !["vend", "stock"].includes(page))) { location.hash = "#/" + homePage(); return; }
-  if (!$("#modal").hidden) { $("#modal").hidden = true; $("#modalBody").innerHTML = ""; }
+  if (!$("#modal").hidden) closeModal();
   window.scrollTo(0, 0);
   views[page](arg ? decodeURIComponent(arg) : undefined);
 }
@@ -708,7 +711,7 @@ const FACETS = [
   ["type", "Type"], ["section", "Section"], ["size", "Size"], ["description", "Description"],
   ["manufacturer", "Manufacturer"], ["material", "Material (ISO)"], ["drawer", "Drawer"], ["supplier", "Supplier"],
 ];
-S.find = { q: "", status: "", sel: {}, sort: "bin", open: { type: true, section: true, size: true } };
+S.find = { q: "", status: "", sel: {}, sort: "bin", open: { type: true, section: true, size: true }, edit: {} };
 FACETS.forEach(([k]) => { S.find.sel[k] = new Set(); });
 
 async function loadTools(force) {
@@ -774,7 +777,7 @@ async function finder(root, opts = {}) {
         <select data-role="sort"><option value="bin">Sort: bin</option><option value="name">Sort: name</option><option value="size">Sort: size</option><option value="location">Sort: location</option><option value="stock">Sort: stock (low first)</option>${fin() ? `<option value="value">Sort: value</option>` : ""}</select>
         ${opts.toolbar || ""}
       </div>
-      <div class="tbl-wrap" style="max-height:${opts.compact ? "60vh" : "calc(100vh - 210px)"}"><table><thead><tr><th></th><th>Bin</th><th>Location</th><th>Tool</th><th>Type · section · size</th><th>Maker</th><th>ISO</th><th class="num">Stock</th>${opts.compact ? "" : `<th class="num">Min/Max</th>`}${fin() && !opts.compact ? `<th class="num">Unit price</th><th class="num">Value</th>` : ""}</tr></thead><tbody data-role="body"></tbody></table></div>
+      <div class="tbl-wrap" ${opts.compact ? "" : `style="max-height:calc(100vh - 210px)"`}><table><thead><tr><th></th><th>Bin</th><th>Location</th><th>Tool</th><th>Type · section · size</th><th>Maker</th><th>ISO</th><th class="num">Stock</th>${opts.compact ? "" : `<th class="num">Min/Max</th>`}${fin() && !opts.compact ? `<th class="num">Unit price</th><th class="num">Value</th>` : ""}</tr></thead><tbody data-role="body"></tbody></table></div>
       <div data-role="more" style="text-align:center;margin-top:8px"></div>
     </section>
   </div>`;
@@ -792,9 +795,15 @@ async function finder(root, opts = {}) {
       let vals = Array.from(counts.keys());
       vals.sort(k === "material" ? (a, b) => "PMKNSH".indexOf(a) - "PMKNSH".indexOf(b) : natCmp);
       const nsel = f.sel[k].size, open = f.open[k] || nsel > 0;
+      // once something is picked the list folds up to just the picks, so the next slicer (already narrowed down) comes into view
+      if (nsel && !f.edit[k] && k !== "material")
+        return `<div class="facet open picked" data-k="${k}">
+        <button class="fhead" data-tog="${k}"><span class="grow">${label}</span><span class="pill info">${nsel}</span><span class="caret">▸</span></button>
+        <div class="fbody"><div class="picks">${Array.from(f.sel[k]).map(v => `<button class="pick" data-unpick="${esc(v)}" data-fk="${k}" title="Remove">${esc(v)} <span class="muted">${counts.get(v) || 0}</span> ✕</button>`).join("")}</div>
+          <div class="row" style="gap:6px;margin-top:6px"><button class="btn small" data-fedit="${k}">+ Add or change</button><button class="btn small" data-fclear="${k}">Clear</button></div></div></div>`;
       return `<div class="facet ${open ? "open" : ""}" data-k="${k}">
         <button class="fhead" data-tog="${k}"><span class="grow">${label}</span>${nsel ? `<span class="pill info">${nsel}</span>` : `<span class="muted">${vals.length}</span>`}<span class="caret">▸</span></button>
-        ${open ? `<div class="fbody">${vals.length > 12 ? `<input class="ffilter" data-ff="${k}" placeholder="Filter ${esc(label.toLowerCase())}…">` : ""}
+        ${open ? `<div class="fbody">${f.edit[k] && k !== "material" ? `<button class="btn small primary" data-fdone="${k}" style="margin-bottom:6px">Done</button>` : ""}${vals.length > 12 ? `<input class="ffilter" data-ff="${k}" placeholder="Filter ${esc(label.toLowerCase())}…">` : ""}
           ${k === "material" ? `<div class="chips">${vals.map(v => `<button class="chip ${f.sel[k].has(v) ? "on" : ""}" data-fv="${esc(v)}" data-fk="${k}"><span class="iso ${esc(v)}">${esc(v)}</span> ${counts.get(v)}</button>`).join("")}</div><div class="muted" style="font-size:11px;margin-top:4px">Shows tools suitable for <b>all</b> ticked materials</div>`
           : `<div class="flist">${vals.map(v => `<label class="fopt ${counts.get(v) ? "" : "dim"}" data-txt="${esc(String(v).toLowerCase())}"><input type="checkbox" data-fk="${k}" data-fv="${esc(v)}" ${f.sel[k].has(v) ? "checked" : ""}><span class="grow">${esc(v)}</span><span class="muted">${counts.get(v)}</span></label>`).join("")}</div>`}
           ${nsel ? `<button class="btn small" data-fclear="${k}" style="margin-top:6px">Clear ${esc(label.toLowerCase())}</button>` : ""}</div>` : ""}
@@ -828,12 +837,22 @@ async function finder(root, opts = {}) {
   root.onclick = e => {
     const st = e.target.closest("[data-st]");
     if (st) { f.status = st.dataset.st; root.querySelectorAll("[data-st]").forEach(c => c.classList.toggle("on", c === st)); return redraw(); }
-    if (e.target.closest('[data-role="clear"]')) { f.q = ""; f.status = ""; FACETS.forEach(([k]) => f.sel[k].clear()); root.querySelector(".fsearch").value = ""; root.querySelectorAll("[data-st]").forEach(c => c.classList.toggle("on", c.dataset.st === "")); return redraw(); }
+    if (e.target.closest('[data-role="clear"]')) { f.q = ""; f.status = ""; FACETS.forEach(([k]) => { f.sel[k].clear(); f.edit[k] = false; }); root.querySelector(".fsearch").value = ""; root.querySelectorAll("[data-st]").forEach(c => c.classList.toggle("on", c.dataset.st === "")); return redraw(); }
     if (e.target.closest('[data-role="showall"]')) { limit = 100000; return drawRows(); }
     const tog = e.target.closest("[data-tog]");
-    if (tog) { const k = tog.dataset.tog; f.open[k] = !(f.open[k] || f.sel[k].size); if (!f.open[k]) f.sel[k].clear(); return redraw(); }
+    if (tog) {
+      const k = tog.dataset.tog;
+      if (f.sel[k].size) { f.edit[k] = !f.edit[k]; return redraw(); }   // a slicer with picks is never cleared by its heading
+      f.open[k] = !f.open[k]; return redraw();
+    }
     const fc = e.target.closest("[data-fclear]");
-    if (fc) { f.sel[fc.dataset.fclear].clear(); return redraw(); }
+    if (fc) { f.sel[fc.dataset.fclear].clear(); f.edit[fc.dataset.fclear] = false; return redraw(); }
+    const up = e.target.closest("[data-unpick]");
+    if (up) { f.sel[up.dataset.fk].delete(up.dataset.unpick); return redraw(); }
+    const fe = e.target.closest("[data-fedit]");
+    if (fe) { f.edit[fe.dataset.fedit] = true; return redraw(); }
+    const fdn = e.target.closest("[data-fdone]");
+    if (fdn) { f.edit[fdn.dataset.fdone] = false; return redraw(); }
     const chip = e.target.closest("button[data-fv]");
     if (chip) { const s = f.sel[chip.dataset.fk]; s.has(chip.dataset.fv) ? s.delete(chip.dataset.fv) : s.add(chip.dataset.fv); return redraw(); }
     const tr = e.target.closest("tr[data-bin]");
@@ -842,8 +861,18 @@ async function finder(root, opts = {}) {
   root.onchange = e => {
     const cb = e.target.closest('input[type="checkbox"][data-fv]');
     if (!cb) return;
-    const s = f.sel[cb.dataset.fk];
+    const k = cb.dataset.fk, s = f.sel[k];
     cb.checked ? s.add(cb.dataset.fv) : s.delete(cb.dataset.fv);
+    if (cb.checked && !f.edit[k]) {
+      // first pick in this slicer: fold it up and open the next slicer that still has a choice to make
+      const i = FACETS.findIndex(([x]) => x === k);
+      const next = FACETS.slice(i + 1).find(([x]) => x !== "material" && !f.sel[x].size);
+      if (next) f.open[next[0]] = true;
+      redraw();
+      const el = next && root.querySelector(`.facet[data-k="${next[0]}"]`);
+      if (el) el.scrollIntoView({ block: "nearest" });
+      return;
+    }
     redraw();
   };
   root.oninput = e => {
@@ -892,7 +921,7 @@ function downloadCsv(name, rows, cols) {
 }
 /* Book-out screen: "Find tool" opens the same finder in a window */
 function findToolDialog() {
-  openModal(`<div class="modal-head"><h2>Find a tool</h2><span class="muted">Tick filters on the left, click a tool to load it</span><button class="btn small" onclick="closeModal()">✕</button></div><div id="findBox"></div>`);
+  openModal(`<div class="modal-head"><h2>Find a tool</h2><span class="muted">Pick a filter on the left: the next filters only show what is left. Click a tool to load it.</span><button class="btn small" onclick="closeModal()">✕</button></div><div id="findBox"></div>`, "xl");
   finder($("#findBox"), { compact: true, onPick: bin => { closeModal(); lookup(bin); } }).then(() => { const s = $("#findBox .fsearch"); if (s) s.focus(); });
 }
 
