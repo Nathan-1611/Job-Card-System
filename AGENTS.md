@@ -180,6 +180,7 @@ Extra lock: **Management PIN** (`JOB_MGMT_PIN`, default = settings PIN) via cook
 | `parts.html` | Part history (search, PCC history, routing prefs, setup notes, vault files). PIN-locked. | `/api/part*`, `/api/setup-note`, `/api/export` |
 | `companion.html` | Programming page: models (STL) and videos per operation, critical dimensions (drag onto operations; double-click inspects), CAM factor, read-only part history, setup notes. | `/api/prog`, `/api/crit`, `/api/upload`, `/api/lib/*` |
 | `balloon-edit.html` | Balloon editor (add/move/delete/renumber, ★ critical, save/print). | `/api/ballooned`, `/api/balloonrules`, `/api/upload`, `/api/crit` |
+| `balloon-quick.html` | Any station: drop drawing PDFs, download the ballooned PDF + a CSV list; nothing is saved on the server (no PCC, quote or library). "Edit balloons" opens `balloon-edit.html?quick=<id>`, which reads/returns the drawing through `window.opener.balQuickGet/balQuickSave`. | `/api/balloonrules` (read) |
 | `balloon-check.html` | Supervisor/Management search of a PCC → editor → print. | `/api/ballooned`, `/api/jobs`, `/api/crit` |
 | `qcentry.html`, `qcreport.html` | QC size entry per balloon/serial; printable final inspection report. | `/api/meas`, `/api/report3d`, `/api/jobs` |
 | `pack.html`, `delivery.html`, `won.html` | Job pack, delivery notes, "Orders on the floor". | `/api/pack`, `/api/delivery`, `/api/won` |

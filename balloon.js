@@ -298,6 +298,26 @@
       tb =
         null; /* a title block is a block: text spread across the whole sheet width is views and dimensions, not a title block */
     if (tb) {
+      /* the title block is a ruled box: follow its left border (a long vertical line just left of the words) so the revision table, logo and address lines at its left end are part of it, and carry it on to the sheet corner */
+      var bx = null,
+        bh = tb.y1 - tb.y0;
+      pg.segs.forEach(function (q) {
+        if (q[4] || Math.abs(q[2] - q[0]) > 0.3) return;
+        var x = (q[0] + q[2]) / 2,
+          ya = Math.min(q[1], q[3]),
+          yb = Math.max(q[1], q[3]);
+        if (
+          x < tb.x0 &&
+          x > tb.x0 - W * 0.2 &&
+          yb - ya >= bh * 0.6 &&
+          ya <= tb.y0 + bh * 0.5 &&
+          yb >= tb.y1 - 4
+        )
+          if (bx === null || x > bx) bx = x;
+      });
+      if (bx !== null) tb.x0 = bx - 2;
+      if (tb.y1 > H * 0.85) tb.y1 = H;
+      if (tb.x1 > W * 0.85) tb.x1 = W;
       tb.x0 -= 6;
       tb.y0 -= 6;
       tb.x1 += 6;
@@ -682,6 +702,73 @@
       });
       flush();
     })();
+    /* a NOTES block ("NOTES:" and the numbered lines under it, with their wrapped text and anything on their last row such as a profile-tolerance frame) is a block of general notes, never a characteristic */
+    (function () {
+      var hz = lines.filter(function (l) {
+          return Math.abs(l.ang) < 0.1;
+        }),
+        heads = hz.filter(function (l) {
+          return /^NOTES?\s*:?$/i.test(l.s.trim());
+        }),
+        nums = hz
+          .filter(function (l) {
+            return /^\d{1,2}\s*[.)]$/.test(l.s.trim());
+          })
+          .sort(function (a, b) {
+            return a.y0 - b.y0;
+          }),
+        used = {};
+      function block(seed, first) {
+        var sz = seed.sz || 8,
+          x0 = seed.x0,
+          top = seed.y0,
+          last = seed,
+          got = first ? 0 : 1;
+        nums.forEach(function (n, i) {
+          if (used[i] || n.y0 < last.y0 - 1 || Math.abs(n.x0 - x0) > sz * 2.5) return;
+          if (n.y0 - last.y1 > sz * 7) return;
+          used[i] = 1;
+          last = n;
+          got++;
+        });
+        if (got < (first ? 1 : 2)) return;
+        var bot = last.y1 + sz * 3.6,
+          bx0 = Math.min(x0, seed.x0) - 3,
+          bx1 = seed.x1,
+          rowsY0 = last.y0 - sz;
+        hz.forEach(function (l) {
+          var cy = (l.y0 + l.y1) / 2;
+          if (cy < top - 1 || cy > bot || l.x0 < bx0 - 1 || l.x0 > bx0 + W * 0.5) return;
+          bx1 = Math.max(bx1, l.x1);
+        });
+        pg.segs.forEach(function (q) {
+          if (q[4]) return;
+          var ya = Math.min(q[1], q[3]),
+            yb = Math.max(q[1], q[3]),
+            xa = Math.min(q[0], q[2]),
+            xb = Math.max(q[0], q[2]);
+          if (
+            xa >= bx1 - 1 &&
+            xb <= bx1 + sz * 16 &&
+            ya >= rowsY0 &&
+            yb <= last.y1 + sz * 1.2 &&
+            xb - xa < sz * 14
+          )
+            bx1 = Math.max(bx1, xb);
+        });
+        tabs.push({ x0: bx0 - 2, y0: top - 3, x1: bx1 + 3, y1: bot, ep: 0 });
+      }
+      heads.forEach(function (h) {
+        block(h, true);
+      });
+      /* a numbered list with no heading: 2+ bare numbers "1." "2." stacked at the same left edge */
+      nums.forEach(function (n, i) {
+        if (!used[i]) {
+          used[i] = 1;
+          block(n, false);
+        }
+      });
+    })();
     function out(cx, cy) {
       if (
         cx < M ||
@@ -806,7 +893,7 @@
         return;
       }
       if (/^\d{1,2}[.)]\s+\S/.test(s) && /[A-Za-z]{3,}/.test(s)) {
-        l.use = 'note';
+        l.use = 'x'; /* a numbered general note belongs to the notes block: no balloon */
         return;
       }
       if (/^N\d{1,2}$/.test(s) || /^Ra\s*[\d.]+/i.test(s)) {
@@ -1466,7 +1553,7 @@
         best = null;
       /* one balloon size for the whole drawing, about 0.6 of the median text height (v0.66: was up to 3x the text height, which cluttered busy drawings) (short side of the box = text height, also for rotated text) */
       var th = Math.max(res.med * 0.7, Math.min(res.med * 1.8, Math.min(hw, hh) * 2)),
-        R = res.med * 1.125;
+        R = res.med * 0.75;
       /* balloons scale with the text of THIS drawing (same size relative to the text on any sheet), so they print in proportion on A4, A3 or whatever the drawing is scaled to: no paper size needed */ if (
         it.kind === 'hole'
       )

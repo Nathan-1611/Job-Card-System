@@ -6504,13 +6504,13 @@ var server = http.createServer(function (req, res) {
     if (!/^[A-Za-z0-9_.-]+$/.test(vn)) return send(res, 400, '{}');
     return serveFile(req, res, path.join(DIR, 'vendor', vn), path.extname(vn).toLowerCase(), false);
   }
-  if (url === '/balloon-edit' && !isDesk(req) && !isSup(req))
+  if (url === '/balloon-edit' && !q.quick && !isDesk(req) && !isSup(req))
     return send(res, 403, 'Open the balloon editor from a Management station.');
   if (url === '/balloon-check' && !isDesk(req) && !isSup(req))
     return send(res, 403, 'The balloon check opens from a Supervisor, Management or Admin station.');
   if (url === '/balloon-check')
     return send(res, 200, fs.readFileSync(path.join(DIR, 'balloon-check.html')), 'text/html; charset=utf-8');
-  if (url === '/upload' || url === '/companion' || url === '/balloon-edit') {
+  if (url === '/upload' || url === '/companion' || url === '/balloon-edit' || url === '/balloon-quick') {
     try {
       return send(
         res,

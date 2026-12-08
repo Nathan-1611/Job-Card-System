@@ -1,0 +1,458 @@
+<!doctype html>
+<!-- PAGE: Quick balloon: drop a drawing PDF, get it back ballooned. Nothing is saved on the server: no PCC, no quote, no part library.
+     The ballooning engine (balloon.js) runs in this browser; the ballooned PDF and a dimension list are downloaded to the PC.
+     Layout: style block (look), then the HTML skeleton, then one script block. See CODE-MAP.txt. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Quick balloon</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <style>
+      body {
+        padding: 18px;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 26px;
+      }
+      .mu {
+        color: var(--mu);
+        font-size: 15px;
+      }
+      #drop {
+        margin: 16px 0;
+        border: 3px dashed rgba(255, 255, 255, 0.3);
+        border-radius: 16px;
+        padding: 46px 20px;
+        text-align: center;
+        font-size: 22px;
+        cursor: pointer;
+        transition: 0.15s;
+      }
+      #drop.on {
+        border-color: var(--acc);
+        background: rgba(61, 165, 255, 0.12);
+      }
+      #drop small {
+        display: block;
+        margin-top: 8px;
+        font-size: 15px;
+        color: var(--mu);
+      }
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px 14px;
+        margin: 10px 0;
+        background: rgba(255, 255, 255, 0.04);
+      }
+      .card b.n {
+        font-size: 18px;
+      }
+      .bar {
+        height: 10px;
+        border-radius: 5px;
+        background: rgba(255, 255, 255, 0.12);
+        overflow: hidden;
+        margin: 8px 0 2px;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        width: 0;
+        background: var(--acc);
+        transition: width 0.2s;
+      }
+      .ok {
+        color: var(--ok);
+      }
+      .bad {
+        color: var(--bad);
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 8px;
+        align-items: center;
+      }
+      .btn {
+        background: #1c2a3c;
+        color: var(--ink);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 9px;
+        padding: 10px 16px;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-block;
+      }
+      .btn.go {
+        background: var(--ok);
+        color: #06101f;
+        border-color: var(--ok);
+      }
+      .ppick button {
+        background: #1c2a3c;
+        color: var(--ink);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 8px;
+        padding: 8px 14px;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        margin-right: 6px;
+      }
+      .ppick button.sel {
+        background: var(--acc);
+        color: #06101f;
+        border-color: var(--acc);
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Quick balloon</h1>
+    <div class="mu">
+      Drop a drawing PDF here and get it back with balloon numbers on it, plus a list of the dimensions.
+      Nothing is saved on the server: no PCC, no quotation, no part library. The files go to this PC's
+      Downloads folder.
+    </div>
+
+    <div style="margin-top: 14px; font-weight: 700">What paper will you print it on?</div>
+    <div class="ppick" id="ppick" style="margin-top: 6px"></div>
+
+    <div id="drop">
+      Drop drawing PDFs here, or tap to choose
+      <small>One or many. Each file is ballooned on its own, one after the other.</small>
+    </div>
+    <input id="file" type="file" accept="application/pdf,.pdf" multiple style="display: none" />
+    <div id="list"></div>
+
+    <script>
+      (function () {
+        'use strict';
+        var $ = function (id) {
+          return document.getElementById(id);
+        };
+        function esc(s) {
+          return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+          });
+        }
+
+        /* ---------- paper choice (remembered; same setting as the upload page) ---------- */
+        var PAPERS = ['A4', 'A3', 'A2', 'A1'];
+        function paper() {
+          try {
+            return localStorage.getItem('balPaper') || 'A3';
+          } catch (e) {
+            return 'A3';
+          }
+        }
+        function paperDraw() {
+          $('ppick').innerHTML = PAPERS.map(function (p) {
+            return (
+              '<button data-p="' + p + '" class="' + (paper() === p ? 'sel' : '') + '">' + p + '</button>'
+            );
+          }).join('');
+          Array.prototype.forEach.call($('ppick').querySelectorAll('button'), function (b) {
+            b.onclick = function () {
+              try {
+                localStorage.setItem('balPaper', b.getAttribute('data-p'));
+              } catch (e) {}
+              paperDraw();
+            };
+          });
+        }
+        paperDraw();
+
+        /* ---------- the engine's libraries, loaded once ---------- */
+        var BLIB = null;
+        function libs() {
+          if (BLIB) return BLIB;
+          function sc(u) {
+            return new Promise(function (ok, no) {
+              var e = document.createElement('script');
+              e.src = u;
+              e.onload = ok;
+              e.onerror = function () {
+                no(new Error('Could not load ' + u));
+              };
+              document.head.appendChild(e);
+            });
+          }
+          BLIB = Promise.all([
+            import('/vendor/pdf.min.mjs'),
+            sc('/vendor/pdf-lib.min.js'),
+            sc('/balloon.js')
+          ]).then(function (r) {
+            r[0].GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs';
+            return r[0];
+          });
+          BLIB.catch(function () {
+            BLIB = null;
+          });
+          return BLIB;
+        }
+        /* what the shop has taught the engine to ignore or always balloon (read only; nothing is written back from here) */
+        function rulesGet() {
+          return new Promise(function (ok) {
+            var x = new XMLHttpRequest();
+            x.open('GET', '/api/balloonrules');
+            x.onload = function () {
+              try {
+                ok(JSON.parse(x.responseText));
+              } catch (e) {
+                ok(null);
+              }
+            };
+            x.onerror = function () {
+              ok(null);
+            };
+            x.send();
+          });
+        }
+
+        /* ---------- downloads ---------- */
+        function save(name, blob) {
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(function () {
+            URL.revokeObjectURL(a.href);
+            a.remove();
+          }, 4000);
+        }
+        function csvCell(s) {
+          s = String(s == null ? '' : s);
+          return /[",\r\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+        }
+        function csvOf(out) {
+          var rows = [['Balloon', 'Page', 'Kind', 'Text on the drawing']];
+          (out.items || []).forEach(function (pg, pi) {
+            (pg || []).forEach(function (i) {
+              rows.push([i.no, (out.pns && out.pns[pi]) || pi + 1, i.kind || '', i.s || '']);
+            });
+          });
+          return (
+            '﻿' +
+            rows
+              .map(function (r) {
+                return r.map(csvCell).join(',');
+              })
+              .join('\r\n')
+          );
+        }
+        /* the finished drawings are held in this page (never sent to the server) so the editor window can open one, change it and hand it back */
+        var STORE = {};
+        window.balQuickGet = function (id) {
+          return STORE[id] || null;
+        };
+        window.balQuickSave = function (id, bytes, rows) {
+          var r = STORE[id];
+          if (!r) return false;
+          r.out.bytes = bytes;
+          r.rows = rows;
+          var e = $('c' + id);
+          if (e) {
+            var m = e.querySelector('.ed');
+            if (!m) {
+              m = document.createElement('div');
+              m.className = 'mu ed';
+              m.style.marginTop = '4px';
+              e.appendChild(m);
+            }
+            m.textContent =
+              'Edited: ' + rows.length + ' balloons. The downloads now give the edited drawing and list.';
+          }
+          return true;
+        };
+        function rowsCsv(rows) {
+          return (
+            '﻿' +
+            [['Balloon', 'Page', 'Text on the drawing']]
+              .concat(rows)
+              .map(function (r) {
+                return r.map(csvCell).join(',');
+              })
+              .join('\r\n')
+          );
+        }
+        function foName(n) {
+          return String(n || 'drawing.pdf').replace(/\.pdf$/i, '') + '_FO.pdf';
+        }
+
+        /* ---------- queue: one drawing at a time ---------- */
+        var Q = [],
+          busy = false,
+          N = 0;
+        function card(id, html) {
+          var e = $('c' + id);
+          if (!e) {
+            e = document.createElement('div');
+            e.className = 'card';
+            e.id = 'c' + id;
+            $('list').insertBefore(e, $('list').firstChild);
+          }
+          e.innerHTML = html;
+          return e;
+        }
+        function readFile(f) {
+          return new Promise(function (ok, no) {
+            var r = new FileReader();
+            r.onload = function () {
+              ok(r.result);
+            };
+            r.onerror = function () {
+              no(new Error('Could not read the file.'));
+            };
+            r.readAsArrayBuffer(f);
+          });
+        }
+        function add(files) {
+          Array.prototype.forEach.call(files, function (f) {
+            if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') {
+              card(
+                ++N,
+                '<b class="n">' + esc(f.name) + '</b><div class="bad">This is not a PDF drawing.</div>'
+              );
+              return;
+            }
+            var id = ++N;
+            Q.push({ id: id, f: f });
+            card(id, '<b class="n">' + esc(f.name) + '</b><div class="mu">Waiting…</div>');
+          });
+          pump();
+        }
+        function pump() {
+          if (busy || !Q.length) return;
+          busy = true;
+          var j = Q.shift(),
+            id = j.id,
+            name = j.f.name;
+          function show(msg, p) {
+            card(
+              id,
+              '<b class="n">' +
+                esc(name) +
+                '</b><div class="mu">' +
+                esc(msg) +
+                '</div><div class="bar"><i style="width:' +
+                Math.round((p || 0) * 100) +
+                '%"></i></div>'
+            );
+          }
+          show('Starting…', 0.02);
+          Promise.all([readFile(j.f), libs(), rulesGet()])
+            .then(function (r) {
+              return Balloon.run(r[0], r[1], PDFLib, show, { rules: r[2], paper: paper() });
+            })
+            .then(function (out) {
+              var fo = foName(name),
+                csv = name.replace(/\.pdf$/i, '') + '_balloons.csv';
+              var warn = [];
+              if (!out.count)
+                warn.push(
+                  'No dimensions were found. A scanned (picture) drawing cannot be ballooned automatically.'
+                );
+              if (out.errors && out.errors.length)
+                warn.push('Some pages could not be read: ' + out.errors.join('; '));
+              if (out.gen)
+                warn.push(
+                  'The drawing states its general tolerance: ' +
+                    (out.gen.lin != null ? '±' + out.gen.lin + ' mm' : 'ISO 2768-' + out.gen.iso) +
+                    '.'
+                );
+              var e = card(
+                id,
+                '<b class="n">' +
+                  esc(name) +
+                  '</b> <span class="ok">done: ' +
+                  out.count +
+                  ' balloon' +
+                  (out.count === 1 ? '' : 's') +
+                  (out.pages > 1 ? ' on ' + out.pages + ' pages' : '') +
+                  '</span>' +
+                  warn
+                    .map(function (w) {
+                      return '<div class="mu" style="margin-top:4px">' + esc(w) + '</div>';
+                    })
+                    .join('') +
+                  '<div class="row"><button class="btn go" data-a="pdf">Download ' +
+                  esc(fo) +
+                  '</button><button class="btn" data-a="csv">Download the dimension list (CSV)</button>' +
+                  (out.count ? '<button class="btn" data-a="edit">Edit balloons</button>' : '') +
+                  '</div>'
+              );
+              STORE[id] = { out: out, rows: null, fo: fo };
+              e.querySelector('[data-a="pdf"]').onclick = function () {
+                save(fo, new Blob([STORE[id].out.bytes], { type: 'application/pdf' }));
+              };
+              e.querySelector('[data-a="csv"]').onclick = function () {
+                var r = STORE[id];
+                save(csv, new Blob([r.rows ? rowsCsv(r.rows) : csvOf(out)], { type: 'text/csv' }));
+              };
+              var eb = e.querySelector('[data-a="edit"]');
+              if (eb)
+                eb.onclick = function () {
+                  window.open('/balloon-edit?quick=' + id, '_blank');
+                };
+              if (out.count) save(fo, new Blob([out.bytes], { type: 'application/pdf' }));
+            })
+            .catch(function (er) {
+              card(
+                id,
+                '<b class="n">' +
+                  esc(name) +
+                  '</b><div class="bad">Could not balloon this drawing: ' +
+                  esc((er && er.message) || er) +
+                  '</div>'
+              );
+            })
+            .then(function () {
+              busy = false;
+              pump();
+            });
+        }
+
+        /* ---------- drop zone ---------- */
+        var dz = $('drop');
+        dz.onclick = function () {
+          $('file').click();
+        };
+        $('file').onchange = function () {
+          add(this.files);
+          this.value = '';
+        };
+        ['dragenter', 'dragover'].forEach(function (n) {
+          dz.addEventListener(n, function (e) {
+            e.preventDefault();
+            dz.classList.add('on');
+          });
+        });
+        ['dragleave', 'drop'].forEach(function (n) {
+          dz.addEventListener(n, function (e) {
+            e.preventDefault();
+            dz.classList.remove('on');
+          });
+        });
+        dz.addEventListener('drop', function (e) {
+          if (e.dataTransfer && e.dataTransfer.files) add(e.dataTransfer.files);
+        });
+        /* a drop that misses the box must not make the browser open the PDF in place of this page */
+        window.addEventListener('dragover', function (e) {
+          e.preventDefault();
+        });
+        window.addEventListener('drop', function (e) {
+          e.preventDefault();
+          if (!dz.contains(e.target) && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length)
+            add(e.dataTransfer.files);
+        });
+      })();
+    </script>
+  </body>
+</html>
