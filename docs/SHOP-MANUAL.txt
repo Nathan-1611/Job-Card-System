@@ -1216,3 +1216,14 @@ UPDATING THE JOB TRACKER (v1.0): the helper programs' Python packages now live O
 so replacing the folder with a newer zip never removes them. To update: stop the server, unzip the new version OVER the old folder (the zip holds no data: events, uploads, vault and master stay),
 start the server. Run INSTALL-HELPERS.bat only when the server's start-up says "3D PDF tool : NOT READY": it installs ONLY what is missing and downloads nothing when everything is already there.
 An older install in step3d\venv is still used until you run the installer on a new PC.
+
+
+QR CODE ON THE JOB PACK COVER (v1.0.2, 4 Dec 2026)
+--------------------------------------------------
+- Every routing cover in the job pack now has a QR code in the top left corner, with "PCC ..." and "PO ..." printed under it.
+  It holds PCC:<PCC number>;PO:<PO number>, for example PCC:24036;PO:4500123456. The tool store (TiTaVEND) will use it to book tools to the PCC.
+- It is made on the PC that opens the pack, from the PCC's own data, every time the pack opens. No internet is used.
+- The PO is the one typed when the quotation was accepted and released. If the PCC has no PO yet, the code holds the PCC only and the bar at the top of
+  the pack says "No PO yet on PCC ...". That bar is never printed. If the PO is corrected later, print the cover again.
+- If the bar says "QR code missing", the server is an older version without /qrcode.js: the pack still prints, just without the code.
+- Developer notes: docs/QRCODE.md.
