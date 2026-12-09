@@ -186,16 +186,22 @@ Extra lock: **Management PIN** (`JOB_MGMT_PIN`, default = settings PIN) via cook
 | `closeout.html` | Close-off of finished PCCs (finals + docs + pack ready → archive). PIN-locked. | `/api/closeout*` |
 | `handoff.html` | Programmer pulls drawing/ballooned/models for a PCC (copies, never moves). | `/api/handoff*` |
 | `export.html` | Time export (hours per PCC/op/operator). PIN-locked. | `/api/export` |
-| `badges.html`, `comms.html` | Operator badges; screen messages / screen-saver content. | `/api/badges`, `/api/saver-*` |
+| `badges.html`, `comms.html` | Operator badges (RFID cards, and printed employee QR badges `EMP:<number>`); screen messages / screen-saver content. | `/api/badges`, `/api/badge?uid=`/`?emp=`, `/api/saver-*` |
 | `test3d.html` | 3D PDF test bench (STEP → 3D PDF helper). | `/api/t3d/*` |
 
 ### 6.3 Browser scripts (shared, served by the server)
 
 `balloon.js` — drawing ballooning engine: pdf.js reads outlines/lines/text, groups dimension glyphs, places balloons in white space, rewrites the PDF as `<name>_FO.pdf` with pdf-lib; `Balloon.run(bytes, pdfjs, PDFLib, progress)`. Runs **in the browser on a Management PC** (not the server). `camplan.js` — quote add-on that calls the planner after a STEP drop and fills routing/stock. `stlview.js` — plain-WebGL STL viewer (tablet, part history, companion). `methodview.js` — method overview of a part revision (ops, model, video, drawing pages, notes). `awake.js` — keep-screen-on + screen saver (per device, `localStorage awakeCfg`). `gear.js` — settings wheel on standalone pages.
 
+`qrcode.js` — offline QR generator (SVG), ES5, also `require`-able in Node: `QR.svg`, `QR.matrix`, `QR.jobText`/`QR.parseJob` (job card `PCC:<pcc>;PO:<po>` on the pack cover), `QR.empText`/`QR.parseEmp` (employee badge `EMP:<number>`). The payloads are a **contract with TiTaVEND**: see `docs/QR-CODES.md` before changing them. Served at `/qrcode.js` (404 at once if missing: the pack loads it parser-blocking).
+
 ### 6.4 `step3d/` (Python helpers, called by the server through `child_process`)
 
 `step2pdf3d.py` (STEP → 3D PDF + live HTML viewer, dimension table), `batchreport.py` (batch inspection PDF: matrix per serial, CMM appendix), `jt_report.py` (the tracker's entry point: files + measured results of one PCC → `uploads/reports/<PCC>/`), `quoteplan.py` + `camdata.json` (STEP → rough machining plan and times; calibration data), `check_helpers.py` (`--missing` prints what pip still needs), `requirements.txt` (cadquery-ocp, numpy, pymeshlab, reportlab, pypdf, pdfplumber, pillow; **Python 3.10–3.12**). The Python env lives **outside** the program folder (`%ProgramData%\JobTrackerHelpers\venv` / `~/.jobtracker-helpers/venv`, `JOB_HELPERS`); the server finds it in `PYTHON` resolution order: `JOB_PYTHON` → helpers venv → `step3d/venv` → system python. Jobs: when a PCC's finals are accepted the 3D PDF is queued (`R3D`), built one at a time, checked, retried on failure (`R3DRETRY`), state in `uploads/reports/<PCC>/status.json`.
+
+### 6.4b `titavend/` (a SEPARATE program: the tool store)
+
+TiTaVEND (tool vending / stock / orders / tooling budget, rebuilt from the TitaVend Excel workbook) lives here only to keep the code in one place. It is **Python (standard library) + SQLite**, has its own server (`titavend/server.py`, port 8080), its own Windows installer and its own README. It shares **no data and no code** with the job tracker: the only link is the PCC, read from the job card QR, plus the employee badge QR. Its database, tool pictures and backups live in `titavend/data/` on the server PC and are never committed. The job tracker's rules (Chrome 68, zero npm runtime deps) do not apply to it; its own rules are at the top of `titavend/server.py` and `titavend/db.py` (append-only stock ledger, all-or-nothing transactions).
 
 ### 6.5 `tools/` (run by a person, never by the server)
 

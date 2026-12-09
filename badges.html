@@ -135,6 +135,76 @@
         font-family: Consolas, monospace;
         font-size: 14px;
       }
+      input[type='checkbox'] {
+        width: 18px;
+        height: 18px;
+        padding: 0;
+      }
+      /* employee QR badges: credit-card size, printed on white */
+      #pr {
+        display: none;
+      }
+      .qb {
+        width: 85.6mm;
+        height: 54mm;
+        box-sizing: border-box;
+        border: 0.3mm dashed #999;
+        padding: 4mm;
+        display: inline-flex;
+        align-items: center;
+        margin: 0 2mm 3mm 0;
+        vertical-align: top;
+        background: #fff;
+        color: #000;
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+      .qb .qq {
+        width: 34mm;
+        height: 34mm;
+        flex: none;
+      }
+      .qb .qq svg {
+        width: 100%;
+        height: 100%;
+      }
+      .qb .qt {
+        margin-left: 4mm;
+        overflow: hidden;
+      }
+      .qb .qn {
+        font-size: 15pt;
+        font-weight: 700;
+        line-height: 1.15;
+      }
+      .qb .qe {
+        font-size: 12pt;
+        margin-top: 2mm;
+      }
+      .qb .qc {
+        font-size: 7pt;
+        color: #555;
+        margin-top: 3mm;
+        font-family: Consolas, monospace;
+      }
+      @media print {
+        @page {
+          size: A4;
+          margin: 10mm;
+        }
+        html,
+        body {
+          background: #fff;
+          height: auto;
+          display: block;
+        }
+        body > *:not(#pr) {
+          display: none !important;
+        }
+        #pr {
+          display: block;
+        }
+      }
     </style>
   </head>
   <body>
@@ -212,6 +282,40 @@
           <tbody id="tb"></tbody>
         </table>
       </div>
+      <div class="card">
+        <div class="row" style="justify-content: space-between; align-items: center">
+          <h2 style="margin: 0">Employee QR badges</h2>
+          <button class="b" id="qprint">Print ticked badges</button>
+        </div>
+        <div class="mu" style="margin: 6px 0 8px">
+          A printed badge with the person's QR code, for the machine tablets and the TiTaVEND tool store (scan
+          the job card, then the badge). The code holds only the employee number
+          (<code>EMP:&lt;number&gt;</code>), so a reprint is the same badge. It is checked against the cards
+          above: switching a person's cards off also stops their printed badge. A printed badge never carries
+          a sign-off role; that still needs the card. Someone added by hand below can book out in TiTaVEND,
+          but signs in on a tablet only once a card is registered for their number. Print on card or laminate
+          it.
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 30px"><input type="checkbox" id="qall" title="Tick all" /></th>
+              <th>Employee no.</th>
+              <th>Name</th>
+            </tr>
+          </thead>
+          <tbody id="qtb"></tbody>
+        </table>
+        <div class="row" style="margin-top: 8px">
+          <div>
+            <label>Someone without a card: employee number</label
+            ><input id="qemp" autocomplete="off" style="width: 130px" />
+          </div>
+          <div><label>Name</label><input id="qnm" autocomplete="off" style="width: 240px" /></div>
+          <div><button class="b g" id="qadd">Add to the list</button></div>
+        </div>
+        <div class="msg" id="qmsg"></div>
+      </div>
       <div class="mu">
         A lost card: register the new card with the same employee number, then switch the old card off.
         Sign-off roles: management and the heads of Mills, Lathes and Wire cut (up to 2 heads each) tag a card
@@ -219,6 +323,8 @@
         card's own ID; nothing is written to the card.
       </div>
     </div>
+    <div id="pr"></div>
+    <script src="/qrcode.js"></script>
     <script>
       var L = [];
       function $(i) {
@@ -243,6 +349,7 @@
             if (j.ok) {
               L = j.badges;
               draw();
+              drawQ();
             } else say(j.err || 'Could not load', 'e');
           })
           .catch(function () {
@@ -336,7 +443,10 @@
           load();
         });
       });
-      $('q').addEventListener('input', draw);
+      $('q').addEventListener('input', function () {
+        draw();
+        drawQ();
+      });
       function known() {
         var u = $('uid').value.trim().toUpperCase(),
           b = null;
@@ -398,6 +508,104 @@
         });
       }
       $('go').onclick = go;
+
+      /* ---- employee QR badges ----
+         Contract (docs/QR-CODES.md): the QR text is EMP:<employee number>. Printed badges stay in use for years:
+         do not change it without versioning, extra fields may only be appended (EMP:..;X:..). */
+      var EXTRA = [],
+        TICK = {};
+      function qsay(t, k) {
+        var m = $('qmsg');
+        m.className = 'msg ' + (k || '');
+        m.textContent = t;
+      }
+      function people() {
+        var seen = {},
+          out = [];
+        L.forEach(function (b) {
+          if (!b.active || !b.emp || seen[b.emp]) return;
+          seen[b.emp] = 1;
+          out.push({ emp: b.emp, name: b.name });
+        });
+        EXTRA.forEach(function (p) {
+          if (!seen[p.emp]) {
+            seen[p.emp] = 1;
+            out.push(p);
+          }
+        });
+        out.sort(function (a, b) {
+          return String(a.name).localeCompare(String(b.name));
+        });
+        return out;
+      }
+      function drawQ() {
+        var q = $('q').value.toLowerCase(),
+          h = '';
+        people().forEach(function (p) {
+          if (q && (p.name + ' ' + p.emp).toLowerCase().indexOf(q) < 0) return;
+          h +=
+            '<tr><td><input type="checkbox" data-e="' +
+            esc(p.emp) +
+            '"' +
+            (TICK[p.emp] ? ' checked' : '') +
+            '></td><td><b>' +
+            esc(p.emp) +
+            '</b></td><td>' +
+            esc(p.name) +
+            '</td></tr>';
+        });
+        $('qtb').innerHTML =
+          h || '<tr><td colspan="3" class="mu">Register a card above, or add someone below.</td></tr>';
+      }
+      $('qtb').addEventListener('change', function (e) {
+        var c = e.target;
+        if (c.getAttribute('data-e') != null) TICK[c.getAttribute('data-e')] = c.checked;
+      });
+      $('qall').addEventListener('change', function () {
+        var on = $('qall').checked;
+        people().forEach(function (p) {
+          TICK[p.emp] = on;
+        });
+        drawQ();
+      });
+      $('qadd').onclick = function () {
+        var e = $('qemp').value.trim(),
+          n = $('qnm').value.trim();
+        if (!e || !n) return qsay('Type the employee number and the name', 'e');
+        if (!/^[A-Za-z0-9._-]{1,12}$/.test(e))
+          return qsay('Employee number: 1 to 12 letters, numbers, dot, dash or underscore.', 'e');
+        EXTRA.push({ emp: e, name: n });
+        TICK[e] = true;
+        $('qemp').value = '';
+        $('qnm').value = '';
+        qsay('Added and ticked (for printing only, not saved)', 'o');
+        drawQ();
+      };
+      $('qprint').onclick = function () {
+        if (!window.QR) return qsay('qrcode.js is missing on the server, badges cannot be drawn', 'e');
+        var list = people().filter(function (p) {
+          return TICK[p.emp];
+        });
+        if (!list.length) return qsay('Tick the people to print', 'e');
+        $('pr').innerHTML = list
+          .map(function (p) {
+            var t = QR.empText(p.emp);
+            return (
+              '<div class="qb"><div class="qq">' +
+              QR.svg(t, { ecl: 'Q', border: 2 }) +
+              '</div><div class="qt"><div class="qn">' +
+              esc(p.name) +
+              '</div><div class="qe">Employee ' +
+              esc(p.emp) +
+              '</div><div class="qc">' +
+              esc(t) +
+              '</div></div></div>'
+            );
+          })
+          .join('');
+        qsay(list.length + ' badge(s) sent to the printer', 'o');
+        window.print();
+      };
       load();
       $('uid').focus();
     </script>

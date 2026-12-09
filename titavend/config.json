@@ -1,0 +1,11 @@
+{
+  "host": "0.0.0.0",
+  "port": 8080,
+  "database": "data/titavend.db",
+  "images_dir": "data/images",
+  "backup_dir": "data/backups",
+  "backup_every_hours": 4,
+  "backup_keep_recent": 42,
+  "backup_keep_daily": 60,
+  "session_hours": 12
+}

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TiTaVEND</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f5a524'/%3E%3Ctext x='16' y='23' font-size='18' font-family='Arial' font-weight='700' text-anchor='middle' fill='%23111'%3ET%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar" hidden>
+    <div class="brand"><span class="logo">T</span><span id="shopName">TiTaVEND</span></div>
+    <nav id="nav"></nav>
+    <div class="who">
+      <span id="stationChip" class="ctx station" hidden></span>
+      <span id="ctxChip" class="ctx" title="Job card / PO for booking out"></span>
+      <span id="userChip" class="user"></span>
+      <button id="logoutBtn" class="btn ghost small">Log out</button>
+    </div>
+  </header>
+  <main id="view"></main>
+</div>
+<div id="toast"></div>
+<div id="modal" class="modal" hidden><div class="modal-card" role="dialog" aria-modal="true"><div id="modalBody"></div></div></div>
+<div id="idleWarn" class="idle" hidden>Logging out in <b id="idleSecs">10</b>s – touch anything to stay</div>
+<script src="/app.js"></script>
+</body>
+</html>

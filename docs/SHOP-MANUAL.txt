@@ -1216,3 +1216,14 @@ UPDATING THE JOB TRACKER (v1.0): the helper programs' Python packages now live O
 so replacing the folder with a newer zip never removes them. To update: stop the server, unzip the new version OVER the old folder (the zip holds no data: events, uploads, vault and master stay),
 start the server. Run INSTALL-HELPERS.bat only when the server's start-up says "3D PDF tool : NOT READY": it installs ONLY what is missing and downloads nothing when everything is already there.
 An older install in step3d\venv is still used until you run the installer on a new PC.
+
+v1.0.2 - QR codes for the tool store (5 Dec 2026)
+- Job pack: the Routing Cover has a QR code in the top left corner with the PCC and PO printed under it. The tool store (TiTaVEND) scans it
+  to book tools to the PCC. If a PCC has no PO yet, the yellow note in the pack's top bar says so (screen only, not printed).
+- Badges page: new "Employee QR badges". Tick people and press "Print ticked badges": credit-card size badges (name, number, QR) on A4.
+  The QR holds EMP:<employee number>. People without a card can be added by hand for printing (not saved).
+- Tablets accept the printed badge wherever a card is scanned (sign-in, setup sign-off, leaving mid-setup, QC accept). The tablet takes the
+  EMP: off and checks the number against the registered cards: if all of that person's cards are switched off, the badge is refused too.
+  A printed badge never gives a sign-off role (management / heads): schedule sign-offs still need the card.
+- TiTaVEND (the tool store) is now in this repository in the titavend folder. It is a separate program with its own installer; see titavend/README.md.
+- Details for developers: docs/QR-CODES.md.
