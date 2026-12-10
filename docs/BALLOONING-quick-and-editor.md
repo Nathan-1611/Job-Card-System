@@ -28,3 +28,24 @@ Real drawings cannot be committed. The behaviour was checked with a generated on
 ## Known gaps
 - Notes or title blocks drawn as curves (no text layer) are only caught by the existing density rules; the new NOTES-block rule needs real text.
 - Critical dimensions cannot be marked in quick mode.
+
+## Revision numbering (new revision keeps the old numbers)
+
+Both the Quick balloon page and the "Balloon a whole folder" card on the Upload page have two drop zones: **1. OLD revision** (the ballooned `_FO.pdf` of the previous revision) and **2. NEW drawings**.
+
+How it works (`balloon.js`):
+
+- `Balloon.run(bytes, L, PDFLib, progress, { prev: <old _FO.pdf bytes> })`. Without `prev` nothing changes (numbered from 1).
+- `B.carryRead` reads the old balloons (`B.readAnnots`), then finds which dimension each one points at: the nearest dimension text on the old drawing (`B.read` + `B.group`). Result: `{no, page, text}` per old balloon.
+- `carryNumbers` gives the same number to the same text on the new drawing. Same text several times (for example `R2`): the nearest one on the same page wins. Nothing is matched by page alone.
+- New details (text not on the old drawing, including a changed value such as 3.3 to 3.4) are numbered **highest old number + 1, +2...** in reading order, on any page.
+- Old numbers whose dimension is gone are **not reused**. They are returned in `out.carry.lost` and shown on the result card and in the CSV (`NOT ON NEW REVISION`).
+- `out.carry = { kept, added: [numbers], lost: [{no, pg, s}], oldCount, firstNew }`; each `out.items[page][i].isnew` says if a balloon is new.
+- An old PDF with no balloons made by this program is refused with a clear message (it does not silently number from 1).
+- Pairing several old and new files: `B.pairOld(newName, olds, onlyOne)` and `B.baseName`. One old file with one new drawing is always a pair; otherwise the names must match once `_FO`, `rev X` / `issue X`, a trailing letter and punctuation are ignored. No match: the drawing is numbered from 1 and the card says so.
+
+Editor: a drawing with carried numbers (or any gap in its numbers) opens with **Keep numbers** ticked. Deleting or adding a balloon then never changes another balloon's number (a new one takes the next free number; Renumber accepts any free number). Untick it for the old behaviour (delete renumbers the rest).
+
+Not covered: the automatic ballooning at release (`bpump` in `upload.html`) and `quote.html` still number from 1; the old revision has to be dropped by hand. Critical stars are stored per PCC (`/api/crit`) and are not carried over by this feature.
+
+Tested with two stand-in drawings (rev A and rev B with one value changed, one removed, two added): 4 numbers kept, new ones numbered 7 to 9, 2 and 4 reported as gone; the same through the Upload page; the editor's delete leaves the other numbers alone.

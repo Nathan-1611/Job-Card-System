@@ -425,6 +425,12 @@
         <button class="t" id="bNo" title="Change the number of the selected balloon (double-click it)">
           Renumber…
         </button>
+        <label
+          class="t"
+          style="display: inline-flex; gap: 5px; align-items: center; cursor: pointer"
+          title="Revision mode. Deleting or adding a balloon does NOT change any other number. Switched on automatically for a drawing numbered from an older revision."
+          ><input type="checkbox" id="keepNo" /> Keep numbers</label
+        >
         <div class="sep"></div>
         <button
           class="t"
@@ -612,6 +618,21 @@
               if (cm[it.no]) it.crit = true;
             });
           } catch (e) {}
+        /* a drawing numbered from an older revision (or with gaps in its numbers) starts in Keep numbers mode */
+        {
+          const qc = QK && window.opener && window.opener.balQuickGet ? window.opener.balQuickGet(QK) : null,
+            nos = items.map((i) => i.no).sort((a, b) => a - b);
+          keepNo = !!(qc && qc.out && qc.out.carry) || nos.some((n, i) => n !== i + 1);
+          $('keepNo').checked = keepNo;
+          $('keepNo').onchange = function () {
+            keepNo = this.checked;
+            toast(
+              keepNo
+                ? 'Keep numbers is ON: deleting or adding never changes the other numbers.'
+                : 'Keep numbers is OFF: deleting or adding renumbers the balloons after it.'
+            );
+          };
+        }
         pdoc = await PDFJS.getDocument({ data: bytes.slice() }).promise;
         for (let i = 1; i <= pdoc.numPages; i++) {
           const p = await pdoc.getPage(i);
@@ -825,18 +846,22 @@
         lst();
         status();
       }
+      /* Keep numbers = revision mode: other balloons never change number (a new balloon takes the next free number) */
+      let keepNo = false;
       const maxNo = () => items.reduce((m, i) => Math.max(m, i.no), 0),
-        nextNo = () => (sel ? sel.no : maxNo()) + 1;
+        nextNo = () => (keepNo ? maxNo() : sel ? sel.no : maxNo()) + 1;
       function remove(it) {
         items = items.filter((i) => i.id !== it.id);
-        items.forEach((i) => {
-          if (i.no > it.no) i.no--;
-        });
+        if (!keepNo)
+          items.forEach((i) => {
+            if (i.no > it.no) i.no--;
+          });
       }
       function insertAt(it, n) {
-        items.forEach((i) => {
-          if (i.no >= n) i.no++;
-        });
+        if (!keepNo)
+          items.forEach((i) => {
+            if (i.no >= n) i.no++;
+          });
         it.no = n;
         items.push(it);
       }
@@ -854,7 +879,11 @@
           'Balloon ' +
             n +
             ' deleted' +
-            (n < last ? '. Balloons ' + (n + 1) + '–' + last + ' are now ' + n + '–' + (last - 1) + '.' : '.')
+            (keepNo
+              ? '. The other numbers are unchanged.'
+              : n < last
+                ? '. Balloons ' + (n + 1) + '–' + last + ' are now ' + n + '–' + (last - 1) + '.'
+                : '.')
         );
       }
       function renum() {
@@ -869,7 +898,12 @@
         );
         if (v === null) return;
         const n = Math.round(+v);
-        if (!(n >= 1 && n <= items.length)) {
+        if (keepNo) {
+          if (!(n >= 1) || items.some((i) => i !== sel && i.no === n)) {
+            toast('That number is already used or not valid. Enter a free number.');
+            return;
+          }
+        } else if (!(n >= 1 && n <= items.length)) {
           toast('Enter a number from 1 to ' + items.length);
           return;
         }

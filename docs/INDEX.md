@@ -180,17 +180,17 @@ $:224 · esc:227 · say:232 · load:237 · roleOpts:254 · roleOf:258 · draw:26
 
 esc:120 · get:125 · newest:140 · show:151 · crit:219
 
-### balloon-edit.html (1377 lines, 25 functions)
+### balloon-edit.html (1411 lines, 25 functions)
 
-toast:521 · toastUndo:528 · sc:546 · boot:560 · fitScale:631 · show:637 · toV:667 · toP:671 · draw:675 · status:699 · textNear:732 · lst:758 · thumbs:774 · push:800 · restore:806 · undo:812 · redo:820 · remove:830 · insertAt:836 · del:843 · renum:860 · addAt:885 · toggleCrit:1063 · looksCritical:1074 · back:1167
+toast:527 · toastUndo:534 · sc:552 · boot:566 · fitScale:652 · show:658 · toV:688 · toP:692 · draw:696 · status:720 · textNear:753 · lst:779 · thumbs:795 · push:821 · restore:827 · undo:833 · redo:841 · remove:853 · insertAt:860 · del:868 · renum:889 · addAt:919 · toggleCrit:1097 · looksCritical:1108 · back:1201
 
-### balloon-quick.html (459 lines, 16 functions)
+### balloon-quick.html (638 lines, 18 functions)
 
-esc:139 · paper:147 · paperDraw:154 · libs:173 · sc:175 · rulesGet:200 · save:219 · csvCell:230 · csvOf:234 · rowsCsv:274 · foName:285 · card:293 · readFile:304 · add:316 · pump:331 · show:337
+esc:213 · paper:221 · paperDraw:228 · libs:247 · sc:249 · rulesGet:274 · save:293 · csvCell:304 · csvOf:308 · rowsCsv:355 · foName:366 · card:374 · readFile:385 · add:397 · pump:413 · show:419 · oldDraw:545 · oldAdd:562
 
-### balloon.js (2135 lines, 35 functions)
+### balloon.js (2321 lines, 39 functions)
 
-mul:12 · ap:22 · Q0:83 · P:89 · gap:192 · ext:197 · inside:200 · cover:204 · byX:251 · f:363 · runs:412 · cov:447 · mg:477 · match:659 · flush:676 · block:721 · out:772 · hasV:1016 · fd:1089 · cellsOf:1098 · limits:1120 · sepText:1138 · mark:1334 · fd:1358 · oy:1511 · ox:1514 · canvasOf:1619 · form:1678 · add:1691 · txt:1828 · nums:1832 · detectGen:1908 · one:1973 · paperAdvice:2004 · pt:2074
+mul:12 · ap:22 · Q0:83 · P:89 · gap:192 · ext:197 · inside:200 · cover:204 · byX:251 · f:363 · runs:412 · cov:447 · mg:477 · match:659 · flush:676 · block:721 · out:772 · hasV:1016 · fd:1089 · cellsOf:1098 · limits:1120 · sepText:1138 · mark:1334 · fd:1358 · oy:1511 · ox:1514 · canvasOf:1619 · form:1678 · add:1691 · txt:1828 · nums:1832 · detectGen:1908 · nkey:1968 · none:1986 · next:1991 · carryNumbers:2049 · one:2148 · paperAdvice:2179 · pt:2257
 
 ### calendar.js (110 lines, 6 functions)
 
@@ -292,9 +292,9 @@ v3parse:11 · v3mat:67 · mul:79 · v3make:91 · sh:124 · btn:150 · view:175 �
 
 esc:287 · xhr:292 · zone:329 · up:348 · np:423 · lim:426 · buildTable:432 · cells:480 · count:483 · fire:490 · fill:495 · dp:503 · state:572
 
-### upload.html (3289 lines, 92 functions)
+### upload.html (3419 lines, 97 functions)
 
-testOn:377 · applyTest:384 · esc:400 · mb:405 · addChips:408 · draw:419 · ext:490 · sniff:494 · check:511 · zone:532 · setAct:613 · take:626 · post:647 · send:666 · pages:711 · next:733 · fail:812 · logit:821 · info:837 · cards:858 · fPaperUi:894 · crcT:918 · crc:931 · zipBlob:936 · u16:943 · u32:946 · fAdd:1013 · walk:1048 · fPump:1088 · fRender:1135 · fZip:1181 · uniq:1184 · libs:1222 · sc:1224 · balPaper:1248 · pickPaper:1255 · setBalPaper:1262 · paperTxt:1267 · rulesGet:1331 · foName:1348 · balloonReuse:1351 · balloonStart:1399 · balloonStart2:1409 · balloonAgain:1420 · balloonFetch:1437 · looksCrit:1462 · autoCrit:1476 · bpump:1512 · tell:1584 · bstat:1589 · dl:1596 · poui:1668 · zipName:1725 · loadJobs:1743 · relui:1757 · paint:1830 · pristine:1927 · useRoute:1930 · look:1935 · grab:2045 · go:2056 · coBadge:2136 · E:2284 · pkey:2287 · stemOf:2292 · splitRev:2295 · walk:2302 · fromDrop:2341 · load:2359 · analyse:2366 · slot:2399 · wd:2452 · matchAll:2462 · routeOf:2506 · render:2521 · postJ:2599 · go:2602 · say:2654 · one:2658 · files:2665 · fin:2746 · renderA:2808 · autoGet:2818 · autoMsg:2830 · autoDone:2837 · autoRun:2874 · benchRun:2997 · m:3069 · list:3074 · pick:3126 · enc:3138 · ok:3141
+testOn:392 · applyTest:399 · esc:415 · mb:420 · addChips:423 · draw:434 · ext:505 · sniff:509 · check:526 · zone:547 · setAct:628 · take:641 · post:662 · send:681 · pages:726 · next:748 · fail:827 · logit:836 · info:852 · cards:873 · fPaperUi:909 · crcT:933 · crc:946 · zipBlob:951 · u16:958 · u32:961 · oldDraw2:1030 · oldAdd2:1049 · fin:1076 · walk:1079 · fAdd:1116 · walk:1151 · fPump:1191 · carryTxt:1242 · fRender:1270 · fZip:1316 · uniq:1319 · libs:1357 · sc:1359 · balPaper:1383 · pickPaper:1390 · setBalPaper:1397 · paperTxt:1402 · rulesGet:1466 · foName:1483 · balloonReuse:1486 · balloonStart:1534 · balloonStart2:1544 · balloonAgain:1555 · balloonFetch:1572 · looksCrit:1597 · autoCrit:1611 · bpump:1647 · tell:1719 · bstat:1724 · dl:1731 · poui:1803 · zipName:1860 · loadJobs:1878 · relui:1892 · paint:1965 · pristine:2062 · useRoute:2065 · look:2070 · grab:2180 · go:2191 · coBadge:2271 · E:2419 · pkey:2422 · stemOf:2427 · splitRev:2430 · walk:2437 · fromDrop:2476 · load:2494 · analyse:2501 · slot:2534 · wd:2587 · matchAll:2597 · routeOf:2641 · render:2656 · postJ:2734 · go:2737 · say:2789 · one:2793 · files:2800 · fin:2881 · renderA:2943 · autoGet:2953 · autoMsg:2965 · autoDone:2972 · autoRun:3009 · benchRun:3132 · m:3199 · list:3204 · pick:3256 · enc:3268 · ok:3271
 
 ### vault.js (277 lines, 10 functions)
 

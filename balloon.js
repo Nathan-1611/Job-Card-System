@@ -1959,6 +1959,181 @@
     return null;
   }
   B.detectGen = detectGen;
+  /* ---- revision carry-over: number a NEW revision with the numbers of the OLD, already ballooned one ----
+     The old drawing is a ballooned PDF made here (balloons on the FO layer). For each old balloon we read which dimension it points at
+     (the text of the nearest dimension on the old drawing), then give the same number to the same text on the new drawing.
+     Matching is by the text first; when the same text appears several times (R2, 4x) the nearest one on the same page wins.
+     Dimensions that exist only on the new drawing get the next free numbers (highest old number + 1, +2 ...), whatever page they are on.
+     Old numbers whose dimension is no longer on the new drawing are NOT reused; they are reported so QC knows they have gone. */
+  function nkey(s) {
+    return String(s == null ? '' : s)
+      .replace(/\s+/g, '')
+      .replace(/,/g, '.')
+      .toUpperCase();
+  }
+  B.carryRead = function (L, PDFLib, oldBytes) {
+    return PDFLib.PDFDocument.load(oldBytes, { ignoreEncryption: true, updateMetadata: false }).then(
+      function (od) {
+        var an = B.readAnnots(PDFLib, od),
+          total = 0;
+        an.pages.forEach(function (p) {
+          total += p.length;
+        });
+        if (!total) return { old: [], total: 0 };
+        return L.getDocument({ data: new Uint8Array(oldBytes.slice(0)) }).promise.then(function (pd) {
+          var old = [],
+            k = 0;
+          function none(list, pi) {
+            list.forEach(function (b) {
+              old.push({ no: b.no, pg: pi + 1, s: '', key: '', fx: -1, fy: -1, ar: 1 });
+            });
+          }
+          function next() {
+            if (k >= an.pages.length) return Promise.resolve();
+            var pi = k++,
+              list = an.pages[pi];
+            if (!list.length) return next();
+            if (pi >= pd.numPages) {
+              none(list, pi);
+              return next();
+            }
+            return pd
+              .getPage(pi + 1)
+              .then(function (pg) {
+                return B.read(L, pg).then(function (d) {
+                  var res = B.group(d),
+                    cand = res.items.filter(function (it) {
+                      return it.s && it.kind !== 'note';
+                    });
+                  list.forEach(function (b) {
+                    var P = b.e || b.c,
+                      v = d.vp.convertToViewportPoint(P.x, P.y),
+                      best = null,
+                      bd = 1e9;
+                    cand.forEach(function (it) {
+                      var dx = v[0] < it.x0 ? it.x0 - v[0] : v[0] > it.x1 ? v[0] - it.x1 : 0,
+                        dy = v[1] < it.y0 ? it.y0 - v[1] : v[1] > it.y1 ? v[1] - it.y1 : 0,
+                        dd = Math.hypot(dx, dy);
+                      if (dd < bd) {
+                        bd = dd;
+                        best = it;
+                      }
+                    });
+                    if (best && bd <= Math.max(res.med * 4, 12))
+                      old.push({
+                        no: b.no,
+                        pg: pi + 1,
+                        s: best.s,
+                        key: nkey(best.s),
+                        fx: (best.x0 + best.x1) / 2 / d.vp.width,
+                        fy: (best.y0 + best.y1) / 2 / d.vp.height,
+                        ar: d.vp.height / d.vp.width
+                      });
+                    else old.push({ no: b.no, pg: pi + 1, s: '', key: '', fx: -1, fy: -1, ar: 1 });
+                  });
+                });
+              })
+              .catch(function () {
+                none(list, pi);
+              })
+              .then(next);
+          }
+          return next().then(function () {
+            return { old: old, total: total };
+          });
+        });
+      }
+    );
+  };
+  /* gives every new item its number; returns what was kept, added and lost */
+  function carryNumbers(pages, prev) {
+    var news = [],
+      pairs = [],
+      usedN = {},
+      usedO = {},
+      kept = 0,
+      maxOld = 0,
+      added = [],
+      lost = [];
+    pages.forEach(function (p) {
+      p.res.items.forEach(function (it) {
+        news.push({
+          it: it,
+          pn: p.pn,
+          key: nkey(it.s),
+          fx: (it.x0 + it.x1) / 2 / p.d.vp.width,
+          fy: (it.y0 + it.y1) / 2 / p.d.vp.height,
+          ar: p.d.vp.height / p.d.vp.width
+        });
+      });
+    });
+    prev.old.forEach(function (o) {
+      if (o.no > maxOld) maxOld = o.no;
+    });
+    news.forEach(function (n, i) {
+      if (!n.key) return;
+      prev.old.forEach(function (o, j) {
+        if (o.key === n.key)
+          pairs.push({
+            i: i,
+            j: j,
+            c: (o.pg === n.pn ? 0 : 3) + Math.hypot(n.fx - o.fx, (n.fy - o.fy) * n.ar)
+          });
+      });
+    });
+    pairs.sort(function (a, b) {
+      return a.c - b.c;
+    });
+    pairs.forEach(function (q) {
+      if (usedN[q.i] || usedO[q.j]) return;
+      usedN[q.i] = usedO[q.j] = 1;
+      news[q.i].it.no = prev.old[q.j].no;
+      news[q.i].it.isnew = false;
+      kept++;
+    });
+    var nx = maxOld;
+    news.forEach(function (n, i) {
+      if (usedN[i]) return;
+      n.it.no = ++nx;
+      n.it.isnew = true;
+      added.push(n.it.no);
+    });
+    prev.old.forEach(function (o, j) {
+      if (!usedO[j]) lost.push({ no: o.no, pg: o.pg, s: o.s });
+    });
+    lost.sort(function (a, b) {
+      return a.no - b.no;
+    });
+    return { kept: kept, added: added, lost: lost, oldCount: prev.old.length, firstNew: maxOld + 1 };
+  }
+  /* which old-revision file belongs to a new drawing? same name once "_FO", the revision letter/number and punctuation are taken off.
+     One old file with one new drawing is always a pair. olds: [{name:...}]; returns one of them or null. */
+  B.baseName = function (n) {
+    return String(n || '')
+      .replace(/\.pdf$/i, '')
+      .replace(/_FO$/i, '')
+      .replace(/[\s._-]*(rev(ision)?|issue)[\s._-]*[a-z0-9]{1,3}\b/gi, '')
+      .replace(/[\s._-]+[a-z0-9]$/i, '')
+      .replace(/\(\d+\)/g, '')
+      .replace(/[^a-z0-9]/gi, '')
+      .toLowerCase();
+  };
+  B.pairOld = function (newName, olds, onlyOne) {
+    if (!olds || !olds.length) return null;
+    if (onlyOne && olds.length === 1) return olds[0];
+    var k = B.baseName(newName),
+      best = null;
+    if (k.length < 3) return null;
+    olds.forEach(function (o) {
+      var q = B.baseName(o.name);
+      if (
+        q.length >= 3 &&
+        (q === k || (Math.min(q.length, k.length) >= 5 && (q.indexOf(k) === 0 || k.indexOf(q) === 0)))
+      )
+        if (!best || q === k) best = o;
+    });
+    return best;
+  };
   B.run = function (bytes, L, PDFLib, progress, opt) {
     opt = opt || {};
     B.rules = opt.rules || B.rules || null;
@@ -2051,83 +2226,94 @@
           rec: rec
         };
       }
-      return one().then(function () {
-        var num = 0;
-        pages.forEach(function (p) {
-          p.res.items.forEach(function (it) {
-            it.no = ++num;
+      return (opt.prev ? B.carryRead(L, PDFLib, opt.prev) : Promise.resolve(null)).then(function (prev) {
+        if (prev && !prev.total)
+          throw new Error(
+            'No balloons made by this program were found in the old drawing. Use the _FO.pdf that it gave you (or the one saved after editing).'
+          );
+        return one().then(function () {
+          var num = 0,
+            carry = null;
+          if (prev) carry = carryNumbers(pages, prev);
+          pages.forEach(function (p) {
+            p.res.items.forEach(function (it) {
+              if (!prev) it.no = ++num;
+              else num++;
+            });
           });
-        });
-        say('Writing the ballooned PDF', 0.9);
-        return PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false }).then(
-          function (out) {
-            return out.embedFont(PDFLib.StandardFonts.HelveticaBold).then(function (font) {
-              /* The balloons are written as ANNOTATIONS on their own layer ("Balloons (FO)"), not burnt into the drawing:
+          say('Writing the ballooned PDF', 0.9);
+          return PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false }).then(
+            function (out) {
+              return out.embedFont(PDFLib.StandardFonts.HelveticaBold).then(function (font) {
+                /* The balloons are written as ANNOTATIONS on their own layer ("Balloons (FO)"), not burnt into the drawing:
              in any PDF editor (Acrobat, Foxit, Bluebeam, Edge) a balloon can be selected, moved, copied and pasted, its number retyped, or deleted,
              and the whole layer can be switched off in the layers panel. Each balloon = a leader line + a circle + a number text (select all three to move or copy). */
-              B.annotate(
-                PDFLib,
-                out,
-                font,
-                pages.map(function (p) {
-                  var vp = p.d.vp;
-                  function pt(x, y) {
-                    var q = vp.convertToPdfPoint(x, y);
-                    return { x: q[0], y: q[1] };
-                  }
+                B.annotate(
+                  PDFLib,
+                  out,
+                  font,
+                  pages.map(function (p) {
+                    var vp = p.d.vp;
+                    function pt(x, y) {
+                      var q = vp.convertToPdfPoint(x, y);
+                      return { x: q[0], y: q[1] };
+                    }
+                    return {
+                      pn: p.pn,
+                      items: p.res.items.map(function (it) {
+                        var d = Math.hypot(it.bx - it.ex, it.by - it.ey);
+                        return {
+                          no: it.no,
+                          R: it.R,
+                          c: pt(it.bx, it.by),
+                          e: d > it.R + 0.8 ? pt(it.ex, it.ey) : null,
+                          ux: d > 0 ? (it.ex - it.bx) / d : 0,
+                          uy: d > 0 ? (it.ey - it.by) / d : 0,
+                          vp: vp,
+                          bx: it.bx,
+                          by: it.by
+                        };
+                      })
+                    };
+                  })
+                );
+                return out.save().then(function (u8) {
                   return {
-                    pn: p.pn,
-                    items: p.res.items.map(function (it) {
-                      var d = Math.hypot(it.bx - it.ex, it.by - it.ey);
-                      return {
-                        no: it.no,
-                        R: it.R,
-                        c: pt(it.bx, it.by),
-                        e: d > it.R + 0.8 ? pt(it.ex, it.ey) : null,
-                        ux: d > 0 ? (it.ex - it.bx) / d : 0,
-                        uy: d > 0 ? (it.ey - it.by) / d : 0,
-                        vp: vp,
-                        bx: it.bx,
-                        by: it.by
-                      };
+                    bytes: u8,
+                    gen: detectGen(pages),
+                    count: num,
+                    carry: carry,
+                    paper: pages.length ? paperAdvice(pages[0]) : null,
+                    pages: n,
+                    total: doc.numPages,
+                    errors: errs,
+                    perPage: pages.map(function (p) {
+                      return p.res.items.length;
+                    }),
+                    pns: pages.map(function (p) {
+                      return p.pn;
+                    }),
+                    items: pages.map(function (p) {
+                      return p.res.items.map(function (i) {
+                        return {
+                          no: i.no,
+                          isnew: !!i.isnew,
+                          kind: i.kind,
+                          x: i.x0,
+                          y: i.y0,
+                          s: String(i.s || '').slice(0, 80),
+                          fx: Math.max(0, Math.min(1, (i.ex != null ? i.ex : i.bx) / p.d.vp.width)),
+                          fy: Math.max(0, Math.min(1, (i.ey != null ? i.ey : i.by) / p.d.vp.height)),
+                          ar: p.d.vp.height / p.d.vp.width
+                        };
+                      });
                     })
                   };
-                })
-              );
-              return out.save().then(function (u8) {
-                return {
-                  bytes: u8,
-                  gen: detectGen(pages),
-                  count: num,
-                  paper: pages.length ? paperAdvice(pages[0]) : null,
-                  pages: n,
-                  total: doc.numPages,
-                  errors: errs,
-                  perPage: pages.map(function (p) {
-                    return p.res.items.length;
-                  }),
-                  pns: pages.map(function (p) {
-                    return p.pn;
-                  }),
-                  items: pages.map(function (p) {
-                    return p.res.items.map(function (i) {
-                      return {
-                        no: i.no,
-                        kind: i.kind,
-                        x: i.x0,
-                        y: i.y0,
-                        s: String(i.s || '').slice(0, 80),
-                        fx: Math.max(0, Math.min(1, (i.ex != null ? i.ex : i.bx) / p.d.vp.width)),
-                        fy: Math.max(0, Math.min(1, (i.ey != null ? i.ey : i.by) / p.d.vp.height)),
-                        ar: p.d.vp.height / p.d.vp.width
-                      };
-                    });
-                  })
-                };
+                });
               });
-            });
-          }
-        );
+            }
+          );
+        });
       });
     });
   };
