@@ -1194,44 +1194,111 @@
       if (c.y1 - c.y0 < 1.5 && c.x1 - c.x0 < 1.5) return;
       items.push({ x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1, kind: 'dim', n: c.n, s: c.s });
     });
-    /* a toleranced fit dimension (Ø184  H7  184.046 / 184.000, or Ø205.72 h6 with its limits) is ONE dimension: the plain value, the fit code and the limits get a single balloon */
+    lines.forEach(function (l) {
+      if (l.use === 'note' || l.use === 'finish' || l.use === 'hole')
+        items.push({ x0: l.x0, y0: l.y0, x1: l.x1, y1: l.y1, kind: l.use, n: l.s.length, s: l.s });
+    });
+    /* tidy-up of the dimension items (every rule works from the drawing's own text height, never a fixed font size) */
     (function () {
-      var FX = /(^|\s)(?:js|JS|[HGFEKJNPSTUhgfekjnpstu])\d{1,2}(\s|$)/;
+      function gap(a, b) {
+        return [
+          Math.max(0, Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1)),
+          Math.max(0, Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1))
+        ];
+      }
+      function near(a, b) {
+        var g = gap(a, b);
+        return g[0] <= med * 2.2 && g[1] <= med * 2.2;
+      }
+      function join(a, b, front) {
+        a.x0 = Math.min(a.x0, b.x0);
+        a.y0 = Math.min(a.y0, b.y0);
+        a.x1 = Math.max(a.x1, b.x1);
+        a.y1 = Math.max(a.y1, b.y1);
+        a.n += b.n;
+        a.s = front ? (b.s || '').trim() + ' ' + (a.s || '') : (a.s || '') + ' ' + (b.s || '').trim();
+        b.dead = true;
+      }
+      function ovl(e, o) {
+        var w = Math.min(e.x1, o.x1) - Math.max(e.x0, o.x0),
+          h = Math.min(e.y1, o.y1) - Math.max(e.y0, o.y0);
+        return w > 0 && h > 0 ? (w * h) / Math.max(1e-6, (e.x1 - e.x0) * (e.y1 - e.y0)) : 0;
+      }
+      /* 1. a text-less piece of a dimension (its outline grouped a second time, an arrowhead, the diameter sign) next to or on top of a dimension that has text is not a dimension of its own */
+      items.forEach(function (e) {
+        if (e.kind !== 'dim' || e.s || e.dead) return;
+        var host = null,
+          f = 0;
+        items.forEach(function (o) {
+          if (o === e || o.dead || !o.s || o.kind === 'note' || o.kind === 'finish') return;
+          var q = ovl(e, o);
+          if (q > f) {
+            f = q;
+            host = o;
+          }
+        });
+        if (host && f > 0.25) {
+          if (host.kind === 'dim') join(host, e);
+          else e.dead = true;
+        } else if (!host || f <= 0.25) {
+          var tn = null;
+          items.forEach(function (o) {
+            if (o !== e && !o.dead && o.kind === 'dim' && o.s && near(e, o) && e.n <= 6) tn = tn || o;
+          });
+          if (tn) e.dead = true;
+        }
+      });
+      items = items.filter(function (it) {
+        return !it.dead;
+      });
+      /* 2. a dimension box that lies completely inside the box of another dimension with more pieces (45 inside 0.3 X 45) is part of it */
+      items.forEach(function (e) {
+        if (e.kind !== 'dim' || e.dead) return;
+        items.forEach(function (o) {
+          if (o === e || o.dead || o.kind !== 'dim' || o.n <= e.n) return;
+          if (ovl(e, o) > 0.9) e.dead = true;
+        });
+      });
+      items = items.filter(function (it) {
+        return !it.dead;
+      });
+      /* 3. a toleranced fit dimension (Ø184 H7 with 184.046 / 184.000, Ø205.72 h6 with its limits, 12 X Ø5 H7 with 5.012 / 5.000) is ONE dimension: one balloon for the value, the fit code and the limits */
+      var FX = /(^|\s)(?:js|JS|[HGFEKJNPSTUhgfekjnpstu])\d{1,2}(?![0-9A-Za-z.])/,
+        DEC = /\d+[.,]\d{2,}/;
+      function numsOf(t) {
+        return (t.match(/\d+(?:[.,]\d+)?/g) || []).map(function (x) {
+          return +x.replace(',', '.');
+        });
+      }
       items.forEach(function (a) {
-        if (a.kind !== 'dim' || !a.s || a.dead || !FX.test(a.s)) return;
-        var m = a.s.match(/\d+[.,]\d{2,}/);
-        if (!m) return;
-        var u = +m[0].replace(',', '.');
+        if ((a.kind !== 'dim' && a.kind !== 'hole') || !a.s || a.dead || !FX.test(a.s)) return;
+        if (a.kind === 'dim' && !DEC.test(a.s) && /^\s*\S{1,3}\s*$/.test(a.s)) {
+          /* the fit code on its own (h6) belongs to the toleranced dimension beside it */
+          var best = null;
+          items.forEach(function (b) {
+            if (b !== a && !b.dead && b.kind === 'dim' && DEC.test(b.s || '') && near(a, b)) best = best || b;
+          });
+          if (best) join(best, a);
+          return;
+        }
+        var an = numsOf(a.s);
+        if (!an.length) return;
         items.forEach(function (b) {
           if (b === a || b.dead || b.kind !== 'dim' || !b.s) return;
-          var bt = b.s.replace(/[\u00d8\u2300\u2205\u03a6\u00f8]/g, ' ').trim();
+          var bt = b.s.replace(/[Ø⌀∅Φø]/g, ' ').trim();
           if (!/^\d+(?:[.,]\d+)?(?:\s+\d+(?:[.,]\d+)?)*$/.test(bt)) return;
-          if (
-            bt.split(/\s+/).some(function (t) {
-              return Math.abs(+t.replace(',', '.') - u) > Math.max(0.5, u * 0.002);
-            })
-          )
-            return;
-          var gx = Math.max(0, Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1)),
-            gy = Math.max(0, Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1));
-          if (gx > med * 2.2 || gy > med * 2.2) return;
-          a.x0 = Math.min(a.x0, b.x0);
-          a.y0 = Math.min(a.y0, b.y0);
-          a.x1 = Math.max(a.x1, b.x1);
-          a.y1 = Math.max(a.y1, b.y1);
-          a.n += b.n;
-          a.s = b.s.trim() + ' ' + a.s;
-          b.dead = true;
+          var ok = numsOf(bt).every(function (v) {
+            return an.some(function (u) {
+              return Math.abs(v - u) <= Math.max(0.5, u * 0.002);
+            });
+          });
+          if (ok && near(a, b)) join(a, b, true);
         });
       });
       items = items.filter(function (it) {
         return !it.dead;
       });
     })();
-    lines.forEach(function (l) {
-      if (l.use === 'note' || l.use === 'finish' || l.use === 'hole')
-        items.push({ x0: l.x0, y0: l.y0, x1: l.x1, y1: l.y1, kind: l.use, n: l.s.length, s: l.s });
-    });
     /* a written note of several lines is ONE note: join the lines that sit directly under each other */
     var n2 = lines
         .filter(function (l) {
