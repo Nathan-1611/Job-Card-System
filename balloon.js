@@ -1027,7 +1027,7 @@
     for (var i = 0; i < hsi.length; i++) {
       var t = hsi[i];
       if (t.b - t.a < 5 || t.b - t.a > 240) continue;
-      for (var j = i + 1; j < hsi.length && hsi[j].y - t.y <= Math.max(med * 4.8, 28); j++) {
+      for (var j = i + 1; j < hsi.length && hsi[j].y - t.y <= Math.max(med * 4.8, 28, 5 * (t.b - t.a)); j++) {
         var u = hsi[j],
           d = u.y - t.y;
         if (d < med * 0.8) continue;
