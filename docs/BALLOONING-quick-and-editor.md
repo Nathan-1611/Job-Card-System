@@ -41,11 +41,15 @@ How it works (`balloon.js`):
 - New details (text not on the old drawing, including a changed value such as 3.3 to 3.4) are numbered **highest old number + 1, +2...** in reading order, on any page.
 - Old numbers whose dimension is gone are **not reused**. They are returned in `out.carry.lost` and shown on the result card and in the CSV (`NOT ON NEW REVISION`).
 - `out.carry = { kept, added: [numbers], lost: [{no, pg, s}], oldCount, firstNew }`; each `out.items[page][i].isnew` says if a balloon is new.
-- An old PDF with no balloons made by this program is refused with a clear message (it does not silently number from 1).
+- **Hand-stamped balloons are read too.** An old drawing whose balloons are Acrobat/Foxit number stamps (`Stamp` annotations, for example subject `Num2Stamp`, with the number as text inside the stamp's appearance, no leader) works the same: `B.readStamps` reads the number, the stamp's centre is the balloon position, and the nearest dimension on the old drawing is the one it belongs to. Own balloons and stamps can be mixed.
+- The old drawing is read by running the same engine on it (`B.run(..., { dry: true })`), so the same dimension has the same text and the same filtering on both drawings. Items with no readable text (frames, symbols) are matched by position (same page, within 3% of the page width).
+- An old PDF with no balloons or stamps is refused with a clear message (it does not silently number from 1).
 - Pairing several old and new files: `B.pairOld(newName, olds, onlyOne)` and `B.baseName`. One old file with one new drawing is always a pair; otherwise the names must match once `_FO`, `rev X` / `issue X`, a trailing letter and punctuation are ignored. No match: the drawing is numbered from 1 and the card says so.
 
 Editor: a drawing with carried numbers (or any gap in its numbers) opens with **Keep numbers** ticked. Deleting or adding a balloon then never changes another balloon's number (a new one takes the next free number; Renumber accepts any free number). Untick it for the old behaviour (delete renumbers the rest).
 
 Not covered: the automatic ballooning at release (`bpump` in `upload.html`) and `quote.html` still number from 1; the old revision has to be dropped by hand. Critical stars are stored per PCC (`/api/crit`) and are not carried over by this feature.
+
+Tested on a real pair (058453-31 MK2 COMPENSATOR, old = 86 hand stamps, new = the clean drawing of the same revision): 80 of 86 stamps matched; the 6 left over are stamps where the engine sees fewer items than the person stamped (two stamps on one merged dimension/frame, two with nothing readable nearby) and are listed as not on this revision. The engine also finds 50 details the person never stamped; they are numbered 87 to 136 and can be deleted in the editor (Keep numbers).
 
 Tested with two stand-in drawings (rev A and rev B with one value changed, one removed, two added): 4 numbers kept, new ones numbered 7 to 9, 2 and 4 reported as gone; the same through the Upload page; the editor's delete leaves the other numbers alone.
