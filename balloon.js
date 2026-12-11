@@ -1553,7 +1553,7 @@
         best = null;
       /* one balloon size for the whole drawing, about 0.6 of the median text height (v0.66: was up to 3x the text height, which cluttered busy drawings) (short side of the box = text height, also for rotated text) */
       var th = Math.max(res.med * 0.7, Math.min(res.med * 1.8, Math.min(hw, hh) * 2)),
-        R = res.med * 0.75;
+        R = res.R0 || res.med * 0.75;
       /* balloons scale with the text of THIS drawing (same size relative to the text on any sheet), so they print in proportion on A4, A3 or whatever the drawing is scaled to: no paper size needed */ if (
         it.kind === 'hole'
       )
@@ -2107,7 +2107,16 @@
               else old.push({ no: b.no, pg: pi + 1, s: '', key: '', fx: -1, fy: -1, ar: 1 });
             });
           });
-          return { old: old, total: total };
+          var rs = [];
+          an.pages.forEach(function (l) {
+            l.forEach(function (b) {
+              if (b.R > 0) rs.push(b.R);
+            });
+          });
+          rs.sort(function (a, b) {
+            return a - b;
+          });
+          return { old: old, total: total, R: rs.length ? rs[Math.floor(rs.length / 2)] : 0 };
         });
       }
     );
@@ -2223,6 +2232,7 @@
     B.target = opt.paper || 'A3';
     return L.getDocument({ data: new Uint8Array(bytes.slice(0)) }).promise.then(function (doc) {
       var n = Math.min(doc.numPages, opt.maxPages || 200),
+        prevR = 0,
         pages = [],
         seen = {},
         k = 1,
@@ -2237,6 +2247,8 @@
             return B.read(L, pg).then(function (d) {
               var res = B.group(d);
               res.items = res.items.filter(function (it) {
+                /* a lone diameter sign, X, TYP, M or R with no number is a piece of a dimension, not a dimension: no balloon */
+                if (it.kind === 'dim' && it.s && !/\d/.test(it.s)) return false;
                 if (it.kind === 'note' || it.kind === 'finish') {
                   var key = it.kind + it.s.replace(/\s+/g, ' ').trim().toUpperCase();
                   if (seen[key]) return false;
@@ -2247,6 +2259,8 @@
               var S = Math.min(3, 3600 / Math.max(d.W, d.H));
               return canvasOf(pg, S).then(function (cv) {
                 var ink = B.ink(cv, S);
+                /* a revision keeps the size of the balloons it came from (a hand stamp is about 22 pt tall) */
+                if (prevR) res.R0 = Math.max(res.med * 0.5, Math.min(res.med * 3, prevR));
                 B.place(d, res, ink);
                 pages.push({ d: d, res: res, pn: pn });
               });
@@ -2314,6 +2328,7 @@
             throw new Error(
               'No numbered balloons were found in the old drawing. It must be the _FO.pdf this program gave you (or one saved after editing), or a drawing with numbered balloon stamps.'
             );
+          if (prev && prev.R) prevR = prev.R;
           return one().then(function () {
             if (opt.dry) return { pages: pages, dry: true };
             var num = 0,
