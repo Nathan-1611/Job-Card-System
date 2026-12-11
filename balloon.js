@@ -1292,7 +1292,10 @@
               return Math.abs(v - u) <= Math.max(0.5, u * 0.002);
             });
           });
-          if (ok && near(a, b)) join(a, b, true);
+          if (ok && near(a, b)) {
+            join(a, b, true);
+            a.tol = true;
+          }
         });
       });
       items = items.filter(function (it) {
@@ -1684,6 +1687,8 @@
           pen += Math.abs(Math.atan2(-dy, dx) - Math.PI / 4) * 0.9;
           /* stacked callout lines: keep the balloon level with its own line (left or right end), not above or below where it would sit on the next line */
           if (it.kind === 'hole') pen += Math.abs(dy) * 40;
+          /* a hole callout with its fit and limits: the balloon goes at the start, beside the hole size, not out at THRU */
+          if (it.kind === 'hole' && it.tol && dx > 0) pen += 30;
           if (it.kind === 'note') {
             pen += Math.abs(dy) * 25;
             if (ei === 0) pen += 40;
