@@ -1256,7 +1256,10 @@
         if (e.kind !== 'dim' || e.dead) return;
         items.forEach(function (o) {
           if (o === e || o.dead || o.kind !== 'dim' || o.n <= e.n) return;
-          if (ovl(e, o) > 0.9) e.dead = true;
+          if (ovl(e, o) > 0.9 && !e.dead) {
+            o.s = (o.s || '') + ' ' + (e.s || '').trim();
+            e.dead = true;
+          }
         });
       });
       items = items.filter(function (it) {
@@ -2298,17 +2301,26 @@
     pairs.forEach(take);
     /* the same detail with a changed value (3.3 became 3.4): same page, same spot, same kind of text, so it keeps its number */
     var changed = [];
+    /* what stays the same when only the figures change: the letters and signs (in any order) and how many figures there are */
     function shape(t) {
-      return String(t || '')
-        .replace(/[0-9]+/g, '0')
-        .replace(/[\s,.]/g, '');
+      t = String(t || '');
+      return (
+        t
+          .replace(/[0-9\s,.]+/g, '')
+          .toUpperCase()
+          .split('')
+          .sort()
+          .join('') +
+        '|' +
+        (t.match(/\d+(?:[.,]\d+)?/g) || []).length
+      );
     }
     pairs = [];
     news.forEach(function (n, i) {
       if (usedN[i] || !n.key || !/\d/.test(n.key)) return;
       prev.old.forEach(function (o, j) {
         if (usedO[j] || !o.key || !/\d/.test(o.key) || o.fx < 0 || o.pg !== n.pn) return;
-        if (shape(o.key) !== shape(n.key)) return;
+        if (shape(o.s) !== shape(n.it.s)) return;
         var c = Math.hypot(n.fx - o.fx, (n.fy - o.fy) * n.ar);
         if (c <= 0.04) pairs.push({ i: i, j: j, c: c });
       });
