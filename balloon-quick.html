@@ -311,7 +311,12 @@
           (out.items || []).forEach(function (pg, pi) {
             (pg || []).forEach(function (i) {
               var r = [i.no, (out.pns && out.pns[pi]) || pi + 1, i.kind || '', i.s || ''];
-              if (out.carry) r.push(i.isnew ? 'NEW' : 'same');
+              if (out.carry) {
+                var ch = (out.carry.changed || []).filter(function (c) {
+                  return c.no === i.no;
+                })[0];
+                r.push(i.isnew ? 'NEW' : ch ? 'CHANGED (was ' + ch.from.trim() + ')' : 'same');
+              }
               rows.push(r);
             });
           });
@@ -471,6 +476,16 @@
                         '.'
                       : 'No new details.')
                 );
+                if (cy.changed && cy.changed.length)
+                  warn.push(
+                    'Same detail, value changed (kept its number): ' +
+                      cy.changed
+                        .map(function (c) {
+                          return c.no + ' (' + c.from.trim() + ' to ' + c.to.trim() + ')';
+                        })
+                        .join(', ') +
+                      '.'
+                  );
                 if (cy.lost.length)
                   warn.push(
                     'Not on this revision (number left unused): ' +

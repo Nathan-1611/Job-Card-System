@@ -1257,6 +1257,7 @@
               (c.added.length > 1 ? '–' + c.added[c.added.length - 1] : '') +
               ')'
             : ', no new details') +
+          (c.changed && c.changed.length ? ', value changed but number kept: ' + c.changed.length : '') +
           (c.lost.length
             ? ', not on this revision: ' +
               c.lost

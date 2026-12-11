@@ -2296,6 +2296,31 @@
       return a.c - b.c;
     });
     pairs.forEach(take);
+    /* the same detail with a changed value (3.3 became 3.4): same page, same spot, same kind of text, so it keeps its number */
+    var changed = [];
+    function shape(t) {
+      return String(t || '')
+        .replace(/[0-9]+/g, '0')
+        .replace(/[\s,.]/g, '');
+    }
+    pairs = [];
+    news.forEach(function (n, i) {
+      if (usedN[i] || !n.key || !/\d/.test(n.key)) return;
+      prev.old.forEach(function (o, j) {
+        if (usedO[j] || !o.key || !/\d/.test(o.key) || o.fx < 0 || o.pg !== n.pn) return;
+        if (shape(o.key) !== shape(n.key)) return;
+        var c = Math.hypot(n.fx - o.fx, (n.fy - o.fy) * n.ar);
+        if (c <= 0.04) pairs.push({ i: i, j: j, c: c });
+      });
+    });
+    pairs.sort(function (a, b) {
+      return a.c - b.c;
+    });
+    pairs.forEach(function (q) {
+      if (usedN[q.i] || usedO[q.j]) return;
+      take(q);
+      changed.push({ no: prev.old[q.j].no, from: prev.old[q.j].s, to: news[q.i].it.s, pg: news[q.i].pn });
+    });
     var nx = maxOld;
     news.forEach(function (n, i) {
       if (usedN[i]) return;
@@ -2309,7 +2334,14 @@
     lost.sort(function (a, b) {
       return a.no - b.no;
     });
-    return { kept: kept, added: added, lost: lost, oldCount: prev.old.length, firstNew: maxOld + 1 };
+    return {
+      kept: kept,
+      added: added,
+      lost: lost,
+      changed: changed,
+      oldCount: prev.old.length,
+      firstNew: maxOld + 1
+    };
   }
   /* which old-revision file belongs to a new drawing? same name once "_FO", the revision letter/number and punctuation are taken off.
      One old file with one new drawing is always a pair. olds: [{name:...}]; returns one of them or null. */
