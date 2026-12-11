@@ -1121,10 +1121,12 @@
       if (Math.abs(g.ang - h.ang) > 0.1) return false;
       var a = LIMX.exec(g.tx),
         b = LIMX.exec(h.tx);
-      if (!a || !b || a[2].length !== b[2].length) return false;
+      if (!a || !b || Math.abs(a[2].length - b[2].length) > 1 || Math.min(a[2].length, b[2].length) < 2)
+        return false;
       var u = +(a[1] + '.' + a[2]),
         v = +(b[1] + '.' + b[2]);
       if (Math.abs(u - v) > 0.1 * Math.max(u, v) || (u === v && false)) return false;
+      if (a[2].length !== b[2].length && Math.abs(u - v) > 0.1) return false;
       var sz = Math.max(g.sz || 5, h.sz || 5),
         ux = Math.cos(g.ang),
         uy = Math.sin(g.ang),
@@ -1135,9 +1137,15 @@
         len = Math.max(Math.hypot(g.x1 - g.x0, g.y1 - g.y0), Math.hypot(h.x1 - h.x0, h.y1 - h.y0)) * 0.8;
       return along < len * 0.5 && perp < sz * 1.7;
     }
+    /* a fit code (h6, H7, g6, js5 ...) belongs to the dimension it is written beside, as does its tolerance: one balloon for the lot */
+    var FITX = /^(?:js|JS|[HGFEKJNPSTUhgfekjnpstu])\s?\d{1,2}$/;
     function sepText(g, h) {
       if (g.isT && h.isT)
-        return !(Math.abs(g.ang - h.ang) < 0.1 && (TOLX.test(g.tx) || TOLX.test(h.tx))) && !limits(g, h);
+        return (
+          !(Math.abs(g.ang - h.ang) < 0.1 && (TOLX.test(g.tx) || TOLX.test(h.tx))) &&
+          !limits(g, h) &&
+          !(Math.abs(g.ang - h.ang) < 0.1 && (FITX.test(g.tx.trim()) || FITX.test(h.tx.trim())))
+        );
       var t = g.isT ? g : h.isT ? h : null,
         o = t === g ? h : g;
       return !!t && o.e > 1.4 * t.e;
@@ -1186,6 +1194,40 @@
       if (c.y1 - c.y0 < 1.5 && c.x1 - c.x0 < 1.5) return;
       items.push({ x0: c.x0, y0: c.y0, x1: c.x1, y1: c.y1, kind: 'dim', n: c.n, s: c.s });
     });
+    /* a toleranced fit dimension (Ø184  H7  184.046 / 184.000, or Ø205.72 h6 with its limits) is ONE dimension: the plain value, the fit code and the limits get a single balloon */
+    (function () {
+      var FX = /(^|\s)(?:js|JS|[HGFEKJNPSTUhgfekjnpstu])\d{1,2}(\s|$)/;
+      items.forEach(function (a) {
+        if (a.kind !== 'dim' || !a.s || a.dead || !FX.test(a.s)) return;
+        var m = a.s.match(/\d+[.,]\d{2,}/);
+        if (!m) return;
+        var u = +m[0].replace(',', '.');
+        items.forEach(function (b) {
+          if (b === a || b.dead || b.kind !== 'dim' || !b.s) return;
+          var bt = b.s.replace(/[\u00d8\u2300\u2205\u03a6\u00f8]/g, ' ').trim();
+          if (!/^\d+(?:[.,]\d+)?(?:\s+\d+(?:[.,]\d+)?)*$/.test(bt)) return;
+          if (
+            bt.split(/\s+/).some(function (t) {
+              return Math.abs(+t.replace(',', '.') - u) > Math.max(0.5, u * 0.002);
+            })
+          )
+            return;
+          var gx = Math.max(0, Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1)),
+            gy = Math.max(0, Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1));
+          if (gx > med * 2.2 || gy > med * 2.2) return;
+          a.x0 = Math.min(a.x0, b.x0);
+          a.y0 = Math.min(a.y0, b.y0);
+          a.x1 = Math.max(a.x1, b.x1);
+          a.y1 = Math.max(a.y1, b.y1);
+          a.n += b.n;
+          a.s = b.s.trim() + ' ' + a.s;
+          b.dead = true;
+        });
+      });
+      items = items.filter(function (it) {
+        return !it.dead;
+      });
+    })();
     lines.forEach(function (l) {
       if (l.use === 'note' || l.use === 'finish' || l.use === 'hole')
         items.push({ x0: l.x0, y0: l.y0, x1: l.x1, y1: l.y1, kind: l.use, n: l.s.length, s: l.s });
