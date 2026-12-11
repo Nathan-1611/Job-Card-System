@@ -2194,24 +2194,37 @@
             dry.pages.forEach(function (q) {
               if (q.pn === pi + 1) pg = q;
             });
-            list.forEach(function (b) {
-              var best = null,
-                bd = 1e9,
-                v = null;
-              if (pg) {
-                var P = b.e || b.c;
-                v = pg.d.vp.convertToViewportPoint(P.x, P.y);
-                pg.res.items.forEach(function (it) {
-                  var dx = v[0] < it.x0 ? it.x0 - v[0] : v[0] > it.x1 ? v[0] - it.x1 : 0,
-                    dy = v[1] < it.y0 ? it.y0 - v[1] : v[1] > it.y1 ? v[1] - it.y1 : 0,
-                    dd = Math.hypot(dx, dy);
-                  if (dd < bd) {
-                    bd = dd;
-                    best = it;
-                  }
-                });
-              }
-              if (best && bd <= (b.stamp ? Math.max(pg.res.med * 8, 40) : Math.max(pg.res.med * 4, 12)))
+            /* every old balloon is tied to ONE item: the nearest item that no nearer balloon has already taken (two stamps beside two different radii must not both land on the first one) */
+            var cand = [],
+              got = {};
+            list.forEach(function (b, bi) {
+              if (!pg) return;
+              var P = b.e || b.c,
+                v = pg.d.vp.convertToViewportPoint(P.x, P.y),
+                tol = b.stamp ? Math.max(pg.res.med * 8, 40) : Math.max(pg.res.med * 4, 12);
+              pg.res.items.forEach(function (it, ii) {
+                var dx = v[0] < it.x0 ? it.x0 - v[0] : v[0] > it.x1 ? v[0] - it.x1 : 0,
+                  dy = v[1] < it.y0 ? it.y0 - v[1] : v[1] > it.y1 ? v[1] - it.y1 : 0,
+                  dd = Math.hypot(dx, dy);
+                if (dd <= tol) cand.push({ bi: bi, ii: ii, d: dd });
+              });
+            });
+            cand.sort(function (a, b) {
+              return a.d - b.d;
+            });
+            var usedI = {};
+            cand.forEach(function (c) {
+              if (got[c.bi] != null || usedI[c.ii]) return;
+              got[c.bi] = c.ii;
+              usedI[c.ii] = 1;
+            });
+            /* a balloon left over (two stamps on one item) falls back to its nearest item */
+            cand.forEach(function (c) {
+              if (got[c.bi] == null) got[c.bi] = c.ii;
+            });
+            list.forEach(function (b, bi) {
+              var best = got[bi] != null ? pg.res.items[got[bi]] : null;
+              if (best)
                 old.push({
                   no: b.no,
                   pg: pi + 1,
