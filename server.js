@@ -8996,11 +8996,13 @@ var server = http.createServer(function (req, res) {
       vh = vs[2] || '',
       vf = VAULT.find(vh);
     if (!vf) return send(res, 404, '{"ok":false}');
-    if (!(
-      (isMonQA(req) && unlocked(req)) ||
-      isProg(req) ||
-      /\.(stl|mp4|webm|m4v)$/i.test(decodeURIComponent(vs[3] || ''))
-    ))
+    if (
+      !(
+        (isMonQA(req) && unlocked(req)) ||
+        isProg(req) ||
+        /\.(stl|mp4|webm|m4v)$/i.test(decodeURIComponent(vs[3] || ''))
+      )
+    )
       return send(res, 403, '{"ok":false}'); // models and videos are open on the shop network (the tablets show them anyway)
     var vn = decodeURIComponent(vs[3] || 'file');
     return serveFile(req, res, vf, path.extname(vn).toLowerCase(), true, null, vn);
