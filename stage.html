@@ -153,6 +153,11 @@
         border: 1.5px solid #8b95a5;
         border-radius: 10px;
       }
+      .mk b.st2 {
+        color: #7a5200;
+        background: #ffd75e;
+        border-color: #d99a00;
+      }
       .mk.dim {
         opacity: 0.16;
         pointer-events: none;
@@ -443,6 +448,8 @@
           pend = '',
           showDone = false,
           boxSel = false,
+          starMode = false,
+          pendSet = {},
           sess = null,
           lastTouch = Date.now(),
           actT = 0,
@@ -585,6 +592,10 @@
               '<button id="bBox" class="' +
               (boxSel ? 'on' : '') +
               '" style="min-height:30px;padding:3px 10px">Box select</button> ' +
+              '<button id="bStar" class="' +
+              (starMode ? 'on' : '') +
+              '" style="min-height:30px;padding:3px 10px">&#9733; Critical</button> ' +
+              '<button id="bEdit" style="min-height:30px;padding:3px 10px">Edit balloons</button> ' +
               '<button id="bRest" style="min-height:30px;padding:3px 10px">Give all grey ones to ' +
               esc(opName(op)) +
               '</button> <span id="sv" style="color:#8da2bd"></span>';
@@ -648,7 +659,13 @@
             e.className = cls;
             e.setAttribute('data-no', it.no);
             e.style.cssText = 'left:' + it.fx * 100 + '%;top:' + it.fy * 100 + '%;' + st;
-            e.innerHTML = '<b>' + it.no + '</b>';
+            e.innerHTML =
+              '<b' + (it.crit ? ' class="st2"' : '') + '>' + (it.crit ? '&#9733;' : '') + it.no + '</b>';
+            var wh = D.who && D.who[it.no];
+            e.title =
+              (own ? opName(own) : 'not given to an operation') +
+              (wh ? ' (' + wh.by + ')' : '') +
+              (it.crit ? ', critical' : '');
             pg.appendChild(e);
           });
           zoomApply();
@@ -692,19 +709,84 @@
             if (!D.assign[k].length) delete D.assign[k];
           });
           if (o) (D.assign[o] = D.assign[o] || []).push(no);
+          pendSet[no] = o || '';
         }
         function save() {
           clearTimeout(saveT);
           if ($('sv')) $('sv').textContent = 'saving...';
           saveT = setTimeout(function () {
-            req('POST', '/api/stage?pcc=' + encodeURIComponent(PCC), { assign: D.assign }, function (j) {
-              if ($('sv'))
-                $('sv').textContent =
-                  j && j.ok ? 'saved' : 'NOT SAVED: ' + (j && j.err ? j.err : 'no answer');
+            var sent = pendSet;
+            pendSet = {};
+            req('POST', '/api/stage?pcc=' + encodeURIComponent(PCC), { set: sent }, function (j) {
+              if (j && j.ok) {
+                D.who = j.who || D.who;
+                if ($('sv')) $('sv').textContent = 'saved';
+              } else {
+                Object.keys(sent).forEach(function (k) {
+                  if (pendSet[k] === undefined) pendSet[k] = sent[k];
+                });
+                if ($('sv')) $('sv').textContent = 'NOT SAVED: ' + (j && j.err ? j.err : 'no answer');
+              }
             });
           }, 400);
         }
+        function sig(d) {
+          return (
+            JSON.stringify(d.assign) +
+            JSON.stringify(d.who) +
+            JSON.stringify(
+              d.items.map(function (i) {
+                return [i.no, i.crit, i.fx, i.fy];
+              })
+            )
+          );
+        }
+        function refresh() {
+          if (mode === 'mach' || locked || Object.keys(pendSet).length || $('ovl').style.display === 'flex')
+            return;
+          req('GET', '/api/stage?pcc=' + encodeURIComponent(PCC), null, function (j) {
+            if (!j || !j.ok || Object.keys(pendSet).length) return;
+            var changed = sig(D) !== sig(j);
+            D.recs = j.recs;
+            D.signs = j.signs;
+            D.chain = j.chain;
+            if (changed) {
+              D.assign = j.assign;
+              D.who = j.who;
+              D.items = j.items;
+              bar();
+              if (mode === 'qc') qc();
+              else marks();
+            }
+          });
+        }
+        setInterval(refresh, 8000);
+        window.addEventListener('pageshow', function (e) {
+          if (e.persisted && D)
+            load(function () {
+              build();
+              showMode();
+            });
+        });
+        function starTap(no) {
+          var it = itemOf(no);
+          if (!it) return;
+          it.crit = !it.crit;
+          var m = {};
+          m[no] = it.crit;
+          req('POST', '/api/stage?pcc=' + encodeURIComponent(PCC), { star: m }, function (j) {
+            if (!j || !j.ok) {
+              it.crit = !it.crit;
+              toast((j && j.err) || 'Could not save the star.', true);
+            }
+            bar();
+            marks();
+          });
+          bar();
+          marks();
+        }
         function progTap(no) {
+          if (starMode) return starTap(no);
           var own = ownerOf(no);
           assign(no, own === op ? null : op);
           save();
@@ -1274,13 +1356,19 @@
               '<div class="row" data-no="' +
               i.no +
               '"><span class="n">' +
+              (i.crit ? '&#9733;' : '') +
               i.no +
               '</span><span class="t" style="max-width:360px">' +
               esc(i.txt) +
               '</span><span style="width:90px;color:' +
               (own ? colOf(own) : '#ff8a8a') +
               '">' +
-              (own ? esc(opName(own)) : '') +
+              (own
+                ? esc(opName(own)) +
+                  (D.who && D.who[i.no]
+                    ? '<br><small style="color:#8da2bd">' + esc(D.who[i.no].by) + '</small>'
+                    : '')
+                : '') +
               '</span>' +
               s +
               '</div>';
@@ -1342,7 +1430,22 @@
         $('tools').addEventListener('click', function (e) {
           if (e.target.id === 'bBox') {
             boxSel = !boxSel;
+            starMode = false;
             bar();
+          }
+          if (e.target.id === 'bStar') {
+            starMode = !starMode;
+            boxSel = false;
+            bar();
+          }
+          if (e.target.id === 'bEdit') {
+            var go = function () {
+              location.href = '/balloon-edit?pcc=' + encodeURIComponent(PCC);
+            };
+            if (Object.keys(pendSet).length) {
+              save();
+              setTimeout(go, 900);
+            } else go();
           }
           if (e.target.id === 'bRest') {
             D.items.forEach(function (i) {

@@ -142,31 +142,31 @@ Roles = the role checks found within a few lines of the route (an empty cell mea
 | 9601 | any | `/api/pack` | isDesk |
 | 9812 | any | `/api/quote-pdf` | isQuote, isMonQA |
 | 9855 | any | `/api/crit` |  |
-| 9998 | any | `/stage` |  |
-| 10005 | any | `/api/stage` |  |
-| 10058 | GET | `/api/stage` |  |
-| 10153 | POST | `/api/stage` | isDesk, isSup, isProg |
-| 10204 | POST | `/api/stage/commit` | JOB_OPEN_UPLOAD |
-| 10297 | POST | `/api/stage/sign` |  |
-| 10323 | any | `/api/cam` |  |
-| 10410 | any | `/api/names` |  |
-| 10452 | any | `/api/stations` |  |
-| 10508 | GET | `/api/closeout/qc` |  |
-| 10533 | any | `/api/closeout*` | isMonitor |
-| 10542 | GET | `/api/closeout` |  |
-| 10556 | any | `/api/closeout/set` |  |
-| 10575 | any | `/api/closeout/close` |  |
-| 10589 | any | `/api/closeout/reopen` |  |
-| 10596 | any | `/closeout` | isMonitor |
-| 10611 | any | `/api/version` |  |
-| 10613 | any | `/api/time` |  |
-| 10614 | GET | `/api/events` |  |
-| 10620 | POST | `/api/event` |  |
-| 10672 | any | `/api/notes` |  |
-| 10680 | any | `/notes` |  |
-| 10681 | any | `/api/report` |  |
-| 10683 | any | `/report` |  |
-| 10690 | any | `/` |  |
+| 10004 | any | `/stage` |  |
+| 10011 | any | `/api/stage` |  |
+| 10064 | GET | `/api/stage` |  |
+| 10160 | POST | `/api/stage` | isDesk, isSup, isProg |
+| 10280 | POST | `/api/stage/commit` | JOB_OPEN_UPLOAD |
+| 10373 | POST | `/api/stage/sign` |  |
+| 10399 | any | `/api/cam` |  |
+| 10486 | any | `/api/names` |  |
+| 10528 | any | `/api/stations` |  |
+| 10584 | GET | `/api/closeout/qc` |  |
+| 10609 | any | `/api/closeout*` | isMonitor |
+| 10618 | GET | `/api/closeout` |  |
+| 10632 | any | `/api/closeout/set` |  |
+| 10651 | any | `/api/closeout/close` |  |
+| 10665 | any | `/api/closeout/reopen` |  |
+| 10672 | any | `/closeout` | isMonitor |
+| 10687 | any | `/api/version` |  |
+| 10689 | any | `/api/time` |  |
+| 10690 | GET | `/api/events` |  |
+| 10696 | POST | `/api/event` |  |
+| 10748 | any | `/api/notes` |  |
+| 10756 | any | `/notes` |  |
+| 10757 | any | `/api/report` |  |
+| 10759 | any | `/report` |  |
+| 10766 | any | `/` |  |
 
 ## Function index
 
@@ -278,17 +278,17 @@ get:6 · fromEcb:29 · fromErApi:43 · refresh:54 · load:66
 
 $:1302 · esc:1305 · toast:1310 · finishAt:1321 · fmt:1324 · drKey:1332 · drLoad:1335 · drSave:1346 · drN:1352 · hasDr:1360 · build:1374 · sorter:1447 · fin:1459 · areas:1480 · drCnt:1483 · drTot:1491 · status:1498 · load:1510 · rpList:1534 · askRp:1558 · askSign:1591 · done:1615 · paint:1620 · msg:1640 · publish:1701 · discard:1802 · thumb:1822 · thE:1831 · elFor:1837 · upCard:1851 · mkRow:1900 · fqHit:1916 · setCZ:1931 · draw:1940 · togA:2009 · dcs:2025 · pick:2051 · xEnter:2166 · xLeave:2173 · beginDrag:2182 · xDone:2203 · routeClick:2222 · applyRoute:2228 · find:2255 · findSh:2264 · beginDrag0:2274 · moveDrag:2325 · cleanup:2381 · cancelDrag:2395 · endDrag:2399 · keys:2418 · sameKey:2423 · isG:2523 · fitPx:2536 · drRead:2541 · buildFor:2553 · norm:2567 · planAll:2570 · ppt:2593 · runE:2596 · put:2601 · ymd:2689 · hh2:2694 · gdraw:2698 · xOf:2776 · ghl:3245 · gclX:3313 · gMove:3334 · vctl:3393 · setDens:3485 · toggleHint:3493 · setView:3497 · setZ:3509 · gPo:3522 · gToday:3528 · gPage:3532 · openOv:3568 · closeOv:3597 · ovFocus:3602 · ovCtx:3607 · ovWc:3623 · ovItem:3632 · ovDraw:3642 · ovBlock:3737 · ovSplit:3765 · ovAdd:3904 · ovUn:3920 · openView:3938 · showPg:3951 · closeV:3965 · gcl:3988
 
-### server.js (10905 lines, 210 functions)
+### server.js (10981 lines, 210 functions)
 
-pageVer:24 · readMeta:37 · freshCache:44 · canonSt:49 · cz:57 · readAll:70 · catStart:124 · catReset:168 · jobOf:177 · catSync:191 · pbLoad:229 · pnKey:252 · med:257 · words:269 · jac:279 · quoteSuggest:290 · cost:306 · qAll:468 · htCatalog:484 · rateMap:499 · opsOf:518 · similarJobs:535 · pack:549 · learnedMargin:603 · materialsAll:635 · pct:647 · mode:657 · templates:670 · pccTop:803 · see:805 · pccReserve:829 · libList:841 · quoteMatch:857 · legLoad:884 · legSync:910 · daysAgo:931 · legPilot:934 · legOpHours:999 · legRemaining:1006 · legLastAct:1015 · legJob:1023 · vaultResolve:1068 · ofPcc:1080 · SAFEMAP:1147 · add:1150 · vaultSweep:1166 · masterAppend:1205 · masterKnow:1212 · backupTick:1237 · csvCell:1369 · toCsv:1376 · hrs:1399 · tm:1402 · exportRows:1443 · dayMs:1714 · since:1719 · appendEvent:1731 · THR:1740 · camMsFor:1752 · readBody:1763 · loadLedger:1792 · ledger:1807 · routePref:1813 · compact:1849 · closeState:1897 · closeoutList:1909 · closePccs:1970 · reopenPcc:2031 · catRebuild:2080 · stationsLoad:2127 · legacyMon:2141 · likeOf:2145 · rtxt:2163 · rfc:2177 · LOGSCALE:2205 · mcVer:2208 · mcRoles:2211 · mcTry:2225 · mcSend:2250 · mcPut:2266 · routeStat:2318 · serverStats:2328 · send:2384 · qs:2389 · eff:2399 · esc:2402 · p2:2407 · hms:2410 · stamp:2414 · discOf:2447 · machineList:2473 · capOf:2486 · byCap:2502 · discRank:2509 · byDisc:2514 · namesCustom:2522 · namesAll:2534 · clientIp:2556 · readDev:2559 · writeDev:2570 · devicesHtml:2576 · summarise:2637 · O:2643 · close:2664 · who:2713 · say:2731 · reportHtml:2936 · notesHtml:3033 · pccList:3088 · buildQc:3112 · slot:3117 · arHtml:3227 · safe:3271 · mkdirp:3276 · loadJobs:3283 · cookieDid:3346 · devName:3350 · isProg:3354 · isQuote:3359 · isAdmin:3364 · isDesk:3369 · isMonQA:3372 · isMonQ:3375 · isMonitor:3379 · isSup:3384 · sessTok:3396 · unlocked:3400 · lockedApi:3412 · lockedPage:3423 · todayL:3435 · readRaw:3439 · sniffOk:3463 · serveFile:3497 · balKey:3534 · balMeta:3543 · balStore:3550 · safe2:3574 · ballooned:3581 · crc32:3617 · makeZip:3622 · listUploads:3671 · info:3673 · scan:3718 · releasedJobs:3737 · releasedJobs0:3745 · badgeState:3768 · signCheck:3792 · schedState:3829 · progState:3863 · poLoad:3904 · poActiveSet:3916 · poColourOf:3928 · schedBoard:3960 · hcopy:4053 · order:4080 · allJobs:4138 · readPlanSheet:4175 · rd:4195 · un:4205 · xd:4252 · recFor:4307 · brandJson:4369 · remeasure:4391 · measData:4406 · t3Dir:4453 · t3Env:4456 · t3Clean:4463 · anaRun:4482 · anaPump:4558 · assistCfg:4566 · anaRoute:4573 · t3Route:4610 · lowPrio:4882 · r3dDir:4894 · r3dReadSt:4897 · r3dWriteSt:4904 · r3dFinalsAt:4914 · r3dPlan:4921 · r3dInfo:5041 · r3dEnqueue:5058 · r3dFail:5072 · r3dPump:5097 · finish:5169 · r3dHealth:5295 · r3dSweep:5362 · r3dStartup:5384 · critEff:5403 · cleanJob:5441 · str:5443 · videoShrink:5518 · vidNext:5523 · doUpload:5597 · fail:5642 · cycleCalc:5762 · checkCycle:5819 · buildFlow:5846 · buildFlow0:5868 · R:5878 · mk:6690 · actv:6796 · set:7862 · stopRun:8497 · stopK:8507 · who:8558 · lk:9056 · dmy:9735 · camFac:10325 · ratesTick:10706 · purgeDelivered:10727 · stageDemo:10754
+pageVer:24 · readMeta:37 · freshCache:44 · canonSt:49 · cz:57 · readAll:70 · catStart:124 · catReset:168 · jobOf:177 · catSync:191 · pbLoad:229 · pnKey:252 · med:257 · words:269 · jac:279 · quoteSuggest:290 · cost:306 · qAll:468 · htCatalog:484 · rateMap:499 · opsOf:518 · similarJobs:535 · pack:549 · learnedMargin:603 · materialsAll:635 · pct:647 · mode:657 · templates:670 · pccTop:803 · see:805 · pccReserve:829 · libList:841 · quoteMatch:857 · legLoad:884 · legSync:910 · daysAgo:931 · legPilot:934 · legOpHours:999 · legRemaining:1006 · legLastAct:1015 · legJob:1023 · vaultResolve:1068 · ofPcc:1080 · SAFEMAP:1147 · add:1150 · vaultSweep:1166 · masterAppend:1205 · masterKnow:1212 · backupTick:1237 · csvCell:1369 · toCsv:1376 · hrs:1399 · tm:1402 · exportRows:1443 · dayMs:1714 · since:1719 · appendEvent:1731 · THR:1740 · camMsFor:1752 · readBody:1763 · loadLedger:1792 · ledger:1807 · routePref:1813 · compact:1849 · closeState:1897 · closeoutList:1909 · closePccs:1970 · reopenPcc:2031 · catRebuild:2080 · stationsLoad:2127 · legacyMon:2141 · likeOf:2145 · rtxt:2163 · rfc:2177 · LOGSCALE:2205 · mcVer:2208 · mcRoles:2211 · mcTry:2225 · mcSend:2250 · mcPut:2266 · routeStat:2318 · serverStats:2328 · send:2384 · qs:2389 · eff:2399 · esc:2402 · p2:2407 · hms:2410 · stamp:2414 · discOf:2447 · machineList:2473 · capOf:2486 · byCap:2502 · discRank:2509 · byDisc:2514 · namesCustom:2522 · namesAll:2534 · clientIp:2556 · readDev:2559 · writeDev:2570 · devicesHtml:2576 · summarise:2637 · O:2643 · close:2664 · who:2713 · say:2731 · reportHtml:2936 · notesHtml:3033 · pccList:3088 · buildQc:3112 · slot:3117 · arHtml:3227 · safe:3271 · mkdirp:3276 · loadJobs:3283 · cookieDid:3346 · devName:3350 · isProg:3354 · isQuote:3359 · isAdmin:3364 · isDesk:3369 · isMonQA:3372 · isMonQ:3375 · isMonitor:3379 · isSup:3384 · sessTok:3396 · unlocked:3400 · lockedApi:3412 · lockedPage:3423 · todayL:3435 · readRaw:3439 · sniffOk:3463 · serveFile:3497 · balKey:3534 · balMeta:3543 · balStore:3550 · safe2:3574 · ballooned:3581 · crc32:3617 · makeZip:3622 · listUploads:3671 · info:3673 · scan:3718 · releasedJobs:3737 · releasedJobs0:3745 · badgeState:3768 · signCheck:3792 · schedState:3829 · progState:3863 · poLoad:3904 · poActiveSet:3916 · poColourOf:3928 · schedBoard:3960 · hcopy:4053 · order:4080 · allJobs:4138 · readPlanSheet:4175 · rd:4195 · un:4205 · xd:4252 · recFor:4307 · brandJson:4369 · remeasure:4391 · measData:4406 · t3Dir:4453 · t3Env:4456 · t3Clean:4463 · anaRun:4482 · anaPump:4558 · assistCfg:4566 · anaRoute:4573 · t3Route:4610 · lowPrio:4882 · r3dDir:4894 · r3dReadSt:4897 · r3dWriteSt:4904 · r3dFinalsAt:4914 · r3dPlan:4921 · r3dInfo:5041 · r3dEnqueue:5058 · r3dFail:5072 · r3dPump:5097 · finish:5169 · r3dHealth:5295 · r3dSweep:5362 · r3dStartup:5384 · critEff:5403 · cleanJob:5441 · str:5443 · videoShrink:5518 · vidNext:5523 · doUpload:5597 · fail:5642 · cycleCalc:5762 · checkCycle:5819 · buildFlow:5846 · buildFlow0:5868 · R:5878 · mk:6690 · actv:6796 · set:7862 · stopRun:8497 · stopK:8507 · who:8558 · lk:9056 · dmy:9735 · camFac:10401 · ratesTick:10782 · purgeDelivered:10803 · stageDemo:10830
 
 ### spec.js (261 lines, 8 functions)
 
 dec:19 · rnd:23 · general:27 · fitSpec:51 · parseSpec:86 · num:232 · check:239 · measurable:246
 
-### stage.html (1476 lines, 46 functions)
+### stage.html (1579 lines, 49 functions)
 
-$:452 · esc:455 · req:460 · toast:476 · opName:486 · opList:490 · colOf:498 · ownerOf:502 · itemOf:509 · myNos:513 · isDone:518 · load:522 · bar:541 · build:600 · marks:620 · zoomApply:656 · pageInd:659 · setZoom:668 · gotoNo:677 · assign:687 · save:696 · progTap:707 · specOf:715 · nextOpen:719 · setAct:727 · digitsRb:736 · gaugeHtml:740 · pane:759 · pad:879 · pendMsg:895 · manual:904 · swapGuess:911 · enter:921 · key:957 · ovl:992 · ovlClose:1012 · acceptDialog:1016 · signDialog:1076 · pt:1114 · st:1122 · mv:1129 · en:1137 · lockNow:1154 · qc:1189 · showMode:1292 · setMode:1304
+$:459 · esc:462 · req:467 · toast:483 · opName:493 · opList:497 · colOf:505 · ownerOf:509 · itemOf:516 · myNos:520 · isDone:525 · load:529 · bar:548 · build:611 · marks:631 · zoomApply:673 · pageInd:676 · setZoom:685 · gotoNo:694 · assign:704 · save:714 · sig:733 · refresh:744 · starTap:771 · progTap:788 · specOf:797 · nextOpen:801 · setAct:809 · digitsRb:818 · gaugeHtml:822 · pane:841 · pad:961 · pendMsg:977 · manual:986 · swapGuess:993 · enter:1003 · key:1039 · ovl:1074 · ovlClose:1094 · acceptDialog:1098 · signDialog:1158 · pt:1196 · st:1204 · mv:1211 · en:1219 · lockNow:1236 · qc:1271 · showMode:1380 · setMode:1392
 
 ### stlview.js (479 lines, 12 functions)
 

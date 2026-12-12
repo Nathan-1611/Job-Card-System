@@ -6504,7 +6504,7 @@ var server = http.createServer(function (req, res) {
     if (!/^[A-Za-z0-9_.-]+$/.test(vn)) return send(res, 400, '{}');
     return serveFile(req, res, path.join(DIR, 'vendor', vn), path.extname(vn).toLowerCase(), false);
   }
-  if (url === '/balloon-edit' && !isDesk(req) && !isSup(req))
+  if (url === '/balloon-edit' && !isDesk(req) && !isSup(req) && !isProg(req))
     return send(res, 403, 'Open the balloon editor from a Management station.');
   if (url === '/balloon-check' && !isDesk(req) && !isSup(req))
     return send(res, 403, 'The balloon check opens from a Supervisor, Management or Admin station.');
@@ -6950,7 +6950,7 @@ var server = http.createServer(function (req, res) {
         q.kind === 'thumb' ||
         q.kind === 'model') &&
       !isDesk(req) &&
-      !(q.kind === 'ballooned' && q.replace === '1' && isSup(req))
+      !(q.kind === 'ballooned' && q.replace === '1' && (isSup(req) || isProg(req)))
     )
       return send(
         res,
@@ -8996,13 +8996,11 @@ var server = http.createServer(function (req, res) {
       vh = vs[2] || '',
       vf = VAULT.find(vh);
     if (!vf) return send(res, 404, '{"ok":false}');
-    if (
-      !(
-        (isMonQA(req) && unlocked(req)) ||
-        isProg(req) ||
-        /\.(stl|mp4|webm|m4v)$/i.test(decodeURIComponent(vs[3] || ''))
-      )
-    )
+    if (!(
+      (isMonQA(req) && unlocked(req)) ||
+      isProg(req) ||
+      /\.(stl|mp4|webm|m4v)$/i.test(decodeURIComponent(vs[3] || ''))
+    ))
       return send(res, 403, '{"ok":false}'); // models and videos are open on the shop network (the tablets show them anyway)
     var vn = decodeURIComponent(vs[3] || 'file');
     return serveFile(req, res, vf, path.extname(vn).toLowerCase(), true, null, vn);
@@ -9915,6 +9913,12 @@ var server = http.createServer(function (req, res) {
               if (L2.length) SA[op] = L2;
             });
             st2.assign = SA;
+            var W2 = {};
+            Object.keys(st2.who || {}).forEach(function (no) {
+              var m3 = b.remap[no];
+              if (m3 != null && m3 !== false) W2[m3] = st2.who[no];
+            });
+            st2.who = W2;
             fs.writeFileSync(stf2 + '.tmp', JSON.stringify(st2));
             fs.renameSync(stf2 + '.tmp', stf2);
           } catch (x) {}
@@ -10143,6 +10147,7 @@ var server = http.createServer(function (req, res) {
             : [],
           items: sitems,
           assign: stRead().assign || {},
+          who: stRead().who || {},
           pages: spg,
           recs: recs,
           signs: signs,
@@ -10161,44 +10166,113 @@ var server = http.createServer(function (req, res) {
           })
         );
       return readBody(req, res, function (b) {
-        var A = {};
-        Object.keys(b.assign || {})
-          .slice(0, 80)
-          .forEach(function (op) {
-            var L = (b.assign[op] || [])
-              .map(function (n) {
-                return Math.round(+n);
-              })
-              .filter(function (n, i, a) {
-                return n > 0 && n < 5000 && a.indexOf(n) === i;
-              })
-              .slice(0, 800);
-            if (L.length)
-              A[
-                String(op)
-                  .replace(/[^0-9.]/g, '')
-                  .slice(0, 10)
-              ] = L;
+        /* a change is a small patch ({set:{no:op}} / {star:{no:true}}) merged into what is saved now, so two programmers working on different operations never overwrite each other */
+        var cur = stRead(),
+          A = cur.assign || {},
+          W = cur.who || {},
+          who = String(devName(req) || 'a station').slice(0, 40);
+        var clean = function (o) {
+          return String(o == null ? '' : o)
+            .replace(/[^0-9.]/g, '')
+            .slice(0, 10);
+        };
+        if (b.assign && typeof b.assign === 'object') {
+          A = {};
+          Object.keys(b.assign)
+            .slice(0, 80)
+            .forEach(function (op) {
+              var L = (b.assign[op] || [])
+                .map(function (n) {
+                  return Math.round(+n);
+                })
+                .filter(function (n, i, a) {
+                  return n > 0 && n < 5000 && a.indexOf(n) === i;
+                })
+                .slice(0, 800);
+              if (L.length && clean(op)) A[clean(op)] = L;
+            });
+        }
+        if (b.set && typeof b.set === 'object')
+          Object.keys(b.set)
+            .slice(0, 900)
+            .forEach(function (k) {
+              var no = Math.round(+k),
+                o = clean(b.set[k]);
+              if (!(no > 0 && no < 5000)) return;
+              Object.keys(A).forEach(function (op) {
+                A[op] = A[op].filter(function (n) {
+                  return n !== no;
+                });
+                if (!A[op].length) delete A[op];
+              });
+              if (o) {
+                (A[o] = A[o] || []).push(no);
+                W[no] = { by: who, t: Date.now() };
+              } else delete W[no];
+            });
+        var crf2 = path.join(UPD, 'crit', stk + '.json'),
+          crc2 = null;
+        try {
+          crc2 = JSON.parse(fs.readFileSync(crf2, 'utf8'));
+        } catch (x) {}
+        var starred = false;
+        if (crc2 && b.star && typeof b.star === 'object') {
+          (crc2.items || []).forEach(function (it) {
+            if (Object.prototype.hasOwnProperty.call(b.star, it.no)) {
+              it.crit = !!b.star[it.no];
+              starred = true;
+            }
           });
-        var seen = {};
-        Object.keys(A).forEach(function (op) {
-          A[op] = A[op].filter(function (n) {
-            if (seen[n]) return false;
-            seen[n] = 1;
-            return true;
+        }
+        /* the critical-dimension screens keep their own list: critical ones follow the operation they were given to here */
+        if (crc2 && (starred || b.set || b.assign)) {
+          var CA = crc2.assign || {},
+            ownerOf2 = {};
+          Object.keys(A).forEach(function (op) {
+            A[op].forEach(function (n) {
+              ownerOf2[n] = op;
+            });
           });
-        });
+          var critNo = {};
+          (crc2.items || []).forEach(function (it) {
+            if (it.crit) critNo[it.no] = 1;
+          });
+          Object.keys(CA).forEach(function (op) {
+            CA[op] = CA[op].filter(function (n) {
+              return critNo[n] && (!ownerOf2[n] || ownerOf2[n] === op);
+            });
+            if (!CA[op].length) delete CA[op];
+          });
+          Object.keys(critNo).forEach(function (n) {
+            var o = ownerOf2[n];
+            if (
+              o &&
+              !(CA[o] || []).some(function (x) {
+                return x === +n;
+              })
+            )
+              (CA[o] = CA[o] || []).push(+n);
+          });
+          crc2.assign = CA;
+          crc2.t = Date.now();
+          crc2.by = who;
+        }
         try {
           fs.mkdirSync(path.join(UPD, 'stage'), { recursive: true });
-          fs.writeFileSync(
-            stf + '.tmp',
-            JSON.stringify({ assign: A, t: Date.now(), by: String(b.by || devName(req)).slice(0, 40) })
-          );
+          fs.writeFileSync(stf + '.tmp', JSON.stringify({ assign: A, who: W, t: Date.now(), by: who }));
           fs.renameSync(stf + '.tmp', stf);
+          if (crc2 && (starred || b.set || b.assign)) {
+            fs.writeFileSync(crf2 + '.tmp', JSON.stringify(crc2));
+            fs.renameSync(crf2 + '.tmp', crf2);
+          }
         } catch (x) {
           return send(res, 500, JSON.stringify({ ok: false, err: 'Could not save: ' + x.message }));
         }
-        return send(res, 200, JSON.stringify({ ok: true, assign: A }));
+        var crit = {};
+        ((crc2 && crc2.items) || []).forEach(function (it) {
+          if (it.crit) crit[it.no] = true;
+        });
+        return send(res, 200, JSON.stringify({ ok: true, assign: A, who: W, crit: crit }));
       });
     }
     if (url === '/api/stage/commit' && req.method === 'POST') {

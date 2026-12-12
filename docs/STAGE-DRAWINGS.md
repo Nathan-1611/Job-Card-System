@@ -13,6 +13,16 @@ Chrome 68 safe (registered as `tablet` in `scripts/browser-targets.json`). It us
 - **Lock**: idle (default 120 s) or the Lock button covers the screen. Timers are not touched; a badge unlocks. Drafts survive.
 - **QC overview** (`mode=qc`): progress per operation, who owns nothing, flagged entries, chain check, readiness.
 
+## Several people programming the same drawing
+Each change is a small patch (`POST /api/stage {set:{"12":"20"}}`, `{star:{"12":true}}`) merged into what is saved at that moment, so the turning programmer and the milling programmer never overwrite each other.
+The screen re-reads the server every 8 s (not while changes are waiting to be saved) and shows who gave each dimension to its operation (ring tooltip, QC list).
+A programmer who is also the machinist (wire cut, a simple turning job) can leave dimensions to the machine view.
+
+## Critical star and balloon editing on the same screen
+`★ Critical` toggles the star on a ring (saved in `uploads/crit/`, so the existing critical-dimension screens see it). Starred dimensions follow the operation they were given to.
+`Edit balloons` opens `/balloon-edit` (programming stations may now open it and save: `/balloon-edit` and the `replace=1` ballooned upload allow `isProg`).
+Assignments are by balloon number and are remapped by `/api/crit` `remap` when the editor deletes/renumbers, so no assignment is lost. Back in the browser the stage screen reloads itself.
+
 ## Rules enforced on the server (not the tablet)
 
 - A commit needs an active badge (`/api/badge` registry). Name, emp no., machine and **server time** are written with every value.
