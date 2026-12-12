@@ -393,6 +393,138 @@
         font-size: 13px;
         color: #8da2bd;
       }
+
+      .sep {
+        display: inline-block;
+        width: 1px;
+        height: 22px;
+        background: #2a3a58;
+        margin: 0 10px;
+        vertical-align: middle;
+      }
+      .tg {
+        color: #8da2bd;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        margin-right: 6px;
+      }
+      #tools button {
+        min-height: 30px;
+        padding: 3px 10px;
+        margin: 2px 2px;
+      }
+      #tools label {
+        margin-right: 8px;
+        white-space: nowrap;
+      }
+      #pages.nobal .mk {
+        display: none;
+      }
+      #pages.nonotes .nt {
+        display: none;
+      }
+      #sc.placing {
+        cursor: crosshair;
+      }
+      .nt {
+        position: absolute;
+        box-sizing: border-box;
+        min-width: 6em;
+        background: rgba(255, 255, 255, 0.96);
+        border: 0.1em solid #1b2a44;
+        color: #111;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 1em;
+        line-height: 1.2;
+        padding: 0.3em 0.4em;
+        box-shadow: 0 0 0 0.12em rgba(255, 255, 255, 0.7);
+      }
+      .nt.k-thread {
+        font-family: 'Courier New', monospace;
+      }
+      .nt .nh {
+        display: none;
+        position: absolute;
+        left: -0.1em;
+        top: -19px;
+        height: 19px;
+        right: -0.1em;
+        font:
+          11px/19px Arial,
+          sans-serif;
+        background: #1b2a44;
+        color: #cfe0ff;
+        padding: 0 4px;
+        cursor: move;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .editing .nt .nh {
+        display: block;
+      }
+      .nt .nh i {
+        float: right;
+        font-style: normal;
+        cursor: pointer;
+        padding: 0 4px;
+        color: #ff9d9d;
+      }
+      .nt .nz {
+        display: none;
+        position: absolute;
+        right: -6px;
+        bottom: -6px;
+        width: 12px;
+        height: 12px;
+        background: #4c8dff;
+        cursor: ew-resize;
+      }
+      .editing .nt .nz {
+        display: block;
+      }
+      .nt .ol {
+        font-weight: bold;
+        font-size: 0.85em;
+        margin-bottom: 0.15em;
+      }
+      .nt .nb {
+        white-space: pre-wrap;
+        word-wrap: break-word;
+      }
+      .nt table {
+        border-collapse: collapse;
+        font-size: 1em;
+      }
+      .nt td {
+        padding: 0 0.5em 0 0;
+        white-space: nowrap;
+      }
+      .nt tr:first-child td {
+        font-weight: bold;
+        border-bottom: 0.06em solid #444;
+      }
+      .nt textarea {
+        display: block;
+        width: 100%;
+        min-height: 5em;
+        font:
+          14px/1.3 'Courier New',
+          monospace;
+        box-sizing: border-box;
+      }
+      .nt .ed {
+        font:
+          12px Arial,
+          sans-serif;
+        margin-top: 4px;
+        white-space: normal;
+      }
+      .nt .ed select,
+      .nt .ed button {
+        font-size: 12px;
+        min-height: 26px;
+      }
     </style>
   </head>
   <body>
@@ -449,6 +581,14 @@
           showDone = false,
           boxSel = false,
           starMode = false,
+          noteTool = '',
+          showBal = true,
+          showNt = true,
+          NOTES = [],
+          NFROM = '',
+          NSIG = '',
+          noteEdit = '',
+          noteDrag = null,
           pendSet = {},
           sess = null,
           lastTouch = Date.now(),
@@ -588,24 +728,448 @@
           if (mode === 'prog') {
             t.style.display = 'block';
             t.innerHTML =
-              'Pick an operation above, then tap dimensions to give them to it. ' +
+              '<span class="tg">Give dimensions</span>Pick an operation above, then tap dimensions. ' +
               '<button id="bBox" class="' +
               (boxSel ? 'on' : '') +
-              '" style="min-height:30px;padding:3px 10px">Box select</button> ' +
+              '">Box select</button>' +
               '<button id="bStar" class="' +
               (starMode ? 'on' : '') +
-              '" style="min-height:30px;padding:3px 10px">&#9733; Critical</button> ' +
-              '<button id="bEdit" style="min-height:30px;padding:3px 10px">Edit balloons</button> ' +
-              '<button id="bRest" style="min-height:30px;padding:3px 10px">Give all grey ones to ' +
+              '">&#9733; Critical</button>' +
+              '<button id="bRest">Give all grey ones to ' +
               esc(opName(op)) +
-              '</button> <span id="sv" style="color:#8da2bd"></span>';
+              '</button><i class="sep"></i><span class="tg">Setup notes</span>' +
+              '<button id="bNote" class="' +
+              (noteTool === 'note' ? 'on' : '') +
+              '">+ Note</button>' +
+              '<button id="bThr" class="' +
+              (noteTool === 'thread' ? 'on' : '') +
+              '">+ Threading data</button>' +
+              '<button id="bPdfA">PDF with notes</button>' +
+              '<button id="bPdfO">PDF, ' +
+              esc(opName(op)) +
+              ' only</button><i class="sep"></i><span class="tg">View</span>' +
+              viewBoxes() +
+              '<button id="bEdit">Edit balloons</button> <span id="sv" style="color:#8da2bd"></span>' +
+              (noteTool
+                ? '<div style="color:#ffd75e;margin-top:3px">Click on the drawing where the ' +
+                  (noteTool === 'thread' ? 'threading data' : 'note') +
+                  ' should go (Esc to cancel). Paste from Excel / ThreadPal into the box.</div>'
+                : '') +
+              (NFROM
+                ? '<div style="color:#7fe0ab;margin-top:3px">Notes carried over from revision ' +
+                  esc(NFROM) +
+                  '. Change one and they are kept for this revision.</div>'
+                : '');
           } else if (mode === 'mach') {
             t.style.display = 'block';
             t.innerHTML =
               'Other operations are faded. Tap a dimension, or use the pane. <label style="margin-left:10px"><input type="checkbox" id="sd"' +
               (showDone ? ' checked' : '') +
-              '> show done</label>';
+              '> show done</label>' +
+              viewBoxes();
           } else t.style.display = 'none';
+        }
+
+        /* ---------- setup notes and threading data laid on the drawing ---------- */
+        function viewBoxes() {
+          return (
+            '<label><input type="checkbox" id="vBal"' +
+            (showBal ? ' checked' : '') +
+            '> balloons</label><label><input type="checkbox" id="vNt"' +
+            (showNt ? ' checked' : '') +
+            '> notes</label>'
+          );
+        }
+        function noteVisible(n) {
+          if (mode === 'mach') return !n.op || String(n.op) === String(op);
+          return true;
+        }
+        function opSelect(cur) {
+          var h = '<select class="eo"><option value="">All operations</option>';
+          opList().forEach(function (o) {
+            h +=
+              '<option value="' +
+              o +
+              '"' +
+              (String(cur) === o ? ' selected' : '') +
+              '>' +
+              opName(o) +
+              '</option>';
+          });
+          return h + '</select>';
+        }
+        function noteBody(n) {
+          var h = n.op ? '<div class="ol">' + esc(opName(n.op)) + '</div>' : '';
+          var t = String(n.text || '');
+          if (n.kind === 'thread' && t.indexOf('\t') > -1) {
+            h += '<table>';
+            t.replace(/\s+$/, '')
+              .split(/\r?\n/)
+              .forEach(function (r) {
+                h += '<tr>';
+                r.split('\t').forEach(function (c) {
+                  h += '<td>' + esc(c) + '</td>';
+                });
+                h += '</tr>';
+              });
+            h += '</table>';
+          } else h += '<div class="nb">' + esc(t) + '</div>';
+          return h;
+        }
+        function drawNotes() {
+          var olds = document.querySelectorAll('.nt');
+          for (var i = 0; i < olds.length; i++) olds[i].parentNode.removeChild(olds[i]);
+          $('pages').className =
+            (showBal ? '' : 'nobal ') + (showNt ? '' : 'nonotes ') + (mode === 'prog' ? 'editing' : '');
+          NOTES.forEach(function (n) {
+            var pg = $('pg' + n.pg);
+            if (!pg || !noteVisible(n)) return;
+            var e = document.createElement('div');
+            e.className = 'nt k-' + n.kind;
+            e.setAttribute('data-id', n.id);
+            e.style.cssText =
+              'left:' +
+              n.fx * 100 +
+              '%;top:' +
+              n.fy * 100 +
+              '%;width:' +
+              n.w * 100 +
+              '%;' +
+              (n.op ? 'border-color:' + colOf(n.op) + ';' : '');
+            e.style.width = n.kind === 'thread' ? 'auto' : n.w * 100 + '%';
+            if (n.kind === 'thread') e.style.minWidth = n.w * 100 + '%';
+            var inner =
+              mode === 'prog'
+                ? '<div class="nh"><i class="nx" title="Delete">&#10005;</i>' +
+                  (n.kind === 'thread' ? 'Threading data' : 'Note') +
+                  ' &middot; drag to move</div><span class="nz" title="Drag to resize"></span>'
+                : '';
+            if (noteEdit === n.id) {
+              inner +=
+                '<textarea class="et">' +
+                esc(n.text) +
+                '</textarea><div class="ed">' +
+                opSelect(n.op) +
+                ' <button class="go ek">Done</button></div>';
+            } else inner += noteBody(n);
+            e.innerHTML = inner;
+            pg.appendChild(e);
+          });
+          NSIG = JSON.stringify(NOTES);
+        }
+        function loadNotes(cb) {
+          req('GET', '/api/stage/notes?pcc=' + encodeURIComponent(PCC), null, function (j) {
+            if (j && j.ok) {
+              NOTES = j.notes || [];
+              NFROM = j.from || '';
+            }
+            if (cb) cb();
+          });
+        }
+        function noteOf(id) {
+          for (var i = 0; i < NOTES.length; i++) if (NOTES[i].id === id) return NOTES[i];
+          return null;
+        }
+        function noteSave(n) {
+          req('POST', '/api/stage/notes?pcc=' + encodeURIComponent(PCC), { put: n }, function (j) {
+            if (!j || !j.ok) toast((j && j.err) || 'Could not save the note.', true);
+            else NFROM = '';
+          });
+        }
+        function noteDel(id) {
+          NOTES = NOTES.filter(function (n) {
+            return n.id !== id;
+          });
+          req('POST', '/api/stage/notes?pcc=' + encodeURIComponent(PCC), { del: id }, function (j) {
+            if (!j || !j.ok) toast((j && j.err) || 'Could not delete the note.', true);
+            else NFROM = '';
+            bar();
+          });
+          drawNotes();
+        }
+        function noteNew(pgEl, e) {
+          var r = pgEl.getBoundingClientRect(),
+            n = {
+              id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+              pg: +pgEl.id.replace('pg', ''),
+              fx: Math.max(0, Math.min(0.95, (e.clientX - r.left) / r.width)),
+              fy: Math.max(0, Math.min(0.97, (e.clientY - r.top) / r.height)),
+              w: noteTool === 'thread' ? 0.16 : 0.2,
+              kind: noteTool,
+              op: mode === 'prog' ? op : '',
+              text: ''
+            };
+          NOTES.push(n);
+          noteEdit = n.id;
+          noteTool = '';
+          $('sc').className = '';
+          bar();
+          drawNotes();
+          var ta = document.querySelector('.nt textarea');
+          if (ta) ta.focus();
+        }
+        function noteDone(el) {
+          var id = el.getAttribute('data-id'),
+            n = noteOf(id);
+          if (!n) return;
+          n.text = el.querySelector('textarea').value;
+          n.op = el.querySelector('select').value;
+          noteEdit = '';
+          if (!n.text.replace(/\s/g, '')) return noteDel(id);
+          noteSave(n);
+          drawNotes();
+        }
+        $('pages').addEventListener('click', function (e) {
+          var t = e.target;
+          if (noteTool && !(t.closest && t.closest('.nt'))) {
+            var pgEl = t.closest ? t.closest('.pg') : null;
+            if (pgEl) return noteNew(pgEl, e);
+          }
+          var nt = t.closest ? t.closest('.nt') : null;
+          if (!nt || mode !== 'prog') return;
+          if (t.className === 'nx') return noteDel(nt.getAttribute('data-id'));
+          if (t.className.indexOf('ek') > -1) return noteDone(nt);
+          if (!noteEdit && !noteDrag && t.className !== 'nh' && t.className !== 'nz') {
+            noteEdit = nt.getAttribute('data-id');
+            drawNotes();
+            var ta = document.querySelector('.nt textarea');
+            if (ta) ta.focus();
+          }
+        });
+        function noteDragStart(e) {
+          if (mode !== 'prog') return;
+          var t = e.target,
+            nt = t.closest ? t.closest('.nt') : null;
+          if (!nt || !(t.className === 'nh' || t.className === 'nz')) return;
+          var n = noteOf(nt.getAttribute('data-id')),
+            pg = nt.parentNode.getBoundingClientRect(),
+            p = e.touches ? e.touches[0] : e;
+          noteDrag = {
+            n: n,
+            el: nt,
+            rz: t.className === 'nz',
+            x: p.clientX,
+            y: p.clientY,
+            fx: n.fx,
+            fy: n.fy,
+            w: n.w,
+            W: pg.width,
+            H: pg.height,
+            moved: false
+          };
+          e.preventDefault();
+        }
+        function noteDragMove(e) {
+          if (!noteDrag) return;
+          var p = e.touches ? e.touches[0] : e,
+            d = noteDrag,
+            dx = (p.clientX - d.x) / d.W,
+            dy = (p.clientY - d.y) / d.H;
+          d.moved = true;
+          if (d.rz) {
+            d.n.w = Math.max(0.05, Math.min(0.9, d.w + dx));
+            if (d.n.kind === 'thread') d.el.style.minWidth = d.n.w * 100 + '%';
+            else d.el.style.width = d.n.w * 100 + '%';
+          } else {
+            d.n.fx = Math.max(0, Math.min(0.97, d.fx + dx));
+            d.n.fy = Math.max(0, Math.min(0.98, d.fy + dy));
+            d.el.style.left = d.n.fx * 100 + '%';
+            d.el.style.top = d.n.fy * 100 + '%';
+          }
+          e.preventDefault();
+        }
+        function noteDragEnd() {
+          if (!noteDrag) return;
+          var d = noteDrag;
+          setTimeout(function () {
+            noteDrag = null;
+          }, 50);
+          if (d.moved) noteSave(d.n);
+        }
+        $('pages').addEventListener('mousedown', noteDragStart);
+        $('pages').addEventListener('touchstart', noteDragStart, { passive: false });
+        document.addEventListener('mousemove', noteDragMove);
+        document.addEventListener('touchmove', noteDragMove, { passive: false });
+        document.addEventListener('mouseup', noteDragEnd);
+        document.addEventListener('touchend', noteDragEnd);
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && noteTool) {
+            noteTool = '';
+            $('sc').className = '';
+            bar();
+          }
+        });
+        setInterval(function () {
+          if (noteEdit || noteDrag || noteTool || locked || !D) return;
+          loadNotes(function () {
+            if (JSON.stringify(NOTES) !== NSIG) {
+              drawNotes();
+              bar();
+            }
+          });
+        }, 8000);
+        function loadScript(src, cb) {
+          if (window.PDFLib) return cb();
+          var sc = document.createElement('script');
+          sc.src = src;
+          sc.onload = cb;
+          sc.onerror = function () {
+            toast('Could not load the PDF tool.', true);
+          };
+          document.head.appendChild(sc);
+        }
+        function pdfText(t) {
+          return String(t == null ? '' : t)
+            .replace(/⌀/g, 'Ø')
+            .replace(/[‘’]/g, "'")
+            .replace(/[“”]/g, '"')
+            .replace(/[–—]/g, '-')
+            .replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF]/g, '?');
+        }
+        function exportPdf(onlyOp) {
+          var list = NOTES.filter(function (n) {
+            return !onlyOp || !n.op || String(n.op) === String(onlyOp);
+          });
+          if (!list.length) return toast('There are no notes to put on the drawing yet.', true);
+          toast('Making the PDF...');
+          loadScript('/vendor/pdf-lib.min.js', function () {
+            var x = new XMLHttpRequest();
+            x.open('GET', '/files/drawings/' + encodeURIComponent(PCC) + '.pdf');
+            x.responseType = 'arraybuffer';
+            x.onerror = function () {
+              toast('Could not fetch the drawing.', true);
+            };
+            x.onload = function () {
+              if (x.status !== 200)
+                return toast('The original drawing PDF was not found on the server.', true);
+              var P = window.PDFLib,
+                doc,
+                f,
+                fb,
+                rot = 0;
+              P.PDFDocument.load(x.response)
+                .then(function (d) {
+                  doc = d;
+                  return doc.embedFont(P.StandardFonts.Helvetica);
+                })
+                .then(function (a) {
+                  f = a;
+                  return doc.embedFont(P.StandardFonts.HelveticaBold);
+                })
+                .then(function (b) {
+                  fb = b;
+                  var pages = doc.getPages();
+                  list.forEach(function (n) {
+                    var pg = pages[n.pg - 1];
+                    if (!pg) return;
+                    if (pg.getRotation().angle) rot++;
+                    var sz = pg.getSize(),
+                      W = sz.width,
+                      H = sz.height,
+                      fs = W * 0.0105,
+                      pad = fs * 0.35,
+                      lines = [],
+                      cols = null,
+                      bw = n.w * W;
+                    if (n.op) lines.push({ t: opName(n.op), b: 1 });
+                    var raw = pdfText(n.text).replace(/\s+$/, '');
+                    if (n.kind === 'thread' && raw.indexOf('\t') > -1) {
+                      var rows = raw.split(/\r?\n/).map(function (r) {
+                        return r.split('\t');
+                      });
+                      cols = [];
+                      rows.forEach(function (r, ri) {
+                        r.forEach(function (c, ci) {
+                          var w = (ri === 0 ? fb : f).widthOfTextAtSize(c, fs);
+                          cols[ci] = Math.max(cols[ci] || 0, w);
+                        });
+                      });
+                      rows.forEach(function (r, ri) {
+                        lines.push({ cells: r, b: ri === 0 });
+                      });
+                      var tw = 0;
+                      cols.forEach(function (c) {
+                        tw += c + fs * 0.7;
+                      });
+                      bw = Math.max(bw, tw + pad * 2);
+                    } else {
+                      raw.split(/\r?\n/).forEach(function (para) {
+                        var words = para.split(' '),
+                          cur = '';
+                        words.forEach(function (w) {
+                          var tryl = cur ? cur + ' ' + w : w;
+                          if (cur && f.widthOfTextAtSize(tryl, fs) > bw - pad * 2) {
+                            lines.push({ t: cur });
+                            cur = w;
+                          } else cur = tryl;
+                        });
+                        lines.push({ t: cur });
+                      });
+                    }
+                    var lh = fs * 1.2,
+                      h = lines.length * lh + pad * 2,
+                      x0 = n.fx * W,
+                      yTop = H - n.fy * H;
+                    pg.drawRectangle({
+                      x: x0,
+                      y: yTop - h,
+                      width: bw,
+                      height: h,
+                      color: P.rgb(1, 1, 1),
+                      borderColor: P.rgb(0.1, 0.16, 0.27),
+                      borderWidth: 0.7
+                    });
+                    lines.forEach(function (ln, i) {
+                      var y = yTop - pad - (i + 1) * lh + fs * 0.25;
+                      if (ln.cells) {
+                        var cx = x0 + pad;
+                        ln.cells.forEach(function (c, ci) {
+                          pg.drawText(c, {
+                            x: cx,
+                            y: y,
+                            size: fs,
+                            font: ln.b ? fb : f,
+                            color: P.rgb(0, 0, 0)
+                          });
+                          cx += (cols[ci] || 0) + fs * 0.7;
+                        });
+                      } else
+                        pg.drawText(ln.t, {
+                          x: x0 + pad,
+                          y: y,
+                          size: ln.b ? fs * 0.85 : fs,
+                          font: ln.b ? fb : f,
+                          color: P.rgb(0, 0, 0)
+                        });
+                    });
+                  });
+                  return doc.save();
+                })
+                .then(function (bytes) {
+                  var blob = new Blob([bytes], { type: 'application/pdf' }),
+                    a = document.createElement('a');
+                  a.href = URL.createObjectURL(blob);
+                  a.download =
+                    (D.pn || PCC) +
+                    (D.rev ? '_rev' + D.rev : '') +
+                    '_setup-notes' +
+                    (onlyOp ? '_op' + onlyOp : '') +
+                    '.pdf';
+                  document.body.appendChild(a);
+                  a.click();
+                  document.body.removeChild(a);
+                  toast(
+                    'PDF saved to your Downloads' +
+                      (rot ? ' (a rotated page may place notes wrongly)' : '') +
+                      '.'
+                  );
+                })
+                .catch(function (er) {
+                  toast('PDF failed: ' + (er && er.message), true);
+                });
+            };
+            x.send();
+          });
         }
         /* ---------- drawing ---------- */
         function build() {
@@ -668,11 +1232,14 @@
               (it.crit ? ', critical' : '');
             pg.appendChild(e);
           });
+          drawNotes();
           zoomApply();
         }
         function zoomApply() {
           $('pages').style.width = zoom * 100 + '%';
+          $('pages').style.fontSize = Math.max(6, ($('pages').clientWidth - 16) * 0.0105) + 'px';
         }
+        window.addEventListener('resize', zoomApply);
         function pageInd() {
           var sc = $('sc'),
             cur = 1;
@@ -1438,6 +2005,16 @@
             boxSel = false;
             bar();
           }
+          if (e.target.id === 'bNote' || e.target.id === 'bThr') {
+            var k = e.target.id === 'bNote' ? 'note' : 'thread';
+            noteTool = noteTool === k ? '' : k;
+            boxSel = false;
+            starMode = false;
+            $('sc').className = noteTool ? 'placing' : '';
+            bar();
+          }
+          if (e.target.id === 'bPdfA') exportPdf('');
+          if (e.target.id === 'bPdfO') exportPdf(op);
           if (e.target.id === 'bEdit') {
             var go = function () {
               location.href = '/balloon-edit?pcc=' + encodeURIComponent(PCC);
@@ -1460,6 +2037,11 @@
           if (e.target.id === 'sd') {
             showDone = e.target.checked;
             marks();
+          }
+          if (e.target.id === 'vBal' || e.target.id === 'vNt') {
+            if (e.target.id === 'vBal') showBal = e.target.checked;
+            else showNt = e.target.checked;
+            drawNotes();
           }
         });
         $('qc').addEventListener('click', function (e) {
@@ -1484,7 +2066,7 @@
         /* box select + pinch */
         var bx = null;
         $('sc').addEventListener('mousedown', function (e) {
-          if (!(mode === 'prog' && boxSel)) return;
+          if (!(mode === 'prog' && boxSel) || noteTool) return;
           var sc = $('sc'),
             r = sc.getBoundingClientRect();
           bx = { x: e.clientX, y: e.clientY };
@@ -1568,9 +2150,11 @@
         if (!PCC) $('pages').innerHTML = '<div style="padding:30px">Open this page with ?pcc=NUMBER</div>';
         else
           load(function () {
-            build();
-            showMode();
-            pageInd();
+            loadNotes(function () {
+              build();
+              showMode();
+              pageInd();
+            });
           });
       })();
     </script>
