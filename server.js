@@ -9901,6 +9901,23 @@ var server = http.createServer(function (req, res) {
             if (L.length) N[op] = L;
           });
           A = N;
+          /* the stage-drawing assignments follow the same feature through a renumbering */
+          try {
+            var stf2 = path.join(UPD, 'stage', crk + '.json'),
+              st2 = JSON.parse(fs.readFileSync(stf2, 'utf8')),
+              SA = {};
+            Object.keys(st2.assign || {}).forEach(function (op) {
+              var L2 = [];
+              st2.assign[op].forEach(function (no) {
+                var m2 = b.remap[no];
+                if (m2 != null && m2 !== false) L2.push(+m2);
+              });
+              if (L2.length) SA[op] = L2;
+            });
+            st2.assign = SA;
+            fs.writeFileSync(stf2 + '.tmp', JSON.stringify(st2));
+            fs.renameSync(stf2 + '.tmp', stf2);
+          } catch (x) {}
         }
         if (b.assign && typeof b.assign === 'object') {
           A = {};
@@ -9972,6 +9989,334 @@ var server = http.createServer(function (req, res) {
             t: out.t
           })
         );
+      });
+    }
+  }
+
+  /* ---------- STAGE DRAWINGS: every dimension of the drawing belongs to an operation; the machine tablet shows its own and ticks them off ----------
+     assignments are kept per part + revision (they follow the balloon numbers); measured values are locked records in the log, each chained to the one before it */
+  if (url === '/stage') {
+    try {
+      return send(res, 200, fs.readFileSync(path.join(DIR, 'stage.html')), 'text/html; charset=utf-8');
+    } catch (e) {
+      return send(res, 404, 'page missing');
+    }
+  }
+  if (url === '/api/stage' || url === '/api/stage/commit' || url === '/api/stage/sign') {
+    var stk = balKey(q.pcc || '');
+    if (!stk) return send(res, 200, JSON.stringify({ ok: false, err: 'Unknown PCC.' }));
+    var stf = path.join(UPD, 'stage', stk + '.json'),
+      stpcc = String(q.pcc),
+      STC = require('crypto');
+    var stRead = function () {
+        try {
+          return JSON.parse(fs.readFileSync(stf, 'utf8'));
+        } catch (x) {
+          return { assign: {} };
+        }
+      },
+      stEvs = function () {
+        return (CACHE.byPcc.get(stpcc) || []).filter(function (e) {
+          return e.type === 'stage_meas' || e.type === 'stage_sign';
+        });
+      },
+      stHash = function (prev, e) {
+        return STC.createHash('sha256')
+          .update(
+            prev + '|' + e.type + '|' + e.eid + '|' + e.serverTime + '|' + JSON.stringify(e.d && e.d.core)
+          )
+          .digest('hex')
+          .slice(0, 16);
+      },
+      stBadge = function (uid) {
+        var b =
+          badgeState()[
+            String(uid || '')
+              .toUpperCase()
+              .replace(/\s/g, '')
+          ];
+        return b && b.active ? b : null;
+      },
+      stPush = function (req0, type, d, core, by) {
+        var ev0 = stEvs(),
+          prev = ev0.length ? ev0[ev0.length - 1].d.h : '',
+          e = {
+            eid: 'st-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+            type: type,
+            station: devName(req0),
+            pcc: stpcc,
+            opNo: null,
+            byName: by,
+            serverTime: Date.now(),
+            d: d
+          };
+        d.core = core;
+        d.prev = prev;
+        d.h = stHash(prev, e);
+        return appendEvent(e);
+      };
+    if (url === '/api/stage' && req.method === 'GET') {
+      var sj = allJobs().filter(function (x) {
+          return x.no === stpcc;
+        })[0],
+        srec = recFor(stpcc),
+        sitems = critEff(stpcc).items.map(function (i) {
+          var sp = SPEC.parseSpec(i.txt || '', srec.gen);
+          return {
+            no: i.no,
+            pg: i.pg,
+            fx: i.fx,
+            fy: i.fy,
+            ar: i.ar,
+            crit: !!i.crit,
+            txt: i.txt || '',
+            spec: sp
+          };
+        });
+      if (q.sig) {
+        var sg = stEvs()
+          .filter(function (e) {
+            return e.type === 'stage_sign' && String(e.d.op) === String(q.sig);
+          })
+          .pop();
+        return send(
+          res,
+          200,
+          JSON.stringify({
+            ok: !!sg,
+            png: sg ? sg.d.png : '',
+            by: sg ? sg.byName : '',
+            t: sg ? sg.serverTime : 0
+          })
+        );
+      }
+      var recs = {},
+        hist = {},
+        signs = {},
+        chainOk = true,
+        prevH = '',
+        nev = 0;
+      stEvs().forEach(function (e) {
+        nev++;
+        if (e.d.prev !== prevH || e.d.h !== stHash(prevH, e)) chainOk = false;
+        prevH = e.d.h;
+        if (e.type === 'stage_meas') {
+          var c = e.d.core;
+          (hist[c.no] = hist[c.no] || []).push({
+            v: c.val,
+            ok: c.ok,
+            by: e.byName,
+            t: e.serverTime,
+            op: c.op
+          });
+          recs[c.no] = {
+            v: c.val,
+            ok: c.ok,
+            by: e.byName,
+            t: e.serverTime,
+            op: c.op,
+            flags: e.d.flags || [],
+            n: hist[c.no].length
+          };
+        } else signs[e.d.op] = { by: e.byName, t: e.serverTime };
+      });
+      var sdir = path.join(UPD, 'drawings', safe(stpcc)),
+        spg = 0;
+      try {
+        fs.readdirSync(sdir).forEach(function (n) {
+          if (/^p\d+\.jpg$/.test(n)) spg++;
+        });
+      } catch (x) {}
+      return send(
+        res,
+        200,
+        JSON.stringify({
+          ok: true,
+          key: stk,
+          pn: sj ? sj.pn : '',
+          rev: sj ? sj.rev : '',
+          machine: devName(req),
+          ops: sj
+            ? (sj.route || []).map(function (r) {
+                return { n: r.n, wc: r.wc, name: r.name || '' };
+              })
+            : [],
+          items: sitems,
+          assign: stRead().assign || {},
+          pages: spg,
+          recs: recs,
+          signs: signs,
+          chain: { ok: chainOk, n: nev }
+        })
+      );
+    }
+    if (url === '/api/stage' && req.method === 'POST') {
+      if (!isDesk(req) && !isSup(req) && !isProg(req))
+        return send(
+          res,
+          403,
+          JSON.stringify({
+            ok: false,
+            err: 'Only a programming, Supervisor or Management station can give dimensions to operations.'
+          })
+        );
+      return readBody(req, res, function (b) {
+        var A = {};
+        Object.keys(b.assign || {})
+          .slice(0, 80)
+          .forEach(function (op) {
+            var L = (b.assign[op] || [])
+              .map(function (n) {
+                return Math.round(+n);
+              })
+              .filter(function (n, i, a) {
+                return n > 0 && n < 5000 && a.indexOf(n) === i;
+              })
+              .slice(0, 800);
+            if (L.length)
+              A[
+                String(op)
+                  .replace(/[^0-9.]/g, '')
+                  .slice(0, 10)
+              ] = L;
+          });
+        var seen = {};
+        Object.keys(A).forEach(function (op) {
+          A[op] = A[op].filter(function (n) {
+            if (seen[n]) return false;
+            seen[n] = 1;
+            return true;
+          });
+        });
+        try {
+          fs.mkdirSync(path.join(UPD, 'stage'), { recursive: true });
+          fs.writeFileSync(
+            stf + '.tmp',
+            JSON.stringify({ assign: A, t: Date.now(), by: String(b.by || devName(req)).slice(0, 40) })
+          );
+          fs.renameSync(stf + '.tmp', stf);
+        } catch (x) {
+          return send(res, 500, JSON.stringify({ ok: false, err: 'Could not save: ' + x.message }));
+        }
+        return send(res, 200, JSON.stringify({ ok: true, assign: A }));
+      });
+    }
+    if (url === '/api/stage/commit' && req.method === 'POST') {
+      if (!readDev()[cookieDid(req)] && !process.env.JOB_OPEN_UPLOAD)
+        return send(res, 403, JSON.stringify({ ok: false, err: 'Open this from a registered station.' }));
+      return readBody(req, res, function (b) {
+        /* the badge accepts the dimensions: nothing is recorded without a person physically at the tablet */
+        var bd = stBadge(b.uid);
+        if (!bd)
+          return send(
+            res,
+            200,
+            JSON.stringify({ ok: false, err: 'Badge not recognised. Tap your own badge to accept.' })
+          );
+        var itm = {};
+        critEff(stpcc).items.forEach(function (i) {
+          itm[i.no] = i;
+        });
+        var gen = recFor(stpcc).gen,
+          ents = Array.isArray(b.entries) ? b.entries.slice(0, 400) : [],
+          out = [],
+          spans = ents.map(function (e) {
+            return +e.ms || 0;
+          });
+        ents.forEach(function (e) {
+          var no = Math.round(+e.no),
+            it = itm[no],
+            r = { no: no };
+          if (!it) {
+            r.err = 'Unknown dimension.';
+            return out.push(r);
+          }
+          var sp = SPEC.parseSpec(it.txt || '', gen),
+            val = null,
+            ok = null,
+            flags = [];
+          if (sp.kind === 'num') {
+            var x = SPEC.num(e.val);
+            if (isNaN(x)) {
+              r.err = 'Enter the measured size as a number.';
+              return out.push(r);
+            }
+            val = x;
+            ok = SPEC.check(sp, x);
+            var band = Math.max(sp.hi - sp.lo, 0.01),
+              far = Math.abs(x - sp.nom) > Math.max(0.25 * Math.abs(sp.nom), 20 * band);
+            if (far && e.confirm !== true) {
+              r.needConfirm = true;
+              r.err =
+                'Very far from the drawing size (' + sp.nom + '). Check the dimension and the decimal point.';
+              return out.push(r);
+            }
+            if (!ok && e.confirmOut !== true) {
+              r.needOut = true;
+              r.err =
+                'Outside the allowed ' +
+                sp.lo +
+                ' to ' +
+                sp.hi +
+                '. Confirm that this is the real measured size.';
+              return out.push(r);
+            }
+            if (!ok) flags.push('OUT OF TOLERANCE');
+            if (far) flags.push('FAR FROM NOMINAL');
+          } else {
+            ok = e.ok === true || e.ok === false ? e.ok : null;
+            if (ok === null) {
+              r.err = 'Choose OK or NOK.';
+              return out.push(r);
+            }
+            if (!ok) flags.push('NOK');
+          }
+          if (ents.length >= 5 && +e.ms > 0 && +e.ms < 2500) flags.push('VERY FAST');
+          stPush(
+            req,
+            'stage_meas',
+            { flags: flags },
+            {
+              no: no,
+              val: val,
+              ok: ok,
+              op: String(b.op || '').slice(0, 10),
+              emp: bd.emp,
+              txt: String(it.txt || '').slice(0, 80)
+            },
+            bd.name
+          );
+          r.ok = true;
+          r.pass = ok;
+          r.flags = flags;
+          out.push(r);
+        });
+        return send(res, 200, JSON.stringify({ ok: true, by: bd.name, results: out }));
+      });
+    }
+    if (url === '/api/stage/sign' && req.method === 'POST') {
+      return readBody(req, res, function (b) {
+        var bd = stBadge(b.uid);
+        if (!bd) return send(res, 200, JSON.stringify({ ok: false, err: 'Badge not recognised.' }));
+        var png = String(b.png || '');
+        if (!/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(png) || png.length > 120000)
+          return send(
+            res,
+            200,
+            JSON.stringify({ ok: false, err: 'The signature could not be read. Sign again.' })
+          );
+        stPush(
+          req,
+          'stage_sign',
+          { op: String(b.op || '').slice(0, 10), png: png },
+          {
+            op: String(b.op || ''),
+            emp: bd.emp,
+            ph: STC.createHash('sha1').update(png).digest('hex').slice(0, 12)
+          },
+          bd.name
+        );
+        return send(res, 200, JSON.stringify({ ok: true, by: bd.name }));
       });
     }
   }
@@ -10406,8 +10751,80 @@ if (require.main === module) {
   ratesTick();
   setInterval(ratesTick, 6 * 3600 * 1000).unref();
 }
+function stageDemo() {
+  /* DEMO DATA for the stage drawings: start the server once with JOB_STAGE_DEMO=1 and it sets up PCC TST-100 (the MK2 compensator drawing, pictures and balloon list from the stage-demo folder), a 3-operation routing and 3 test badges (AABBCC01 Sipho, AABBCC02 Thandi, AABBCC03 Pieter). Nothing is touched when a PCC TST-100 already exists. */
+  if (process.env.JOB_STAGE_DEMO) {
+    try {
+      var sdD = path.join(DIR, 'stage-demo'),
+        sdU = path.join(UPD, 'drawings', 'TST-100');
+      if (
+        !allJobs().filter(function (x) {
+          return x.no === 'TST-100';
+        }).length
+      ) {
+        fs.mkdirSync(sdU, { recursive: true });
+        fs.mkdirSync(path.join(UPD, 'crit'), { recursive: true });
+        for (var sdi = 1; sdi <= 7; sdi++)
+          fs.copyFileSync(path.join(sdD, 'p' + sdi + '.jpg'), path.join(sdU, 'p' + sdi + '.jpg'));
+        fs.copyFileSync(path.join(sdD, 'p1.jpg'), path.join(sdU, 't.jpg'));
+        fs.copyFileSync(path.join(sdD, 'crit.json'), path.join(UPD, 'crit', '058453__31.json'));
+        fs.mkdirSync(path.join(UPD, 'stage'), { recursive: true });
+        fs.copyFileSync(path.join(sdD, 'stage.json'), path.join(UPD, 'stage', '058453__31.json'));
+        var sdJ = cleanJob({
+          pcc: 'TST-100',
+          pn: '058453',
+          rev: '31',
+          qty: 3,
+          dueDate: new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10),
+          po: 'PO-DEMO',
+          cust: 'Demo customer',
+          route: [
+            { n: 10, wc: 'Mill', h: 2, name: 'Rough and drill' },
+            { n: 20, wc: 'Mill', h: 3, name: 'Finish bore' },
+            { n: 30, wc: 'Lathe', h: 1, name: 'Turn OD' }
+          ]
+        });
+        appendEvent({
+          eid: 'job-demo-' + Date.now(),
+          station: 'RELEASE',
+          byName: 'Demo',
+          serverTime: Date.now(),
+          lateBy: 0,
+          opNo: null,
+          type: 'job_release',
+          pcc: 'TST-100',
+          pn: '058453',
+          rev: '31',
+          d: { job: sdJ.job }
+        });
+        [
+          ['AABBCC01', '101', 'Sipho Dlamini'],
+          ['AABBCC02', '102', 'Thandi Nkosi'],
+          ['AABBCC03', '103', 'Pieter Botha']
+        ].forEach(function (b) {
+          appendEvent({
+            eid: 'bd-demo-' + b[0],
+            type: 'badge_set',
+            station: 'BADGE',
+            pcc: '',
+            opNo: null,
+            byName: 'Demo',
+            d: { uid: b[0], emp: b[1], name: b[2], active: true, role: '', disc: '' },
+            serverTime: Date.now(),
+            lateBy: 0
+          });
+        });
+        jobsCache.t = 0;
+        console.log('Stage demo ready: /stage?pcc=TST-100   (test badges AABBCC01, AABBCC02, AABBCC03)');
+      }
+    } catch (e) {
+      console.log('Stage demo could not be set up: ' + e.message);
+    }
+  }
+}
 if (require.main === module)
   server.listen(PORT, function () {
+    stageDemo();
     console.log('Job tracker started. PID ' + process.pid);
     console.log('Serving folder : ' + DIR);
     console.log('Page version   : ' + pageVer());

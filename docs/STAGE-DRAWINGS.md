@@ -1,0 +1,48 @@
+# Stage drawings (first-off checklist at the machine)
+
+Page: `/stage?pcc=<PCC>` (add `&op=20` to open on an operation, `&mode=prog|mach|qc`, `&idle=120` seconds before the tablet locks).
+Chrome 68 safe (registered as `tablet` in `scripts/browser-targets.json`). It uses the page pictures made at upload time, so it needs no PDF library.
+
+## What it does
+
+- **Programmer** (`mode=prog`): every balloon from the drawing is a small grey ring. Pick an operation, tap rings (or Box select) to give them to it. Saved per part + revision.
+  A ring nobody owns stays grey and is counted ("94 of 98 given").
+- **Machine** (`mode=mach`): opens on its operation; other operations are faded. A slide-out pane lists the operation's dimensions with the allowed size,
+  a large read-back, a band gauge and an on-screen pad. A **physical USB numpad** works the same way: digits, `.`, `-`, Enter, Backspace.
+  Values are drafts until a **badge** accepts them. A ticked dimension leaves the drawing ("show done" brings it back). After the last one: sign-off with a finger signature + badge.
+- **Lock**: idle (default 120 s) or the Lock button covers the screen. Timers are not touched; a badge unlocks. Drafts survive.
+- **QC overview** (`mode=qc`): progress per operation, who owns nothing, flagged entries, chain check, readiness.
+
+## Rules enforced on the server (not the tablet)
+
+- A commit needs an active badge (`/api/badge` registry). Name, emp no., machine and **server time** are written with every value.
+- Value checked against `spec.js` tolerance. Out of tolerance or far from nominal needs an explicit confirm (never blocked, always flagged for QC).
+- Entries are append-only events (`stage_meas`, `stage_sign`). Every event carries `d.h = sha256(prev.h | type | eid | time | core)` so a quietly edited log line breaks the chain.
+  `/api/stage` re-walks the chain on every read and reports `chain.ok`. A correction is a new event; the old one stays in `hist`.
+- `VERY FAST` flag: 5+ entries accepted in one go with < 2.5 s each.
+
+## Endpoints
+
+- `GET /api/stage?pcc=` : ops (from the PCC routing), items (balloon list with parsed spec), assign, recs, signs, chain, page count.
+- `POST /api/stage?pcc=` `{assign:{"20":[1,2,3]}}` : programming / Supervisor / Management stations only.
+- `POST /api/stage/commit?pcc=` `{uid, op, entries:[{no,val|ok,confirm,confirmOut,ms}]}`
+- `POST /api/stage/sign?pcc=` `{uid, op, png}` ; `GET /api/stage?pcc=&sig=20` returns the signature.
+- Assignments follow a balloon renumbering: `/api/crit` POST with `remap` also remaps `uploads/stage/<pn>__<rev>.json`.
+
+## Data
+
+`uploads/stage/<part>__<rev>.json` = `{assign:{opNo:[balloonNo,...]}}` ; dimension list and positions come from `uploads/crit/` (saved by the balloon editor).
+Operation `999` = "Final inspection only".
+
+## Demo data
+
+`JOB_STAGE_DEMO=1 node server.js` creates PCC `TST-100` (MK2 compensator, 7 page pictures, 95 balloons, a pre-assignment for 3 operations)
+and test badges `AABBCC01` Sipho, `AABBCC02` Thandi, `AABBCC03` Pieter. Nothing happens if TST-100 exists.
+
+## spec.js change
+
+Stacked limits ("173.40 173.36", "205.670 205.641 h6 205.67", "12 X Ø5 H7 5.012 5.000") are now read as limits before the fit / general tolerance (before, "173.40 173.36" was checked against ±0.5).
+
+## Not built yet
+
+Job timers integration (they live in `index.html`), a QC "acknowledge flag" action, instrument (gauge) capture, signature display on the QC page, auto-suggesting operations from the method plan.

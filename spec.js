@@ -93,6 +93,30 @@
       !/^R\s*\d/i.test(t)
     )
       return { kind: 'manual', why: 'thread' };
+    /* stacked limit dimensions as the drawing prints them ("173.40 173.36", "205.670 205.641 h6 205.67", "12 X Ø5 H7 5.012 5.000"): two sizes with the same number of decimals, almost the same value.
+       The two ARE the limits, so they win over a fit code or the general tolerance. */
+    var lpn = (t.replace(/,/g, '.').match(/(?:^|[^\dA-Za-z.])(\d+\.\d+)(?=$|[^\d.])/g) || []).map(
+        function (x) {
+          return x.replace(/^[^\d]/, '');
+        }
+      ),
+      lp = null;
+    for (var li = 0; li < lpn.length && !lp; li++)
+      for (var lj = li + 1; lj < lpn.length && !lp; lj++) {
+        var la = parseFloat(lpn[li]),
+          lb = parseFloat(lpn[lj]);
+        if (dec(lpn[li]) === dec(lpn[lj]) && la !== lb && Math.abs(la - lb) <= 0.02 * Math.max(la, lb))
+          lp = { hi: Math.max(la, lb), lo: Math.min(la, lb), d: dec(lpn[li]) };
+      }
+    if (lp)
+      return {
+        kind: 'num',
+        nom: rnd((lp.hi + lp.lo) / 2, lp.d),
+        lo: lp.lo,
+        hi: lp.hi,
+        dec: lp.d,
+        src: 'limits'
+      };
     if (
       /\b[A-Za-z]{1,2}\d{1,2}\b/.test(t.replace(/\b[MR]\d+(\.\d+)?\b/g, '')) &&
       /\b(?:JS|js)\d{1,2}\b|\b[HhGgFfJjKkMmNnPpRrSsTtUu][5-9]\b|\b[HhGgFfJjKkMmNnPpRrSsTtUu]1[0-1]\b/.test(t)

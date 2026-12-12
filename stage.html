@@ -1,0 +1,1475 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+    <title>Stage drawing</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0e1727;
+        color: #e8eef7;
+        font-family: system-ui, Arial, sans-serif;
+        overflow: hidden;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: #1c2b44;
+        border: 1px solid #34486b;
+        border-radius: 8px;
+        padding: 8px 14px;
+        min-height: 40px;
+        cursor: pointer;
+      }
+      button.on {
+        background: #2e5aa8;
+        border-color: #5b8fe0;
+      }
+      button.go {
+        background: #1f7a4d;
+        border-color: #3fb07a;
+        font-weight: 600;
+      }
+      button.bad {
+        background: #8a2b2b;
+        border-color: #cf5a5a;
+      }
+      button:disabled {
+        opacity: 0.45;
+      }
+      #app {
+        display: -webkit-flex;
+        display: flex;
+        -webkit-flex-direction: column;
+        flex-direction: column;
+        height: 100%;
+      }
+      #top {
+        display: -webkit-flex;
+        display: flex;
+        -webkit-align-items: center;
+        align-items: center;
+        -webkit-flex-wrap: wrap;
+        flex-wrap: wrap;
+        padding: 6px 10px;
+        background: #121f35;
+        border-bottom: 1px solid #263a5c;
+      }
+      #top > * {
+        margin: 3px 8px 3px 0;
+      }
+      #ttl {
+        font-weight: 600;
+        font-size: 17px;
+      }
+      #ttl small {
+        font-weight: 400;
+        color: #8da2bd;
+        margin-left: 8px;
+      }
+      .sp {
+        -webkit-flex: 1;
+        flex: 1;
+      }
+      .chip {
+        display: inline-block;
+        min-width: 64px;
+        text-align: center;
+        border-width: 2px;
+      }
+      #main {
+        -webkit-flex: 1;
+        flex: 1;
+        display: -webkit-flex;
+        display: flex;
+        min-height: 0;
+      }
+      #sc {
+        -webkit-flex: 1;
+        flex: 1;
+        overflow: auto;
+        position: relative;
+        background: #2a3446;
+        touch-action: pan-x pan-y;
+        -webkit-overflow-scrolling: touch;
+      }
+      #pages {
+        width: 100%;
+        padding: 8px;
+      }
+      .pg {
+        position: relative;
+        width: 100%;
+        margin: 0 0 10px;
+        background: #fff;
+        box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+      }
+      .pg img {
+        display: block;
+        width: 100%;
+        height: auto;
+        -webkit-user-drag: none;
+        user-select: none;
+      }
+      .pg .pn {
+        position: absolute;
+        right: 6px;
+        top: 4px;
+        font-size: 11px;
+        color: #666;
+        background: rgba(255, 255, 255, 0.8);
+        padding: 1px 6px;
+        border-radius: 8px;
+      }
+      .mk {
+        position: absolute;
+        width: 28px;
+        height: 28px;
+        margin: -14px 0 0 -14px;
+        border-radius: 50%;
+        border: 2px solid rgba(110, 120, 140, 0.75);
+        background: transparent;
+        cursor: pointer;
+      }
+      .mk b {
+        position: absolute;
+        left: -14px;
+        top: -14px;
+        min-width: 20px;
+        height: 20px;
+        line-height: 17px;
+        padding: 0 3px;
+        text-align: center;
+        font-size: 11px;
+        font-weight: 600;
+        color: #5a6474;
+        background: #fff;
+        border: 1.5px solid #8b95a5;
+        border-radius: 10px;
+      }
+      .mk.dim {
+        opacity: 0.16;
+        pointer-events: none;
+      }
+      .mk.act {
+        border-width: 4px;
+        border-color: #ffb300 !important;
+      }
+      .mk.draft {
+        border-color: #d99a00;
+        border-style: dashed;
+      }
+      .mk.done {
+        border-color: #2e9e68;
+        opacity: 0.55;
+      }
+      #box {
+        position: absolute;
+        border: 2px dashed #5b8fe0;
+        background: rgba(91, 143, 224, 0.15);
+        pointer-events: none;
+        display: none;
+      }
+      #pane {
+        width: 360px;
+        background: #121f35;
+        border-left: 1px solid #263a5c;
+        overflow-y: auto;
+        padding: 10px;
+        display: none;
+      }
+      #pane h3 {
+        margin: 4px 0 8px;
+        font-size: 15px;
+      }
+      .card {
+        background: #182742;
+        border: 1px solid #2c4268;
+        border-radius: 10px;
+        padding: 10px;
+        margin-bottom: 10px;
+      }
+      #rb {
+        font-size: 44px;
+        font-weight: 600;
+        letter-spacing: 3px;
+        min-height: 56px;
+        font-variant-numeric: tabular-nums;
+      }
+      #rb .dot {
+        color: #ffcf4a;
+        font-size: 52px;
+        padding: 0 2px;
+      }
+      #rb .ph {
+        color: #4d607f;
+        font-weight: 400;
+      }
+      .gauge {
+        position: relative;
+        height: 22px;
+        background: #0e1727;
+        border-radius: 4px;
+        margin: 6px 0;
+      }
+      .gauge .band {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        background: #1f7a4d;
+      }
+      .gauge .pt {
+        position: absolute;
+        top: -3px;
+        bottom: -3px;
+        width: 4px;
+        margin-left: -2px;
+        background: #fff;
+        border-radius: 2px;
+      }
+      .msg {
+        min-height: 20px;
+        font-size: 14px;
+      }
+      .msg.w {
+        color: #ffcf4a;
+      }
+      .msg.e {
+        color: #ff8a8a;
+      }
+      .msg.g {
+        color: #7fe0ab;
+      }
+      #pad {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        grid-gap: 6px;
+        margin-top: 8px;
+      }
+      #pad button {
+        min-height: 52px;
+        font-size: 20px;
+        padding: 0;
+      }
+      .row {
+        display: -webkit-flex;
+        display: flex;
+        -webkit-align-items: center;
+        align-items: center;
+        padding: 7px 6px;
+        border-bottom: 1px solid #22344f;
+        cursor: pointer;
+        font-size: 14px;
+      }
+      .row.cur {
+        background: #243a60;
+      }
+      .row .n {
+        width: 34px;
+        font-weight: 600;
+      }
+      .row .t {
+        -webkit-flex: 1;
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: #b6c4d8;
+      }
+      .st {
+        font-size: 12px;
+        padding: 2px 8px;
+        border-radius: 10px;
+        background: #2a3a58;
+        margin-left: 6px;
+        white-space: nowrap;
+      }
+      .st.dr {
+        background: #6b4d00;
+      }
+      .st.dn {
+        background: #145a3a;
+      }
+      .st.fl {
+        background: #7a2222;
+      }
+      #ovl {
+        position: fixed;
+        left: 0;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(6, 12, 24, 0.94);
+        z-index: 50;
+        display: none;
+        -webkit-align-items: center;
+        align-items: center;
+        -webkit-justify-content: center;
+        justify-content: center;
+        text-align: center;
+      }
+      #ovl .box {
+        background: #162540;
+        border: 1px solid #34486b;
+        border-radius: 14px;
+        padding: 22px 26px;
+        max-width: 520px;
+        width: 92%;
+      }
+      #ovl h2 {
+        margin: 0 0 8px;
+      }
+      #uid {
+        width: 100%;
+        font-size: 22px;
+        padding: 10px;
+        text-align: center;
+        background: #0e1727;
+        color: #fff;
+        border: 2px solid #3d5a8c;
+        border-radius: 8px;
+        margin: 10px 0;
+      }
+      #sig {
+        background: #fff;
+        border-radius: 8px;
+        touch-action: none;
+        display: block;
+        margin: 8px auto;
+        max-width: 100%;
+      }
+      #toast {
+        position: fixed;
+        left: 50%;
+        bottom: 18px;
+        -webkit-transform: translateX(-50%);
+        transform: translateX(-50%);
+        background: #1f7a4d;
+        padding: 10px 18px;
+        border-radius: 22px;
+        display: none;
+        z-index: 60;
+      }
+      .qrow {
+        display: -webkit-flex;
+        display: flex;
+        -webkit-align-items: center;
+        align-items: center;
+        margin: 6px 0;
+      }
+      .bar {
+        -webkit-flex: 1;
+        flex: 1;
+        height: 14px;
+        background: #0e1727;
+        border-radius: 7px;
+        margin: 0 10px;
+        overflow: hidden;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        background: #2e9e68;
+      }
+      #qc {
+        display: none;
+        -webkit-flex: 1;
+        flex: 1;
+        overflow-y: auto;
+        padding: 14px 18px;
+      }
+      #pi {
+        font-size: 13px;
+        color: #8da2bd;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div id="top">
+        <div id="ttl">Stage drawing<small id="sub"></small></div>
+        <button id="mProg">Programmer</button>
+        <button id="mMach">Machine</button>
+        <button id="mQc">QC overview</button>
+        <span id="ops"></span>
+        <span class="sp"></span>
+        <span id="pi"></span>
+        <span id="cnt" style="color: #8da2bd; font-size: 14px"></span>
+        <span id="who" style="color: #7fe0ab; font-size: 14px"></span>
+        <button id="zo" title="Zoom out">&minus;</button>
+        <button id="zi" title="Zoom in">+</button>
+        <button id="zf" title="Fit width">Fit</button>
+        <button id="bPane">Dimensions</button>
+        <button id="bLock">Lock</button>
+      </div>
+      <div id="tools" style="padding: 4px 10px; background: #0f1a2e; font-size: 13px; display: none"></div>
+      <div id="main">
+        <div id="sc">
+          <div id="pages"></div>
+          <div id="box"></div>
+        </div>
+        <div id="qc"></div>
+        <div id="pane"></div>
+      </div>
+    </div>
+    <div id="ovl"><div class="box" id="ovb"></div></div>
+    <div id="toast"></div>
+    <script src="/spec.js"></script>
+    <script>
+      (function () {
+        var Q = {};
+        location.search
+          .replace(/^\?/, '')
+          .split('&')
+          .forEach(function (kv) {
+            var p = kv.split('=');
+            if (p[0]) Q[p[0]] = decodeURIComponent((p[1] || '').replace(/\+/g, ' '));
+          });
+        var PCC = Q.pcc || '';
+        var COL = ['#4c8dff', '#2fb67c', '#e0a030', '#c05fd6', '#e0645c', '#3cc4d0', '#9aa84a'];
+        var D = null,
+          mode = Q.mode || (Q.op ? 'mach' : 'prog'),
+          op = Q.op || '',
+          zoom = 1,
+          drafts = {},
+          act = 0,
+          buf = '',
+          pend = '',
+          showDone = false,
+          boxSel = false,
+          sess = null,
+          lastTouch = Date.now(),
+          actT = 0,
+          locked = false,
+          saveT = null,
+          IDLE = (+Q.idle || 120) * 1000;
+        function $(i) {
+          return document.getElementById(i);
+        }
+        function esc(s) {
+          return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+          });
+        }
+        function req(method, url, body, cb) {
+          var x = new XMLHttpRequest();
+          x.open(method, url);
+          x.setRequestHeader('Content-Type', 'application/json');
+          x.onload = function () {
+            var j = null;
+            try {
+              j = JSON.parse(x.responseText);
+            } catch (e) {}
+            cb(j, x.status);
+          };
+          x.onerror = function () {
+            cb(null, 0);
+          };
+          x.send(body ? JSON.stringify(body) : null);
+        }
+        function toast(t, bad) {
+          var e = $('toast');
+          e.textContent = t;
+          e.style.background = bad ? '#8a2b2b' : '#1f7a4d';
+          e.style.display = 'block';
+          clearTimeout(toast.t);
+          toast.t = setTimeout(function () {
+            e.style.display = 'none';
+          }, 3200);
+        }
+        function opName(n) {
+          if (String(n) === '999') return 'Final inspection';
+          return 'Op ' + n;
+        }
+        function opList() {
+          var l = [];
+          D.ops.forEach(function (o) {
+            if (/^(Mill|Lathe|Wire)/i.test(o.wc || '')) l.push(String(o.n));
+          });
+          l.push('999');
+          return l;
+        }
+        function colOf(o) {
+          var i = opList().indexOf(String(o));
+          return COL[(i < 0 ? 0 : i) % COL.length];
+        }
+        function ownerOf(no) {
+          var k = null;
+          Object.keys(D.assign).forEach(function (o) {
+            if (D.assign[o].indexOf(no) > -1) k = o;
+          });
+          return k;
+        }
+        function itemOf(no) {
+          for (var i = 0; i < D.items.length; i++) if (D.items[i].no === no) return D.items[i];
+          return null;
+        }
+        function myNos() {
+          return (D.assign[op] || []).slice().sort(function (a, b) {
+            return a - b;
+          });
+        }
+        function isDone(no) {
+          return !!D.recs[no];
+        }
+        /* ---------- loading ---------- */
+        function load(cb) {
+          req('GET', '/api/stage?pcc=' + encodeURIComponent(PCC), null, function (j) {
+            if (!j || !j.ok) {
+              $('pages').innerHTML =
+                '<div style="padding:30px;color:#fff">Could not open this part: ' +
+                esc(j && j.err ? j.err : 'no answer from the server') +
+                '</div>';
+              return;
+            }
+            D = j;
+            if (!op) {
+              var l = opList();
+              op = l[0] || '';
+            }
+            $('sub').textContent = ' ' + D.pn + ' rev ' + D.rev + '  (' + PCC + ')';
+            if (cb) cb();
+          });
+        }
+        /* ---------- top bar ---------- */
+        function bar() {
+          $('mProg').className = mode === 'prog' ? 'on' : '';
+          $('mMach').className = mode === 'mach' ? 'on' : '';
+          $('mQc').className = mode === 'qc' ? 'on' : '';
+          var h = '';
+          if (mode !== 'qc')
+            opList().forEach(function (o) {
+              h +=
+                '<button class="chip' +
+                (o === op ? ' on' : '') +
+                '" data-op="' +
+                o +
+                '" style="border-color:' +
+                colOf(o) +
+                '">' +
+                esc(opName(o)) +
+                '</button> ';
+            });
+          $('ops').innerHTML = h;
+          var tot = D.items.length,
+            given = 0;
+          D.items.forEach(function (i) {
+            if (ownerOf(i.no)) given++;
+          });
+          if (mode === 'prog')
+            $('cnt').textContent =
+              given +
+              ' of ' +
+              tot +
+              ' given to an operation' +
+              (given < tot ? ' (' + (tot - given) + ' grey)' : '');
+          else if (mode === 'mach') {
+            var m = myNos(),
+              d = m.filter(isDone).length;
+            $('cnt').textContent = d + ' of ' + m.length + ' done on ' + opName(op);
+          } else $('cnt').textContent = '';
+          $('who').textContent = sess ? 'Badge: ' + sess.name : '';
+          $('bPane').style.display = mode === 'mach' ? '' : 'none';
+          $('bLock').style.display = mode === 'mach' ? '' : 'none';
+          var t = $('tools');
+          if (mode === 'prog') {
+            t.style.display = 'block';
+            t.innerHTML =
+              'Pick an operation above, then tap dimensions to give them to it. ' +
+              '<button id="bBox" class="' +
+              (boxSel ? 'on' : '') +
+              '" style="min-height:30px;padding:3px 10px">Box select</button> ' +
+              '<button id="bRest" style="min-height:30px;padding:3px 10px">Give all grey ones to ' +
+              esc(opName(op)) +
+              '</button> <span id="sv" style="color:#8da2bd"></span>';
+          } else if (mode === 'mach') {
+            t.style.display = 'block';
+            t.innerHTML =
+              'Other operations are faded. Tap a dimension, or use the pane. <label style="margin-left:10px"><input type="checkbox" id="sd"' +
+              (showDone ? ' checked' : '') +
+              '> show done</label>';
+          } else t.style.display = 'none';
+        }
+        /* ---------- drawing ---------- */
+        function build() {
+          var h = '';
+          for (var p = 1; p <= D.pages; p++)
+            h +=
+              '<div class="pg" id="pg' +
+              p +
+              '"><img src="/files/drawings/' +
+              encodeURIComponent(PCC) +
+              '/p' +
+              p +
+              '.jpg" alt=""><span class="pn">page ' +
+              p +
+              ' of ' +
+              D.pages +
+              '</span></div>';
+          if (!D.pages)
+            h = '<div style="padding:30px;color:#fff">This part has no drawing pictures yet.</div>';
+          $('pages').innerHTML = h;
+          marks();
+        }
+        function marks() {
+          var olds = document.querySelectorAll('.mk');
+          for (var i = 0; i < olds.length; i++) olds[i].parentNode.removeChild(olds[i]);
+          var mine = {};
+          if (mode === 'mach')
+            myNos().forEach(function (n) {
+              mine[n] = 1;
+            });
+          D.items.forEach(function (it) {
+            var pg = $('pg' + it.pg);
+            if (!pg) return;
+            var own = ownerOf(it.no),
+              rec = D.recs[it.no],
+              dr = drafts[it.no],
+              cls = 'mk',
+              st = '';
+            if (mode === 'prog') {
+              if (own) st = 'border-color:' + colOf(own) + ';';
+            } else if (mode === 'mach') {
+              if (!mine[it.no]) cls += ' dim';
+              else if (rec) {
+                if (!showDone) return;
+                cls += ' done';
+              } else if (dr) cls += ' draft';
+              else st = 'border-color:' + colOf(op) + ';';
+              if (it.no === act && mine[it.no]) cls += ' act';
+            }
+            var e = document.createElement('div');
+            e.className = cls;
+            e.setAttribute('data-no', it.no);
+            e.style.cssText = 'left:' + it.fx * 100 + '%;top:' + it.fy * 100 + '%;' + st;
+            e.innerHTML = '<b>' + it.no + '</b>';
+            pg.appendChild(e);
+          });
+          zoomApply();
+        }
+        function zoomApply() {
+          $('pages').style.width = zoom * 100 + '%';
+        }
+        function pageInd() {
+          var sc = $('sc'),
+            cur = 1;
+          for (var p = 1; p <= D.pages; p++) {
+            var e = $('pg' + p);
+            if (e && e.offsetTop - sc.scrollTop < sc.clientHeight * 0.4) cur = p;
+          }
+          $('pi').textContent = D.pages > 1 ? 'Page ' + cur + ' of ' + D.pages : '';
+        }
+        function setZoom(z, cx, cy) {
+          var sc = $('sc'),
+            old = zoom;
+          zoom = Math.max(1, Math.min(6, z));
+          zoomApply();
+          var r = zoom / old;
+          sc.scrollLeft = (sc.scrollLeft + (cx || sc.clientWidth / 2)) * r - (cx || sc.clientWidth / 2);
+          sc.scrollTop = (sc.scrollTop + (cy || sc.clientHeight / 2)) * r - (cy || sc.clientHeight / 2);
+        }
+        function gotoNo(no) {
+          var it = itemOf(no);
+          if (!it) return;
+          var pg = $('pg' + it.pg),
+            sc = $('sc');
+          if (!pg) return;
+          sc.scrollTop = pg.offsetTop + it.fy * pg.offsetHeight - sc.clientHeight / 2;
+          sc.scrollLeft = it.fx * pg.offsetWidth - sc.clientWidth / 2;
+        }
+        /* ---------- programmer ---------- */
+        function assign(no, o) {
+          Object.keys(D.assign).forEach(function (k) {
+            D.assign[k] = D.assign[k].filter(function (n) {
+              return n !== no;
+            });
+            if (!D.assign[k].length) delete D.assign[k];
+          });
+          if (o) (D.assign[o] = D.assign[o] || []).push(no);
+        }
+        function save() {
+          clearTimeout(saveT);
+          if ($('sv')) $('sv').textContent = 'saving...';
+          saveT = setTimeout(function () {
+            req('POST', '/api/stage?pcc=' + encodeURIComponent(PCC), { assign: D.assign }, function (j) {
+              if ($('sv'))
+                $('sv').textContent =
+                  j && j.ok ? 'saved' : 'NOT SAVED: ' + (j && j.err ? j.err : 'no answer');
+            });
+          }, 400);
+        }
+        function progTap(no) {
+          var own = ownerOf(no);
+          assign(no, own === op ? null : op);
+          save();
+          bar();
+          marks();
+        }
+        /* ---------- machine entry ---------- */
+        function specOf(no) {
+          var it = itemOf(no);
+          return it ? it.spec : null;
+        }
+        function nextOpen(from) {
+          var m = myNos().filter(function (n) {
+            return !isDone(n) && !drafts[n];
+          });
+          if (!m.length) return 0;
+          for (var i = 0; i < m.length; i++) if (m[i] > from) return m[i];
+          return m[0];
+        }
+        function setAct(no) {
+          act = no;
+          buf = '';
+          pend = '';
+          actT = Date.now();
+          marks();
+          pane();
+          if (no) gotoNo(no);
+        }
+        function digitsRb() {
+          if (!buf) return '<span class="ph">type the size</span>';
+          return buf.replace(/\./g, '<span class="dot">.</span>');
+        }
+        function gaugeHtml(sp, x) {
+          if (!sp || sp.kind !== 'num') return '';
+          var band = Math.max(sp.hi - sp.lo, 0.01),
+            a = sp.lo - band * 2,
+            b = sp.hi + band * 2,
+            w = b - a;
+          var pt = isNaN(x)
+            ? ''
+            : '<div class="pt" style="left:' + Math.max(0, Math.min(100, ((x - a) / w) * 100)) + '%"></div>';
+          return (
+            '<div class="gauge"><div class="band" style="left:' +
+            ((sp.lo - a) / w) * 100 +
+            '%;width:' +
+            ((sp.hi - sp.lo) / w) * 100 +
+            '%"></div>' +
+            pt +
+            '</div>'
+          );
+        }
+        function pane() {
+          if (mode !== 'mach') return;
+          var m = myNos(),
+            left = m.filter(function (n) {
+              return !isDone(n);
+            }).length,
+            nd = Object.keys(drafts).length,
+            h = '<h3>' + esc(opName(op)) + ': ' + left + ' left of ' + m.length + '</h3>';
+          if (act && itemOf(act)) {
+            var it = itemOf(act),
+              sp = it.spec,
+              x = buf === '' ? NaN : Spec.num(buf);
+            h += '<div class="card"><div style="color:#8da2bd;font-size:13px">Dimension ' + it.no + '</div>';
+            h +=
+              '<div style="font-size:20px;margin:2px 0 6px">' + esc(it.txt || '(see the drawing)') + '</div>';
+            if (sp && sp.kind === 'num') {
+              h +=
+                '<div style="font-size:15px;color:#cfe0f7">Nominal <b>' +
+                sp.nom +
+                '</b> &nbsp; allowed <b>' +
+                sp.lo +
+                '</b> to <b>' +
+                sp.hi +
+                '</b></div>';
+              h += '<div id="rb">' + digitsRb() + '</div>' + gaugeHtml(sp, x);
+              var st = '';
+              if (!isNaN(x)) {
+                var ok = Spec.check(sp, x);
+                st = ok
+                  ? '<div class="msg g">&#10004; Within tolerance</div>'
+                  : '<div class="msg e">&#9650; ' +
+                    (x > sp.hi
+                      ? 'OVER by ' + Math.round((x - sp.hi) * 10000) / 10000
+                      : 'UNDER by ' + Math.round((sp.lo - x) * 10000) / 10000) +
+                    '</div>';
+              } else st = '<div class="msg"></div>';
+              h += st + '<div class="msg ' + (pend ? 'w' : '') + '" id="pm">' + esc(pendMsg()) + '</div>';
+              h += pad();
+            } else {
+              h +=
+                '<div style="color:#cfe0f7">' +
+                esc(sp && sp.why ? sp.why : 'Checked by hand') +
+                ': choose the result.</div><div style="margin:10px 0"><button class="go" id="okb" style="min-width:120px;min-height:60px;font-size:20px">OK (+)</button> <button class="bad" id="nokb" style="min-width:120px;min-height:60px;font-size:20px">NOK (&minus;)</button></div>';
+            }
+            h += '</div>';
+          } else
+            h +=
+              '<div class="card" style="color:#8da2bd">Tap a dimension on the drawing or in the list to start.</div>';
+          h += '<div class="card" style="padding:0">';
+          m.forEach(function (n) {
+            var it2 = itemOf(n),
+              r = D.recs[n],
+              dr = drafts[n],
+              s = '<span class="st">to do</span>';
+            if (r)
+              s =
+                '<span class="st ' +
+                (r.ok === false || (r.flags && r.flags.length) ? 'fl' : 'dn') +
+                '">' +
+                (r.v != null ? r.v : r.ok ? 'OK' : 'NOK') +
+                ' &#10003; ' +
+                esc(r.by) +
+                '</span>';
+            else if (dr)
+              s = '<span class="st dr">' + (dr.val != null ? dr.val : dr.ok ? 'OK' : 'NOK') + ' draft</span>';
+            h +=
+              '<div class="row' +
+              (n === act ? ' cur' : '') +
+              '" data-no="' +
+              n +
+              '"><span class="n">' +
+              n +
+              '</span><span class="t">' +
+              esc(it2 ? it2.txt : '') +
+              '</span>' +
+              s +
+              '</div>';
+          });
+          h += '</div>';
+          h +=
+            '<button class="go" id="bAcc" style="width:100%;min-height:56px;font-size:17px"' +
+            (nd ? '' : ' disabled') +
+            '>Accept ' +
+            nd +
+            ' with badge</button>';
+          if (m.length && !left && !nd)
+            h +=
+              '<button id="bSign" class="on" style="width:100%;margin-top:8px;min-height:50px">Sign off ' +
+              esc(opName(op)) +
+              '</button>';
+          if (D.signs[op])
+            h += '<div class="msg g" style="margin-top:8px">Signed off by ' + esc(D.signs[op].by) + '</div>';
+          $('pane').innerHTML = h;
+          var rows = document.querySelectorAll('#pane .row');
+          for (var i = 0; i < rows.length; i++)
+            rows[i].onclick = function () {
+              setAct(+this.getAttribute('data-no'));
+            };
+          if ($('bAcc')) $('bAcc').onclick = acceptDialog;
+          if ($('bSign')) $('bSign').onclick = signDialog;
+          if ($('okb'))
+            $('okb').onclick = function () {
+              manual(true);
+            };
+          if ($('nokb'))
+            $('nokb').onclick = function () {
+              manual(false);
+            };
+          var pb = document.querySelectorAll('#pad button');
+          for (var j = 0; j < pb.length; j++)
+            pb[j].onclick = function () {
+              key(this.getAttribute('data-k'));
+            };
+          if ($('useb'))
+            $('useb').onclick = function () {
+              buf = this.getAttribute('data-v');
+              pend = '';
+              enter();
+            };
+        }
+        function pad() {
+          var ks = ['7', '8', '9', 'Back', '4', '5', '6', '-', '1', '2', '3', 'Enter', '0', '.', '', ''];
+          var h = '<div id="pad">';
+          ks.forEach(function (k) {
+            h += k
+              ? '<button data-k="' +
+                k +
+                '"' +
+                (k === 'Enter' ? ' class="go"' : '') +
+                '>' +
+                (k === 'Back' ? '&#9003;' : k === 'Enter' ? '&#8629;' : k) +
+                '</button>'
+              : '<span></span>';
+          });
+          return h + '</div>';
+        }
+        function pendMsg() {
+          if (pend === 'far')
+            return 'Very far from the drawing size. Check the dimension and the decimal point. Press Enter again if it is really this size.';
+          if (pend === 'out')
+            return 'Outside the allowed size. Press Enter again to record that this is the real measured size.';
+          if (pend && pend.indexOf('swap:') === 0)
+            return 'Did you mean ' + pend.slice(5) + '? Press Enter again to keep what you typed.';
+          return '';
+        }
+        function manual(ok) {
+          if (!act) return;
+          drafts[act] = { ok: ok, ms: Date.now() - actT };
+          var n = nextOpen(act);
+          setAct(n);
+          bar();
+        }
+        function swapGuess(sp, s) {
+          var out = null;
+          for (var i = 0; i < s.length - 1 && !out; i++) {
+            if (s[i] === '.' || s[i + 1] === '.' || s[i] === s[i + 1]) continue;
+            var t = s.slice(0, i) + s[i + 1] + s[i] + s.slice(i + 2),
+              v = Spec.num(t);
+            if (!isNaN(v) && Spec.check(sp, v)) out = t;
+          }
+          return out;
+        }
+        function enter() {
+          if (!act) return;
+          var it = itemOf(act),
+            sp = it.spec;
+          if (!sp || sp.kind !== 'num') return;
+          if (buf === '') return;
+          var x = Spec.num(buf);
+          if (isNaN(x)) {
+            pend = '';
+            toast('Enter the measured size as a number.', true);
+            return;
+          }
+          var ok = Spec.check(sp, x),
+            band = Math.max(sp.hi - sp.lo, 0.01),
+            far = Math.abs(x - sp.nom) > Math.max(0.25 * Math.abs(sp.nom), 20 * band);
+          if (far && pend !== 'far') {
+            pend = 'far';
+            pane();
+            return;
+          }
+          if (!ok && !far && pend !== 'out' && pend.indexOf('swap:') !== 0) {
+            var g = swapGuess(sp, buf);
+            if (g) {
+              pend = 'swap:' + g;
+              pane();
+              return;
+            }
+            pend = 'out';
+            pane();
+            return;
+          }
+          drafts[act] = { val: x, ms: Date.now() - actT, confirm: far, confirmOut: !ok };
+          var n = nextOpen(act);
+          setAct(n);
+          bar();
+        }
+        function key(k) {
+          if (mode !== 'mach' || !act) return;
+          var sp = specOf(act);
+          if (sp && sp.kind !== 'num') {
+            if (k === '+' || k === 'Enter') manual(true);
+            else if (k === '-') manual(false);
+            return;
+          }
+          lastTouch = Date.now();
+          if (k === 'Enter') return enter();
+          pend = pend && k !== 'Enter' ? '' : pend;
+          if (k === 'Back' || k === 'Backspace') buf = buf.slice(0, -1);
+          else if (k === '.' || k === ',') {
+            if (buf.indexOf('.') < 0) buf += buf === '' ? '0.' : '.';
+          } else if (k === '-') {
+            if (buf === '') buf = '-';
+          } else if (/^[0-9]$/.test(k)) buf += k;
+          else return;
+          pane();
+        }
+        document.addEventListener('keydown', function (e) {
+          lastTouch = Date.now();
+          if (locked || $('ovl').style.display === 'flex') return;
+          if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+          var k = e.key;
+          if (k === 'Decimal') k = '.';
+          if (k === 'Add') k = '+';
+          if (k === 'Subtract') k = '-';
+          if (/^([0-9.,+\-]|Enter|Backspace)$/.test(k)) {
+            e.preventDefault();
+            key(k);
+          }
+        });
+        /* ---------- badge dialogs ---------- */
+        var badgeCb = null;
+        function ovl(html, cb) {
+          $('ovb').innerHTML = html;
+          $('ovl').style.display = 'flex';
+          badgeCb = cb || null;
+          var u = $('uid');
+          if (u) {
+            u.value = '';
+            setTimeout(function () {
+              u.focus();
+            }, 50);
+            u.onkeydown = function (e) {
+              if (e.key === 'Enter' && u.value.trim() && badgeCb) badgeCb(u.value.trim());
+            };
+            u.onblur = function () {
+              setTimeout(function () {
+                if ($('ovl').style.display === 'flex' && $('uid')) $('uid').focus();
+              }, 200);
+            };
+          }
+        }
+        function ovlClose() {
+          $('ovl').style.display = 'none';
+          if ($('uid')) $('uid').onblur = null;
+        }
+        function acceptDialog() {
+          var nd = Object.keys(drafts).length;
+          if (!nd) return;
+          ovl(
+            '<h2>Accept ' +
+              nd +
+              ' dimension' +
+              (nd > 1 ? 's' : '') +
+              '</h2><div style="color:#b6c4d8">Tap your own badge to accept. Nothing is recorded without it.</div><input id="uid" placeholder="Tap badge" autocomplete="off"><div class="msg e" id="om"></div><button id="oc">Cancel</button>',
+            function (uid) {
+              var entries = Object.keys(drafts).map(function (n) {
+                var d = drafts[n];
+                return {
+                  no: +n,
+                  val: d.val,
+                  ok: d.ok,
+                  confirm: d.confirm,
+                  confirmOut: d.confirmOut,
+                  ms: d.ms
+                };
+              });
+              req(
+                'POST',
+                '/api/stage/commit?pcc=' + encodeURIComponent(PCC),
+                { uid: uid, op: op, entries: entries },
+                function (j) {
+                  if (!j || !j.ok) {
+                    $('om').textContent = (j && j.err) || 'No answer from the server.';
+                    $('uid').value = '';
+                    return;
+                  }
+                  sess = { name: j.by, uid: uid };
+                  var bad = 0,
+                    good = 0;
+                  j.results.forEach(function (r) {
+                    if (r.ok) {
+                      delete drafts[r.no];
+                      good++;
+                    } else {
+                      bad++;
+                      if (r.needConfirm && drafts[r.no]) drafts[r.no].confirm = true;
+                      if (r.needOut && drafts[r.no]) drafts[r.no].confirmOut = true;
+                    }
+                  });
+                  ovlClose();
+                  toast(
+                    good + ' accepted by ' + j.by + (bad ? '. ' + bad + ' still need attention.' : ''),
+                    !!bad
+                  );
+                  load(function () {
+                    bar();
+                    marks();
+                    setAct(nextOpen(0));
+                  });
+                }
+              );
+            }
+          );
+          $('oc').onclick = ovlClose;
+        }
+        function signDialog() {
+          ovl(
+            '<h2>Sign off ' +
+              esc(opName(op)) +
+              '</h2><div style="color:#b6c4d8">Sign with your finger, then tap your badge.</div><canvas id="sig" width="440" height="150"></canvas><button id="sc2">Clear</button><input id="uid" placeholder="Tap badge to finish" autocomplete="off"><div class="msg e" id="om"></div><button id="oc">Cancel</button>',
+            function (uid) {
+              var cv = $('sig');
+              if (!cv.__ink) {
+                $('om').textContent = 'Sign in the box first.';
+                $('uid').value = '';
+                return;
+              }
+              req(
+                'POST',
+                '/api/stage/sign?pcc=' + encodeURIComponent(PCC),
+                { uid: uid, op: op, png: cv.toDataURL('image/png') },
+                function (j) {
+                  if (!j || !j.ok) {
+                    $('om').textContent = (j && j.err) || 'No answer from the server.';
+                    $('uid').value = '';
+                    return;
+                  }
+                  ovlClose();
+                  toast('Signed off by ' + j.by);
+                  load(function () {
+                    bar();
+                    pane();
+                  });
+                }
+              );
+            }
+          );
+          var cv = $('sig'),
+            c = cv.getContext('2d'),
+            dn = false;
+          c.lineWidth = 3;
+          c.lineCap = 'round';
+          c.strokeStyle = '#111';
+          function pt(e) {
+            var r = cv.getBoundingClientRect(),
+              t = e.touches ? e.touches[0] : e;
+            return [
+              ((t.clientX - r.left) * cv.width) / r.width,
+              ((t.clientY - r.top) * cv.height) / r.height
+            ];
+          }
+          function st(e) {
+            dn = true;
+            var p = pt(e);
+            c.beginPath();
+            c.moveTo(p[0], p[1]);
+            e.preventDefault();
+          }
+          function mv(e) {
+            if (!dn) return;
+            var p = pt(e);
+            c.lineTo(p[0], p[1]);
+            c.stroke();
+            cv.__ink = true;
+            e.preventDefault();
+          }
+          function en() {
+            dn = false;
+          }
+          cv.addEventListener('mousedown', st);
+          cv.addEventListener('mousemove', mv);
+          cv.addEventListener('mouseup', en);
+          cv.addEventListener('touchstart', st);
+          cv.addEventListener('touchmove', mv);
+          cv.addEventListener('touchend', en);
+          $('sc2').onclick = function () {
+            c.clearRect(0, 0, cv.width, cv.height);
+            cv.__ink = false;
+          };
+          $('oc').onclick = ovlClose;
+          if ($('uid')) $('uid').focus();
+        }
+        /* ---------- lock (timers keep running; a badge gets you back in) ---------- */
+        function lockNow() {
+          locked = true;
+          ovl(
+            '<h2>Locked</h2><div style="color:#b6c4d8">The job timers keep running. Tap your badge to carry on. Anything you typed is kept as a draft.</div><input id="uid" placeholder="Tap badge" autocomplete="off"><div class="msg e" id="om"></div>',
+            function (uid) {
+              req('GET', '/api/badge?uid=' + encodeURIComponent(uid), null, function (j) {
+                if (j && j.ok) {
+                  sess = { name: j.name, uid: uid };
+                  locked = false;
+                  lastTouch = Date.now();
+                  ovlClose();
+                  bar();
+                } else {
+                  $('om').textContent = 'Badge not recognised.';
+                  $('uid').value = '';
+                }
+              });
+            }
+          );
+        }
+        setInterval(function () {
+          if (
+            mode === 'mach' &&
+            !locked &&
+            Date.now() - lastTouch > IDLE &&
+            $('ovl').style.display !== 'flex'
+          )
+            lockNow();
+        }, 2000);
+        ['touchstart', 'mousedown'].forEach(function (ev) {
+          document.addEventListener(ev, function () {
+            lastTouch = Date.now();
+          });
+        });
+        /* ---------- QC overview ---------- */
+        function qc() {
+          var ops = opList(),
+            tot = D.items.length,
+            un = D.items.filter(function (i) {
+              return !ownerOf(i.no);
+            }),
+            h = '<h2 style="margin:0 0 6px">First-off check: ' + esc(D.pn) + ' rev ' + esc(D.rev) + '</h2>';
+          var doneAll = 0,
+            flagged = [];
+          h += '<div class="card">';
+          ops.forEach(function (o) {
+            var l = D.assign[o] || [];
+            if (!l.length && o === '999') return;
+            var d = l.filter(isDone).length;
+            h +=
+              '<div class="qrow"><span style="width:130px;font-weight:600;color:' +
+              colOf(o) +
+              '">' +
+              esc(opName(o)) +
+              '</span><span class="bar"><i style="width:' +
+              (l.length ? (d / l.length) * 100 : 0) +
+              '%;background:' +
+              colOf(o) +
+              '"></i></span><span style="width:70px">' +
+              d +
+              ' / ' +
+              l.length +
+              '</span><span style="width:210px;color:#8da2bd">' +
+              (D.signs[o] ? 'signed ' + esc(D.signs[o].by) : '') +
+              '</span></div>';
+            doneAll += d;
+          });
+          if (un.length)
+            h +=
+              '<div class="qrow"><span style="width:130px;font-weight:600;color:#ff8a8a">Nobody owns</span><span class="bar"><i style="width:0"></i></span><span style="width:70px">' +
+              un.length +
+              '</span><span style="color:#ff8a8a">' +
+              un
+                .map(function (i) {
+                  return i.no;
+                })
+                .join(', ') +
+              '</span></div>';
+          h += '</div>';
+          D.items.forEach(function (i) {
+            var r = D.recs[i.no];
+            if (r && ((r.flags && r.flags.length) || r.ok === false)) flagged.push(i);
+          });
+          var rel = !un.length && doneAll === tot - un.length && !flagged.length && tot > 0;
+          h += '<div class="card"><b>' + doneAll + ' of ' + tot + ' dimensions measured.</b> ';
+          h += un.length
+            ? '<span style="color:#ff8a8a">' + un.length + ' not given to any operation.</span> '
+            : '';
+          h += flagged.length ? '<span style="color:#ff8a8a">' + flagged.length + ' flagged.</span> ' : '';
+          h +=
+            '<div style="margin-top:8px">' +
+            (rel
+              ? '<span class="st dn">Ready to release</span>'
+              : '<span class="st fl">Not ready to release</span>') +
+            ' &nbsp; <span style="color:' +
+            (D.chain.ok ? '#7fe0ab' : '#ff8a8a') +
+            '">' +
+            (D.chain.ok
+              ? 'Record chain intact (' + D.chain.n + ' entries)'
+              : 'RECORD CHAIN BROKEN: an entry was changed') +
+            '</span></div></div>';
+          h += '<div class="card" style="padding:0">';
+          D.items.forEach(function (i) {
+            var r = D.recs[i.no],
+              own = ownerOf(i.no),
+              s = '<span class="st">' + (own ? 'to do' : 'unassigned') + '</span>';
+            if (r)
+              s =
+                '<span class="st ' +
+                ((r.flags && r.flags.length) || r.ok === false ? 'fl' : 'dn') +
+                '">' +
+                (r.v != null ? r.v : r.ok ? 'OK' : 'NOK') +
+                (r.flags && r.flags.length ? ' ' + esc(r.flags.join(', ')) : '') +
+                '</span> <span style="color:#8da2bd;font-size:12px;margin-left:6px">' +
+                esc(r.by) +
+                ' ' +
+                new Date(r.t).toLocaleString() +
+                (r.n > 1 ? ' (corrected, ' + r.n + ' entries)' : '') +
+                '</span>';
+            h +=
+              '<div class="row" data-no="' +
+              i.no +
+              '"><span class="n">' +
+              i.no +
+              '</span><span class="t" style="max-width:360px">' +
+              esc(i.txt) +
+              '</span><span style="width:90px;color:' +
+              (own ? colOf(own) : '#ff8a8a') +
+              '">' +
+              (own ? esc(opName(own)) : '') +
+              '</span>' +
+              s +
+              '</div>';
+          });
+          h += '</div>';
+          $('qc').innerHTML = h;
+        }
+        /* ---------- wiring ---------- */
+        function showMode() {
+          $('sc').style.display = mode === 'qc' ? 'none' : '';
+          $('qc').style.display = mode === 'qc' ? 'block' : 'none';
+          $('pane').style.display = mode === 'mach' ? 'block' : 'none';
+          bar();
+          if (mode === 'qc') qc();
+          else {
+            marks();
+            pane();
+            if (mode === 'mach' && !act) setAct(nextOpen(0));
+          }
+        }
+        function setMode(m) {
+          mode = m;
+          showMode();
+        }
+        $('mProg').onclick = function () {
+          setMode('prog');
+        };
+        $('mMach').onclick = function () {
+          setMode('mach');
+        };
+        $('mQc').onclick = function () {
+          load(function () {
+            setMode('qc');
+          });
+        };
+        $('zi').onclick = function () {
+          setZoom(zoom * 1.3);
+        };
+        $('zo').onclick = function () {
+          setZoom(zoom / 1.3);
+        };
+        $('zf').onclick = function () {
+          setZoom(1);
+        };
+        $('bPane').onclick = function () {
+          var p = $('pane');
+          p.style.display = p.style.display === 'none' ? 'block' : 'none';
+        };
+        $('bLock').onclick = lockNow;
+        $('ops').addEventListener('click', function (e) {
+          var b = e.target.closest ? e.target.closest('button[data-op]') : null;
+          if (!b) return;
+          op = b.getAttribute('data-op');
+          act = 0;
+          bar();
+          marks();
+          if (mode === 'mach') setAct(nextOpen(0));
+        });
+        $('tools').addEventListener('click', function (e) {
+          if (e.target.id === 'bBox') {
+            boxSel = !boxSel;
+            bar();
+          }
+          if (e.target.id === 'bRest') {
+            D.items.forEach(function (i) {
+              if (!ownerOf(i.no)) assign(i.no, op);
+            });
+            save();
+            bar();
+            marks();
+          }
+        });
+        $('tools').addEventListener('change', function (e) {
+          if (e.target.id === 'sd') {
+            showDone = e.target.checked;
+            marks();
+          }
+        });
+        $('qc').addEventListener('click', function (e) {
+          var r = e.target.closest ? e.target.closest('.row') : null;
+          if (r) {
+            setMode('prog');
+            gotoNo(+r.getAttribute('data-no'));
+          }
+        });
+        $('pages').addEventListener('click', function (e) {
+          var m = e.target.closest ? e.target.closest('.mk') : null;
+          if (!m || boxSel) return;
+          var no = +m.getAttribute('data-no');
+          if (mode === 'prog') progTap(no);
+          else if (mode === 'mach') {
+            if (myNos().indexOf(no) > -1 && !isDone(no)) {
+              $('pane').style.display = 'block';
+              setAct(no);
+            }
+          }
+        });
+        /* box select + pinch */
+        var bx = null;
+        $('sc').addEventListener('mousedown', function (e) {
+          if (!(mode === 'prog' && boxSel)) return;
+          var sc = $('sc'),
+            r = sc.getBoundingClientRect();
+          bx = { x: e.clientX, y: e.clientY };
+          var b = $('box');
+          b.style.display = 'block';
+          b.style.left = e.clientX - r.left + sc.scrollLeft + 'px';
+          b.style.top = e.clientY - r.top + sc.scrollTop + 'px';
+          b.style.width = '0';
+          b.style.height = '0';
+          e.preventDefault();
+        });
+        document.addEventListener('mousemove', function (e) {
+          if (!bx) return;
+          var sc = $('sc'),
+            r = sc.getBoundingClientRect(),
+            b = $('box'),
+            x0 = Math.min(bx.x, e.clientX),
+            y0 = Math.min(bx.y, e.clientY);
+          b.style.left = x0 - r.left + sc.scrollLeft + 'px';
+          b.style.top = y0 - r.top + sc.scrollTop + 'px';
+          b.style.width = Math.abs(e.clientX - bx.x) + 'px';
+          b.style.height = Math.abs(e.clientY - bx.y) + 'px';
+        });
+        document.addEventListener('mouseup', function (e) {
+          if (!bx) return;
+          var x0 = Math.min(bx.x, e.clientX),
+            x1 = Math.max(bx.x, e.clientX),
+            y0 = Math.min(bx.y, e.clientY),
+            y1 = Math.max(bx.y, e.clientY),
+            n = 0;
+          bx = null;
+          $('box').style.display = 'none';
+          var ms = document.querySelectorAll('.mk');
+          for (var i = 0; i < ms.length; i++) {
+            var r = ms[i].getBoundingClientRect(),
+              cx = r.left + r.width / 2,
+              cy = r.top + r.height / 2;
+            if (cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1) {
+              assign(+ms[i].getAttribute('data-no'), op);
+              n++;
+            }
+          }
+          if (n) {
+            save();
+            bar();
+            marks();
+          }
+        });
+        var pd = 0,
+          pz = 1;
+        $('sc').addEventListener(
+          'touchstart',
+          function (e) {
+            if (e.touches.length === 2) {
+              pd = Math.hypot(
+                e.touches[0].clientX - e.touches[1].clientX,
+                e.touches[0].clientY - e.touches[1].clientY
+              );
+              pz = zoom;
+            }
+          },
+          { passive: true }
+        );
+        $('sc').addEventListener('touchmove', function (e) {
+          if (e.touches.length === 2 && pd) {
+            var d = Math.hypot(
+              e.touches[0].clientX - e.touches[1].clientX,
+              e.touches[0].clientY - e.touches[1].clientY
+            );
+            setZoom(pz * (d / pd));
+            e.preventDefault();
+          }
+        });
+        $('sc').addEventListener('wheel', function (e) {
+          if (e.ctrlKey) {
+            setZoom(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY);
+            e.preventDefault();
+          }
+        });
+        $('sc').addEventListener('scroll', pageInd);
+        if (!PCC) $('pages').innerHTML = '<div style="padding:30px">Open this page with ?pcc=NUMBER</div>';
+        else
+          load(function () {
+            build();
+            showMode();
+            pageInd();
+          });
+      })();
+    </script>
+  </body>
+</html>
