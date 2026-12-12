@@ -13,14 +13,6 @@ Chrome 68 safe (registered as `tablet` in `scripts/browser-targets.json`). It us
 - **Lock**: idle (default 120 s) or the Lock button covers the screen. Timers are not touched; a badge unlocks. Drafts survive.
 - **QC overview** (`mode=qc`): progress per operation, who owns nothing, flagged entries, chain check, readiness.
 
-## Setup notes and threading data on the drawing
-Programming drops note boxes (`+ Note`) and threading boxes (`+ Threading data`) onto the drawing. Threading data comes from ThreadPal/Excel outside this system: copy the rows and paste into the box (tab-separated rows show as a table). Boxes can be dragged and resized, tagged to an operation or left for all operations, and are never numbered.
-Saved per part + revision in `uploads/stage/<part>__<rev>-notes.json`. A new revision starts with the notes of the newest earlier revision (banner says so) and keeps its own copy after the first change.
-- `GET /api/stage/notes?pcc=` returns `{notes, from, rev}`. `POST` takes `{put:{id,pg,fx,fy,w,kind,op,text}}` and/or `{del:id}`; programming, Supervisor and Management stations only.
-- The machine screen shows only the notes for its operation (and the all-operations ones).
-- `PDF with notes` / `PDF, Op N only` build the clean original drawing PDF with the boxes written on it, in the browser with `vendor/pdf-lib.min.js`, from `/files/drawings/<PCC>.pdf`. No balloons. Assumes unrotated pages.
-- View toggles `balloons` and `notes` hide either layer.
-
 ## Several people programming the same drawing
 Each change is a small patch (`POST /api/stage {set:{"12":"20"}}`, `{star:{"12":true}}`) merged into what is saved at that moment, so the turning programmer and the milling programmer never overwrite each other.
 The screen re-reads the server every 8 s (not while changes are waiting to be saved) and shows who gave each dimension to its operation (ring tooltip, QC list).

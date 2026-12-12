@@ -10008,110 +10008,6 @@ var server = http.createServer(function (req, res) {
       return send(res, 404, 'page missing');
     }
   }
-  /* setup notes and threading boxes laid on the drawing (no balloons involved). Kept per part + revision;
-     a new revision starts from the newest earlier revision of the same part */
-  if (url === '/api/stage/notes') {
-    var nk = balKey(q.pcc || '');
-    if (!nk) return send(res, 200, JSON.stringify({ ok: false, err: 'Unknown PCC.' }));
-    var nf = path.join(UPD, 'stage', nk + '-notes.json'),
-      nRead = function () {
-        try {
-          return JSON.parse(fs.readFileSync(nf, 'utf8'));
-        } catch (x) {
-          return null;
-        }
-      },
-      nInherit = function () {
-        var part = nk.split('__')[0] + '__',
-          best = null;
-        try {
-          fs.readdirSync(path.join(UPD, 'stage')).forEach(function (n) {
-            if (n.indexOf(part) !== 0 || !/-notes\.json$/.test(n) || n === nk + '-notes.json') return;
-            var m = fs.statSync(path.join(UPD, 'stage', n)).mtimeMs;
-            if (!best || m > best.m) best = { n: n, m: m };
-          });
-          if (best)
-            return {
-              from: best.n.replace(/-notes\.json$/, '').split('__')[1],
-              notes: JSON.parse(fs.readFileSync(path.join(UPD, 'stage', best.n), 'utf8')).notes || []
-            };
-        } catch (x) {}
-        return null;
-      };
-    if (req.method === 'GET') {
-      var nc = nRead(),
-        ni = nc ? null : nInherit();
-      return send(
-        res,
-        200,
-        JSON.stringify({
-          ok: true,
-          notes: nc ? nc.notes || [] : ni ? ni.notes : [],
-          from: ni ? ni.from : null,
-          rev: nk.split('__')[1]
-        })
-      );
-    }
-    if (req.method === 'POST') {
-      if (!isDesk(req) && !isSup(req) && !isProg(req))
-        return send(
-          res,
-          403,
-          JSON.stringify({
-            ok: false,
-            err: 'Only a programming, Supervisor or Management station can change notes.'
-          })
-        );
-      return readBody(req, res, function (b) {
-        var cur = nRead(),
-          L = cur ? cur.notes || [] : (nInherit() || { notes: [] }).notes,
-          who = String(devName(req) || 'a station').slice(0, 40),
-          num = function (v, d) {
-            v = parseFloat(v);
-            return isFinite(v) ? Math.max(0, Math.min(1, v)) : d;
-          };
-        (Array.isArray(b.del) ? b.del : b.del ? [b.del] : []).forEach(function (id) {
-          L = L.filter(function (n) {
-            return n.id !== String(id);
-          });
-        });
-        (Array.isArray(b.put) ? b.put : b.put ? [b.put] : []).forEach(function (p) {
-          var id = String(p.id || '')
-            .replace(/[^A-Za-z0-9_-]/g, '')
-            .slice(0, 30);
-          if (!id) return;
-          var rec = {
-            id: id,
-            pg: Math.max(1, parseInt(p.pg, 10) || 1),
-            fx: num(p.fx, 0.5),
-            fy: num(p.fy, 0.5),
-            w: Math.max(0.04, num(p.w, 0.2)),
-            kind: p.kind === 'thread' ? 'thread' : 'note',
-            op: String(p.op == null ? '' : p.op)
-              .replace(/[^0-9.]/g, '')
-              .slice(0, 10),
-            text: String(p.text || '').slice(0, 4000),
-            by: who,
-            t: Date.now()
-          };
-          var at = -1;
-          L.forEach(function (n, i) {
-            if (n.id === id) at = i;
-          });
-          if (at < 0) L.push(rec);
-          else L[at] = rec;
-        });
-        try {
-          fs.mkdirSync(path.join(UPD, 'stage'), { recursive: true });
-          fs.writeFileSync(nf + '.tmp', JSON.stringify({ notes: L, t: Date.now(), by: who }));
-          fs.renameSync(nf + '.tmp', nf);
-        } catch (x) {
-          return send(res, 500, JSON.stringify({ ok: false, err: 'Could not save.' }));
-        }
-        return send(res, 200, JSON.stringify({ ok: true, notes: L }));
-      });
-    }
-  }
   if (url === '/api/stage' || url === '/api/stage/commit' || url === '/api/stage/sign') {
     var stk = balKey(q.pcc || '');
     if (!stk) return send(res, 200, JSON.stringify({ ok: false, err: 'Unknown PCC.' }));
@@ -10947,8 +10843,6 @@ function stageDemo() {
         for (var sdi = 1; sdi <= 7; sdi++)
           fs.copyFileSync(path.join(sdD, 'p' + sdi + '.jpg'), path.join(sdU, 'p' + sdi + '.jpg'));
         fs.copyFileSync(path.join(sdD, 'p1.jpg'), path.join(sdU, 't.jpg'));
-        if (fs.existsSync(path.join(sdD, 'drawing.pdf')))
-          fs.copyFileSync(path.join(sdD, 'drawing.pdf'), path.join(UPD, 'drawings', 'TST-100.pdf'));
         fs.copyFileSync(path.join(sdD, 'crit.json'), path.join(UPD, 'crit', '058453__31.json'));
         fs.mkdirSync(path.join(UPD, 'stage'), { recursive: true });
         fs.copyFileSync(path.join(sdD, 'stage.json'), path.join(UPD, 'stage', '058453__31.json'));
